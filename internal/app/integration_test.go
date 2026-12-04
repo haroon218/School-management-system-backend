@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -25,10 +27,42 @@ import (
 )
 
 type testAPI struct {
-	t   *testing.T
-	srv http.Handler
-	db  *testdb.DB
+	t    *testing.T
+	srv  http.Handler
+	db   *testdb.DB
+	mail *captureMailer
 }
+
+// captureMailer records sent emails so tests can follow links (invites, resets).
+type captureMailer struct {
+	mu   sync.Mutex
+	msgs []mailer.Message
+}
+
+func (c *captureMailer) Send(_ context.Context, m mailer.Message) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.msgs = append(c.msgs, m)
+	return nil
+}
+
+// lastToken returns the token=… value from the newest email to `to`.
+func (c *captureMailer) lastToken(t *testing.T, to string) string {
+	t.Helper()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i := len(c.msgs) - 1; i >= 0; i-- {
+		if c.msgs[i].To == to {
+			if m := tokenRe.FindStringSubmatch(c.msgs[i].Text); m != nil {
+				return m[1]
+			}
+		}
+	}
+	t.Fatalf("no email with a token sent to %s", to)
+	return ""
+}
+
+var tokenRe = regexp.MustCompile(`token=([A-Za-z0-9_-]+)`)
 
 func newTestAPI(t *testing.T) *testAPI {
 	db := testdb.New(t)
@@ -42,12 +76,13 @@ func newTestAPI(t *testing.T) *testAPI {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := deps.Deps{Cfg: cfg, Log: log, DB: db.Pool, Tokens: tokens, Clock: clock.System{}, Mailer: mailer.Log{L: log}}
+	mail := &captureMailer{}
+	d := deps.Deps{Cfg: cfg, Log: log, DB: db.Pool, Tokens: tokens, Clock: clock.System{}, Mailer: mail}
 	mods, err := modules(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &testAPI{t: t, srv: NewRouter(d, mods), db: db}
+	return &testAPI{t: t, srv: NewRouter(d, mods), db: db, mail: mail}
 }
 
 // do sends a request and decodes {"data": ...} into out (if non-nil). Returns the recorder.

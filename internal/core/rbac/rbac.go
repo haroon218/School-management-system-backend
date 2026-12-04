@@ -86,3 +86,12 @@ func (s Set) Codes() []Permission {
 	}
 	return out
 }
+
+// Lookup returns the catalog entry for p.
+func Lookup(p Permission) (Def, bool) {
+	i, ok := index[p]
+	if !ok {
+		return Def{}, false
+	}
+	return Catalog[i], true
+}

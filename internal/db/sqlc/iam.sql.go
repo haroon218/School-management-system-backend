@@ -248,8 +248,8 @@ func (q *Queries) GetUserByPhone(ctx context.Context, phone *string) (GetUserByP
 }
 
 const insertAuthToken = `-- name: InsertAuthToken :exec
-INSERT INTO auth_tokens (id, user_id, purpose, token_hash, expires_at)
-VALUES ($1, $2, $3, $4, $5)
+INSERT INTO auth_tokens (id, user_id, purpose, token_hash, meta, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6)
 `
 
 type InsertAuthTokenParams struct {
@@ -257,6 +257,7 @@ type InsertAuthTokenParams struct {
 	UserID    uuid.UUID `json:"user_id"`
 	Purpose   string    `json:"purpose"`
 	TokenHash []byte    `json:"token_hash"`
+	Meta      []byte    `json:"meta"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
@@ -267,6 +268,7 @@ func (q *Queries) InsertAuthToken(ctx context.Context, arg InsertAuthTokenParams
 		arg.UserID,
 		arg.Purpose,
 		arg.TokenHash,
+		arg.Meta,
 		arg.ExpiresAt,
 	)
 	return err

@@ -104,8 +104,8 @@ UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = @user_id AND revoke
 
 -- ── One-time auth tokens (password reset, invite …) ──────────────────────
 -- name: InsertAuthToken :exec
-INSERT INTO auth_tokens (id, user_id, purpose, token_hash, expires_at)
-VALUES (@id, @user_id, @purpose, @token_hash, @expires_at);
+INSERT INTO auth_tokens (id, user_id, purpose, token_hash, meta, expires_at)
+VALUES (@id, @user_id, @purpose, @token_hash, @meta, @expires_at);
 
 -- name: ConsumeAuthToken :one
 UPDATE auth_tokens SET used_at = now()

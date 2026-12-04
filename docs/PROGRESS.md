@@ -4,7 +4,9 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 1 · 1.5 Users & roles API** (invite user → accept invite, list users, roles CRUD, branch-scoped assignment, audit-log list). Then 1.6 (school setup; move branch/year/sequence creation from `platform` sign-up into the school module).
+**Phase 1 · 1.6 School setup (M02)**: school profile (incl. brand_hue), branches CRUD, academic years (activate/close), terms,
+settings, number-sequence service. Move branch/year/sequence creation out of `platform` sign-up into a `school` module
+bootstrap (consumer interface). Then 1.7 academics.
 
 ## Status by phase
 
@@ -27,7 +29,7 @@
 | 1.2 | `POST /public/signup`: create tenant + main branch + active academic year + roles + owner user, in one tx. Seed plans (trial/starter/growth) | M00 | ✅ |
 | 1.3 | Auth: login, refresh rotation with reuse detection, logout, switch-tenant, `/me`, lockout, forgot/reset password | M01 | ✅ |
 | 1.4 | Integration-test harness (real PG via `TEST_DATABASE_ADMIN_URL`, see D011) and a cross-tenant isolation test | core | ✅ |
-| 1.5 | Users & roles API: invite user, list users, CRUD roles, assign roles (branch-scoped), audit log writer + list | M01 | ⬜ |
+| 1.5 | Users & roles API: invite user, list users, CRUD roles, assign roles (branch-scoped), audit log writer + list | M01 | ✅ |
 | 1.6 | School profile, branches CRUD, academic years (activate/close), terms, settings, number sequences service | M02 | ⬜ |
 | 1.7 | Classes, sections, subjects, class-subjects, teacher assignments, clone-from-last-year | M03 | ⬜ |
 | 1.8 | Employees (basic), departments, designations | M06 | ⬜ |
@@ -50,8 +52,10 @@ number_sequences, files`
 ## Implemented endpoints
 `GET /healthz`, `GET /readyz` ·
 `POST /public/signup`, `GET /public/slug-available` (platform) ·
-`POST /auth/login|refresh|logout|switch-tenant|forgot-password|reset-password`, `GET /me` (iam)
+`POST /auth/login|refresh|logout|switch-tenant|forgot-password|reset-password|accept-invite`, `GET /me`, `GET /public/invite` (iam) ·
+`/users` (list, get, invite, resend/cancel invite, roles, status), `/roles` CRUD, `/permissions`, `/audit-logs` (iam)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 1.5 Users & roles: invites (new + existing accounts, accept flow), role assignment (branch-scoped), suspend/reactivate, custom roles, permission catalog, audit-log list. Anti-escalation (subset rule) + last-owner guard. Integration tests green.
 - 2026-12-04 — Phase 1 items 1.1–1.4: migration 00004 (plans seed, brand_hue, self_access), role templates + permission sync, `iam` + `platform` modules, audit writer, log mailer, per-IP rate limiting, integration harness + RLS isolation & refresh-reuse tests, CI Postgres job. Smoke-tested sign-up → login → /me → refresh → reset.
 - 2026-12-04 — Phase 0 done: planning docs, Go skeleton, core packages, migrations 1–3, skills, CI. Tests green.

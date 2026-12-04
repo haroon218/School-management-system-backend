@@ -11,12 +11,29 @@ import (
 )
 
 type Querier interface {
+	ActivateInvitedMembership(ctx context.Context, arg ActivateInvitedMembershipParams) (uuid.UUID, error)
 	ConsumeAuthToken(ctx context.Context, arg ConsumeAuthTokenParams) (uuid.UUID, error)
+	ConsumeInviteToken(ctx context.Context, tokenHash []byte) (ConsumeInviteTokenRow, error)
+	// Active members holding the owner role, optionally excluding one membership.
+	CountActiveOwners(ctx context.Context, arg CountActiveOwnersParams) (int32, error)
+	CountBranches(ctx context.Context, arg CountBranchesParams) (int32, error)
+	CountRoleAssignments(ctx context.Context, arg CountRoleAssignmentsParams) (int32, error)
+	DeleteInvitedMembership(ctx context.Context, arg DeleteInvitedMembershipParams) (int64, error)
+	DeleteMemberRoles(ctx context.Context, arg DeleteMemberRolesParams) error
+	DeleteRole(ctx context.Context, arg DeleteRoleParams) (int64, error)
+	DeleteRolePermissions(ctx context.Context, arg DeleteRolePermissionsParams) error
 	EmailExists(ctx context.Context, email *string) (bool, error)
+	ExpireInviteTokens(ctx context.Context, arg ExpireInviteTokensParams) error
 	GetActiveMembership(ctx context.Context, arg GetActiveMembershipParams) (GetActiveMembershipRow, error)
+	// ── Invites (auth_tokens, purpose = invite, meta.tenant_id) ─────────────
+	GetInviteToken(ctx context.Context, tokenHash []byte) (GetInviteTokenRow, error)
+	GetMember(ctx context.Context, arg GetMemberParams) (GetMemberRow, error)
+	GetMembershipByUser(ctx context.Context, arg GetMembershipByUserParams) (GetMembershipByUserRow, error)
 	// M00 Platform & sign-up queries.
 	GetPlanByCode(ctx context.Context, code string) (GetPlanByCodeRow, error)
 	GetRefreshTokenByHash(ctx context.Context, tokenHash []byte) (GetRefreshTokenByHashRow, error)
+	GetRole(ctx context.Context, arg GetRoleParams) (GetRoleRow, error)
+	GetRolesByIDs(ctx context.Context, arg GetRolesByIDsParams) ([]GetRolesByIDsRow, error)
 	// ── /me ─────────────────────────────────────────────────────────────────
 	GetTenantSummary(ctx context.Context, id uuid.UUID) (GetTenantSummaryRow, error)
 	// M01 Identity & Access queries.
@@ -30,6 +47,7 @@ type Querier interface {
 	InsertAuthToken(ctx context.Context, arg InsertAuthTokenParams) error
 	// TODO(1.6): move branch / academic-year / sequence creation into the school module's bootstrap.
 	InsertBranch(ctx context.Context, arg InsertBranchParams) error
+	InsertInvitedMembership(ctx context.Context, arg InsertInvitedMembershipParams) error
 	InsertMembership(ctx context.Context, arg InsertMembershipParams) error
 	InsertNumberSequence(ctx context.Context, arg InsertNumberSequenceParams) error
 	// ── Refresh tokens ───────────────────────────────────────────────────────
@@ -42,9 +60,18 @@ type Querier interface {
 	InsertUserRole(ctx context.Context, arg InsertUserRoleParams) error
 	IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
 	ListAcademicYearsSummary(ctx context.Context, tenantID uuid.UUID) ([]ListAcademicYearsSummaryRow, error)
+	// ── Audit log ───────────────────────────────────────────────────────────
+	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
 	ListBranchesSummary(ctx context.Context, tenantID uuid.UUID) ([]ListBranchesSummaryRow, error)
+	ListMemberRoles(ctx context.Context, arg ListMemberRolesParams) ([]ListMemberRolesRow, error)
+	// M01 administration: users (memberships), invites, roles, audit log. All tenant-scoped (RLS).
+	// ── Members ─────────────────────────────────────────────────────────────
+	ListMembers(ctx context.Context, arg ListMembersParams) ([]ListMembersRow, error)
 	ListMembershipBranchScopes(ctx context.Context, arg ListMembershipBranchScopesParams) ([]*uuid.UUID, error)
 	ListMembershipPermissions(ctx context.Context, arg ListMembershipPermissionsParams) ([]string, error)
+	ListRolePermissions(ctx context.Context, arg ListRolePermissionsParams) ([]ListRolePermissionsRow, error)
+	// ── Roles ───────────────────────────────────────────────────────────────
+	ListRoles(ctx context.Context, tenantID uuid.UUID) ([]ListRolesRow, error)
 	// Requires app.user_id (self_access policy) — lists memberships across tenants.
 	ListUserMemberships(ctx context.Context, userID uuid.UUID) ([]ListUserMembershipsRow, error)
 	RecordLoginFailure(ctx context.Context, arg RecordLoginFailureParams) error
@@ -52,7 +79,10 @@ type Querier interface {
 	RevokeRefreshFamily(ctx context.Context, familyID uuid.UUID) error
 	RevokeRefreshToken(ctx context.Context, arg RevokeRefreshTokenParams) (int64, error)
 	RevokeUserRefreshTokens(ctx context.Context, userID uuid.UUID) error
+	RevokeUserTenantRefreshTokens(ctx context.Context, arg RevokeUserTenantRefreshTokensParams) error
 	SlugExists(ctx context.Context, slug string) (bool, error)
+	UpdateMembershipStatus(ctx context.Context, arg UpdateMembershipStatusParams) (int64, error)
+	UpdateRole(ctx context.Context, arg UpdateRoleParams) error
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	UpsertPermissions(ctx context.Context, arg UpsertPermissionsParams) error
 }

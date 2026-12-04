@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -183,10 +183,208 @@ paths:
                 properties:
                   data: { $ref: "#/components/schemas/Me" }
         "401": { $ref: "#/components/responses/Problem" }
+  /api/v1/users:
+    get:
+      tags: [users]
+      summary: List members of the school (iam.user.view)
+      description: Branch-scoped admins only see members holding a role in their branches.
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Name, email or phone }
+        - { name: status, in: query, schema: { type: string, enum: [invited, active, suspended] } }
+        - { name: user_type, in: query, schema: { type: string, enum: [owner, staff, guardian, student] } }
+        - { name: role_id, in: query, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Members
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Member" } }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+  /api/v1/users/invite:
+    post:
+      tags: [users]
+      summary: Invite a person with role assignments (iam.user.create)
+      description: |
+        Reuses the account if the email already exists (no password needed to join). Emails a 7-day link.
+        You can only grant roles whose permissions you hold (403 privilege_escalation); branch-scoped
+        admins can only grant roles inside their branches (403 branch_scope).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_name, email, user_type, roles]
+              properties:
+                full_name: { type: string }
+                email: { type: string, format: email }
+                phone: { type: string }
+                user_type: { type: string, enum: [staff, guardian, student] }
+                roles: { type: array, items: { $ref: "#/components/schemas/Assignment" } }
+      responses:
+        "201": { description: Invited, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Member" } } } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }  # already_member | already_invited
+  /api/v1/users/{id}:
+    get:
+      tags: [users]
+      summary: Get a member (iam.user.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Member, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Member" } } } } } }
+  /api/v1/users/{id}/resend-invite:
+    post:
+      tags: [users]
+      summary: Send a fresh invite link (iam.user.create)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses: { "202": { description: Sent } }
+  /api/v1/users/{id}/invite:
+    delete:
+      tags: [users]
+      summary: Cancel a pending invite (iam.user.create)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses: { "204": { description: Cancelled } }
+  /api/v1/users/{id}/roles:
+    put:
+      tags: [users]
+      summary: Replace a member's roles (iam.role.manage)
+      description: You must hold every permission of both the old and new roles. A school always keeps one active owner (422 last_owner).
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [roles], properties: { roles: { type: array, items: { $ref: "#/components/schemas/Assignment" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Member" } } } } } }
+  /api/v1/users/{id}/status:
+    patch:
+      tags: [users]
+      summary: Suspend or reactivate a member (iam.user.update); suspension ends their sessions
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [status], properties: { status: { type: string, enum: [active, suspended] } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Member" } } } } } }
+  /api/v1/permissions:
+    get:
+      tags: [roles]
+      summary: Assignable permission catalog grouped by module (iam.role.view)
+      responses: { "200": { description: "Groups of permissions (code, description) per module" } }
+  /api/v1/roles:
+    get:
+      tags: [roles]
+      summary: List roles with permissions and member counts (iam.role.view)
+      responses:
+        "200": { description: Roles, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Role" } } } } } } }
+    post:
+      tags: [roles]
+      summary: Create a custom role (iam.role.manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+                description: { type: string }
+                permissions: { type: array, items: { type: string } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Role" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }  # role_exists
+  /api/v1/roles/{id}:
+    get:
+      tags: [roles]
+      summary: Get a role (iam.role.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses: { "200": { description: Role } }
+    patch:
+      tags: [roles]
+      summary: Edit a role (iam.role.manage); the Owner role is locked
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                description: { type: string }
+                permissions: { type: array, items: { type: string } }
+      responses: { "200": { description: Updated } }
+    delete:
+      tags: [roles]
+      summary: Delete an unused custom role (iam.role.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses: { "204": { description: Deleted }, "409": { $ref: "#/components/responses/Problem" } }
+  /api/v1/audit-logs:
+    get:
+      tags: [audit]
+      summary: Audit trail, newest first (iam.audit.view)
+      parameters:
+        - { name: entity_type, in: query, schema: { type: string } }
+        - { name: entity_id, in: query, schema: { type: string, format: uuid } }
+        - { name: actor_id, in: query, schema: { type: string, format: uuid } }
+        - { name: action, in: query, schema: { type: string }, description: Prefix, e.g. iam.user }
+        - { name: from, in: query, schema: { type: string }, description: RFC 3339 or YYYY-MM-DD }
+        - { name: to, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses: { "200": { description: Entries with before/after JSON } }
+  /api/v1/public/invite:
+    get:
+      tags: [auth]
+      summary: Preview an invite (school, person, whether a password is needed)
+      security: []
+      parameters: [{ name: token, in: query, required: true, schema: { type: string } }]
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      school_name: { type: string }
+                      school_slug: { type: string }
+                      full_name: { type: string }
+                      email: { type: [string, "null"] }
+                      needs_password: { type: boolean }
+        "422": { $ref: "#/components/responses/Problem" }  # invalid_invite
+  /api/v1/auth/accept-invite:
+    post:
+      tags: [auth]
+      summary: Accept an invite and sign in (password required for new accounts)
+      security: []
+      parameters: [{ $ref: "#/components/parameters/ClientType" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [token], properties: { token: { type: string }, password: { type: string, minLength: 8 } } }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+        "422": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
   parameters:
+    ID: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    Cursor: { name: cursor, in: query, schema: { type: string } }
     ClientType:
       name: X-Client-Type
       in: header
@@ -207,6 +405,46 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    Assignment:
+      type: object
+      required: [role_id]
+      properties:
+        role_id: { type: string, format: uuid }
+        branch_id: { type: [string, "null"], format: uuid, description: null = all branches }
+    Member:
+      type: object
+      properties:
+        id: { type: string, format: uuid, description: Membership id }
+        user_id: { type: string, format: uuid }
+        full_name: { type: string }
+        email: { type: [string, "null"] }
+        phone: { type: [string, "null"] }
+        user_type: { type: string }
+        status: { type: string, enum: [invited, active, suspended] }
+        joined_at: { type: [string, "null"], format: date-time }
+        last_login_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+        roles:
+          type: array
+          items:
+            type: object
+            properties:
+              role_id: { type: string }
+              name: { type: string }
+              code: { type: string }
+              branch_id: { type: [string, "null"] }
+              branch_name: { type: [string, "null"] }
+    Role:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        code: { type: string }
+        description: { type: [string, "null"] }
+        is_system: { type: boolean }
+        locked: { type: boolean }
+        member_count: { type: integer }
+        permissions: { type: array, items: { type: string } }
     TokenResponse:
       type: object
       required: [access_token, token_type, expires_in]
