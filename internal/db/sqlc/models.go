@@ -217,6 +217,24 @@ type Employee struct {
 	DeletedAt        *time.Time  `json:"deleted_at"`
 }
 
+type Enrollment struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	ClassID        uuid.UUID   `json:"class_id"`
+	SectionID      *uuid.UUID  `json:"section_id"`
+	RollNo         *string     `json:"roll_no"`
+	Status         string      `json:"status"`
+	EnrolledOn     pgtype.Date `json:"enrolled_on"`
+	LeftOn         pgtype.Date `json:"left_on"`
+	LeaveReason    *string     `json:"leave_reason"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	UpdatedBy      *uuid.UUID  `json:"updated_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
 type FeatureFlag struct {
 	ID        uuid.UUID  `json:"id"`
 	Key       string     `json:"key"`
@@ -240,6 +258,28 @@ type File struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at"`
 	DeletedAt  *time.Time `json:"deleted_at"`
+}
+
+type Guardian struct {
+	ID                uuid.UUID  `json:"id"`
+	TenantID          uuid.UUID  `json:"tenant_id"`
+	UserID            *uuid.UUID `json:"user_id"`
+	FullName          string     `json:"full_name"`
+	Phone             string     `json:"phone"`
+	AltPhone          *string    `json:"alt_phone"`
+	Email             *string    `json:"email"`
+	NationalID        *string    `json:"national_id"`
+	Occupation        *string    `json:"occupation"`
+	Employer          *string    `json:"employer"`
+	AnnualIncomeMinor *int64     `json:"annual_income_minor"`
+	Address           []byte     `json:"address"`
+	PhotoFileID       *uuid.UUID `json:"photo_file_id"`
+	CustomFields      []byte     `json:"custom_fields"`
+	CreatedBy         *uuid.UUID `json:"created_by"`
+	UpdatedBy         *uuid.UUID `json:"updated_by"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+	DeletedAt         *time.Time `json:"deleted_at"`
 }
 
 type House struct {
@@ -368,6 +408,85 @@ type Setting struct {
 	UpdatedBy *uuid.UUID `json:"updated_by"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+type Student struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AdmissionNo    string      `json:"admission_no"`
+	FirstName      string      `json:"first_name"`
+	LastName       string      `json:"last_name"`
+	FullName       string      `json:"full_name"`
+	Dob            pgtype.Date `json:"dob"`
+	Gender         string      `json:"gender"`
+	BloodGroup     *string     `json:"blood_group"`
+	NationalID     *string     `json:"national_id"`
+	Religion       *string     `json:"religion"`
+	Nationality    *string     `json:"nationality"`
+	PhotoFileID    *uuid.UUID  `json:"photo_file_id"`
+	Address        []byte      `json:"address"`
+	PreviousSchool *string     `json:"previous_school"`
+	MedicalNotes   *string     `json:"medical_notes"`
+	AdmissionDate  pgtype.Date `json:"admission_date"`
+	Category       *string     `json:"category"`
+	HouseID        *uuid.UUID  `json:"house_id"`
+	Status         string      `json:"status"`
+	CustomFields   []byte      `json:"custom_fields"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	UpdatedBy      *uuid.UUID  `json:"updated_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+	DeletedAt      *time.Time  `json:"deleted_at"`
+}
+
+type StudentDocument struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	StudentID  uuid.UUID  `json:"student_id"`
+	Type       string     `json:"type"`
+	FileID     uuid.UUID  `json:"file_id"`
+	VerifiedBy *uuid.UUID `json:"verified_by"`
+	VerifiedAt *time.Time `json:"verified_at"`
+	CreatedBy  *uuid.UUID `json:"created_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
+type StudentElective struct {
+	ID             uuid.UUID `json:"id"`
+	TenantID       uuid.UUID `json:"tenant_id"`
+	EnrollmentID   uuid.UUID `json:"enrollment_id"`
+	ClassSubjectID uuid.UUID `json:"class_subject_id"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+type StudentGuardian struct {
+	ID               uuid.UUID `json:"id"`
+	TenantID         uuid.UUID `json:"tenant_id"`
+	StudentID        uuid.UUID `json:"student_id"`
+	GuardianID       uuid.UUID `json:"guardian_id"`
+	Relationship     string    `json:"relationship"`
+	IsPrimaryContact bool      `json:"is_primary_contact"`
+	IsFeePayer       bool      `json:"is_fee_payer"`
+	CanPickup        bool      `json:"can_pickup"`
+	LivesWith        bool      `json:"lives_with"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+type StudentTransfer struct {
+	ID           uuid.UUID   `json:"id"`
+	TenantID     uuid.UUID   `json:"tenant_id"`
+	StudentID    uuid.UUID   `json:"student_id"`
+	FromBranchID uuid.UUID   `json:"from_branch_id"`
+	ToBranchID   uuid.UUID   `json:"to_branch_id"`
+	Date         pgtype.Date `json:"date"`
+	Reason       *string     `json:"reason"`
+	ApprovedBy   *uuid.UUID  `json:"approved_by"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
 }
 
 type Subject struct {

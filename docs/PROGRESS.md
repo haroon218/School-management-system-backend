@@ -4,9 +4,9 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 1 · 1.9 Students & guardians (M04)**: `students` module — students (admission no. from `NextNumber(kind=admission)`
-via the `numbers` adapter), guardians, student_guardians, enrollments (section + year, roll no.), documents (file ids;
-upload arrives in 1.16), search, 360° endpoint. Read `docs/product/MODULES.md ## M04` + `docs/DATABASE.md ## M04`.
+**Phase 1 · 1.10 Student CSV import (M04/M24)**: upload CSV (inline body for now; file ids after 1.16) → validate every row
+(dup admission no., class/section names, guardian phone dedupe) → preview with per-row errors → commit as one job that
+reuses `students.Service` admission logic. Read `docs/product/MODULES.md ## M04` (import) + `## M24`.
 
 ## Status by phase
 
@@ -34,7 +34,7 @@ upload arrives in 1.16), search, 360° endpoint. Read `docs/product/MODULES.md #
 | 1.6b | Calendar events, weekly offs, buildings & rooms, departments & designations | M02 | ✅ |
 | 1.7 | Classes, sections, subjects, class-subjects, teacher assignments, clone-from-last-year | M03 | ✅ (teacher assignments → 1.8) |
 | 1.8 | Employees (basic), departments, designations | M06 | ✅ (+ M03 teacher assignments, class teachers) |
-| 1.9 | Students, guardians, student_guardians, enrollments, documents, search, 360° endpoint | M04 | ⬜ |
+| 1.9 | Students, guardians, student_guardians, enrollments, documents, search, 360° endpoint | M04 | ✅ (documents/electives/transfers API later) |
 | 1.10 | Student CSV import (validate → preview → commit job) | M04/M24 | ⬜ |
 | 1.11 | Fee heads, fee structures + lines, installment plans | M07 | ⬜ |
 | 1.12 | Discount types (rules: sibling, staff child, manual) + student discounts with approval | M07 | ⬜ |
@@ -49,15 +49,19 @@ upload arrives in 1.16), search, 360° endpoint. Read `docs/product/MODULES.md #
 `plans, tenants, subscriptions, feature_flags, users, platform_admins, tenant_memberships, permissions, roles,
 role_permissions, user_roles, refresh_tokens, auth_tokens, audit_logs, branches, academic_years, terms, settings,
 number_sequences, files, calendar_events, weekly_offs, buildings, rooms, departments, designations,
-class_levels, classes, sections, subjects, elective_groups, class_subjects, houses, employees, teacher_assignments`
+class_levels, classes, sections, subjects, elective_groups, class_subjects, houses, employees, teacher_assignments, students, guardians, student_guardians, enrollments,
+student_electives, student_documents, student_transfers`
 
 ## Implemented endpoints
 `GET /healthz`, `GET /readyz` ·
 `POST /public/signup`, `GET /public/slug-available` (platform) ·
 `POST /auth/login|refresh|logout|switch-tenant|forgot-password|reset-password|accept-invite`, `GET /me`, `GET /public/invite` (iam) ·
-`/users` (list, get, invite, resend/cancel invite, roles, status), `/roles` CRUD, `/permissions`, `/audit-logs` (iam)
+`/users` (list, get, invite, resend/cancel invite, roles, status), `/roles` CRUD, `/permissions`, `/audit-logs` (iam) ·
+school, academics, hr: see `api/openapi.yaml` ·
+`/students` (list/search, admit, 360°, patch, archive, enroll, link/unlink guardians), `/enrollments/{id}`, `/guardians` (students)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 1.9 Students: migration 00009 (students, guardians, student_guardians, enrollments, electives, documents, transfers), `students` module — admission in one tx (sequence number, new/existing guardians with primary/fee-payer defaults, first enrollment with section capacity + roll checks), list with search (name/admission/guardian phone) + class/section/year filters, 360° view with siblings, guardian search/CRUD/link rules, placement changes. Admission-number template setting, electives, documents and transfers APIs still to do.
 - 2026-12-04 — 1.8 HR: migration 00008 (employees + deferred employee FKs, teacher_assignments), `hr` module (directory with search/filters/cursor, profile, status/exit), codes from number sequences via `numbersAdapter`; teacher assignments + class teacher in `academics`. Bank details encryption deferred (needs a KMS/key decision).
 - 2026-12-04 — 1.7 Academics: migration 00007 (class_levels, classes, sections, subjects, elective_groups, class_subjects, houses), `academics` module, curriculum upsert keeping IDs, exact marks (numeric ↔ JSON number, no floats), clone-from-last-year, closed-year guard. Teacher assignments moved to 1.8 (need employees).
 - 2026-12-04 — 1.6b: migration 00006 (calendar_events, weekly_offs, buildings, rooms, departments, designations), calendar + working-days service (`ClosedDays` for attendance/fees), infra CRUD, seeded departments/designations + Sunday off. Integration test green.

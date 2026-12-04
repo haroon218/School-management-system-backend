@@ -25,6 +25,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
 	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
 	"github.com/haroon218/school-management-system-backend/internal/modules/school"
+	"github.com/haroon218/school-management-system-backend/internal/modules/students"
 	"github.com/haroon218/school-management-system-backend/migrations"
 )
 
@@ -111,6 +112,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		schoolMod,
 		academics.New(d),
 		hr.New(d, numbersAdapter{schoolMod.Service}),
+		students.New(d, numbersAdapter{schoolMod.Service}),
 		platform.New(d, identityAdapter{iamMod.Service}, setupAdapter{schoolMod.Service}),
 	}, nil
 }

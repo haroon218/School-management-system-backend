@@ -11,6 +11,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
 	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
 	"github.com/haroon218/school-management-system-backend/internal/modules/school"
+	"github.com/haroon218/school-management-system-backend/internal/modules/students"
 )
 
 // identityAdapter lets platform (sign-up) use IAM without importing it.
@@ -40,3 +41,4 @@ func (a numbersAdapter) NextNumber(ctx context.Context, tx pgx.Tx, tenantID uuid
 }
 
 var _ hr.Numbers = numbersAdapter{}
+var _ students.Numbers = numbersAdapter{}

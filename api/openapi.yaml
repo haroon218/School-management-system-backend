@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.7.0
+  version: 0.8.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1086,6 +1086,141 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { employee_id: { type: [string, "null"], format: uuid } } } } } }
       responses:
         "200": { description: Section, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Section" } } } } } }
+  /api/v1/students:
+    get:
+      tags: [students]
+      summary: Student list, newest first (students.student.view)
+      description: Each row carries its enrollment in academic_year_id (when given) or the latest one.
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Name, admission number or guardian phone }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+        - { name: class_id, in: query, schema: { type: string, format: uuid } }
+        - { name: section_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [active, alumni, left, transferred, suspended] } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Students
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/StudentSummary" } }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+    post:
+      tags: [students]
+      summary: Admit a student (students.student.create)
+      description: |
+        One transaction: profile, guardians (link `guardian_id` or create `guardian`) and an optional first
+        enrollment. admission_no comes from the branch's `admission` sequence when omitted. The first guardian
+        becomes primary contact if none is marked; the primary contact becomes fee payer if none is marked.
+        Errors: 409 admission_no_taken | roll_no_taken; 422 section_full | year_closed | validation.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/StudentInput" } } } }
+      responses:
+        "201": { description: Admitted, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Student" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/students/{id}:
+    get:
+      tags: [students]
+      summary: Student 360° (profile, guardians, enrollments, siblings) (students.student.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Student, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Student" } } } } } }
+    patch:
+      tags: [students]
+      summary: Update the profile; send only changed fields (students.student.update)
+      description: branch_id, admission_no, guardians and enrollment are not editable here.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/StudentInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Student" } } } } } }
+    delete:
+      tags: [students]
+      summary: Archive (soft-delete) a student (students.student.delete)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Archived }
+  /api/v1/students/{id}/enrollments:
+    post:
+      tags: [students]
+      summary: Enroll an active student in an academic year (students.student.update)
+      description: One enrollment per student per year (409 already_enrolled). Year, class and section must be in the student's branch.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EnrollmentInput" } } } }
+      responses:
+        "201": { description: Enrolled, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Student" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/enrollments/{id}:
+    patch:
+      tags: [students]
+      summary: Change section / roll number of an active enrollment (students.student.update)
+      description: '"" clears section_id or roll_no. A roll number needs a section. Class changes are promotions.'
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                section_id: { type: string }
+                roll_no: { type: string }
+      responses:
+        "200": { description: Student, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Student" } } } } } }
+  /api/v1/students/{id}/guardians/{guardianId}:
+    put:
+      tags: [students]
+      summary: Link a guardian or change the link flags (students.guardian.manage)
+      description: |
+        Unsent flags keep their value. Marking is_primary_contact moves the flag from the previous primary;
+        un-marking the only primary is 422 primary_contact_required.
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: guardianId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/GuardianLinkInput" } } } }
+      responses:
+        "200": { description: Student, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Student" } } } } } }
+    delete:
+      tags: [students]
+      summary: Unlink a guardian; the primary contact can't be removed while others remain (students.guardian.manage)
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: guardianId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Unlinked }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/guardians:
+    get:
+      tags: [students]
+      summary: Search guardians by name or phone, max 20 (students.guardian.manage or students.student.view)
+      parameters: [{ name: q, in: query, schema: { type: string } }]
+      responses:
+        "200": { description: Guardians, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/GuardianSummary" } } } } } } }
+    post:
+      tags: [students]
+      summary: Add a guardian (students.guardian.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/GuardianInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Guardian" } } } } } }
+  /api/v1/guardians/{id}:
+    get:
+      tags: [students]
+      summary: Guardian with their visible wards (students.guardian.manage or students.student.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Guardian, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Guardian" } } } } } }
+    patch:
+      tags: [students]
+      summary: Update a guardian; send only changed fields (students.guardian.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/GuardianInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Guardian" } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1113,6 +1248,169 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    EnrollmentInput:
+      type: object
+      required: [academic_year_id, class_id]
+      properties:
+        academic_year_id: { type: string, format: uuid }
+        class_id: { type: string, format: uuid }
+        section_id: { type: string, format: uuid }
+        roll_no: { type: string, maxLength: 20, description: Needs section_id; unique among active enrollments of the section }
+        enrolled_on: { type: string, format: date, description: Defaults to the admission date / today }
+    GuardianInput:
+      type: object
+      properties:
+        full_name: { type: string, description: Required on create }
+        phone: { type: string, description: Required on create }
+        alt_phone: { type: string }
+        email: { type: string, format: email }
+        national_id: { type: string }
+        occupation: { type: string }
+        employer: { type: string }
+        annual_income_minor: { type: integer, format: int64, minimum: 0 }
+        address: { type: object }
+        custom_fields: { type: object }
+    GuardianLinkInput:
+      type: object
+      required: [relationship]
+      properties:
+        relationship: { type: string, enum: [father, mother, guardian, grandparent, sibling, uncle, aunt, other] }
+        is_primary_contact: { type: boolean }
+        is_fee_payer: { type: boolean }
+        can_pickup: { type: boolean, default: true }
+        lives_with: { type: boolean, default: false }
+    StudentInput:
+      type: object
+      properties:
+        branch_id: { type: string, format: uuid, description: Required on create; not editable }
+        admission_no: { type: string, description: Create only; generated when omitted }
+        first_name: { type: string, description: Required on create }
+        last_name: { type: string }
+        dob: { type: string, format: date, description: Required on create; in the past }
+        gender: { type: string, enum: [male, female, other], description: Required on create }
+        blood_group: { type: string, enum: [A+, A-, B+, B-, AB+, AB-, O+, O-] }
+        national_id: { type: string }
+        religion: { type: string }
+        nationality: { type: string, description: ISO 3166-1 alpha-2 }
+        address: { type: object }
+        previous_school: { type: string }
+        medical_notes: { type: string }
+        admission_date: { type: string, format: date, description: Defaults to today }
+        category: { type: string }
+        house_id: { type: string, format: uuid, description: '"" clears (patch)' }
+        custom_fields: { type: object }
+        enrollment: { $ref: "#/components/schemas/EnrollmentInput" }
+        guardians:
+          type: array
+          maxItems: 6
+          description: Create only. Each item has guardian_id (link existing) or guardian (create new), plus link flags.
+          items:
+            allOf:
+              - $ref: "#/components/schemas/GuardianLinkInput"
+              - type: object
+                properties:
+                  guardian_id: { type: string, format: uuid }
+                  guardian: { $ref: "#/components/schemas/GuardianInput" }
+    EnrollmentRef:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid }
+        class_id: { type: string, format: uuid }
+        class_name: { type: string }
+        section_id: { type: [string, "null"], format: uuid }
+        section_name: { type: string }
+        roll_no: { type: [string, "null"] }
+        status: { type: string }
+    StudentSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        admission_no: { type: string }
+        full_name: { type: string }
+        first_name: { type: string }
+        last_name: { type: string }
+        gender: { type: string }
+        dob: { type: string, format: date }
+        status: { type: string, enum: [active, alumni, left, transferred, suspended] }
+        photo_file_id: { type: [string, "null"], format: uuid }
+        enrollment: { oneOf: [{ $ref: "#/components/schemas/EnrollmentRef" }, { type: "null" }] }
+        created_at: { type: string, format: date-time }
+    Student:
+      allOf:
+        - $ref: "#/components/schemas/StudentInput"
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            full_name: { type: string }
+            status: { type: string }
+            photo_file_id: { type: [string, "null"], format: uuid }
+            guardians:
+              type: array
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/GuardianLinkInput"
+                  - type: object
+                    properties:
+                      guardian_id: { type: string, format: uuid }
+                      full_name: { type: string }
+                      phone: { type: string }
+                      email: { type: [string, "null"] }
+                      user_id: { type: [string, "null"], format: uuid }
+            enrollments:
+              type: array
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/EnrollmentRef"
+                  - type: object
+                    properties:
+                      academic_year_name: { type: string }
+                      enrolled_on: { type: string, format: date }
+                      left_on: { type: [string, "null"], format: date }
+                      leave_reason: { type: [string, "null"] }
+            siblings:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  admission_no: { type: string }
+                  full_name: { type: string }
+                  branch_id: { type: string, format: uuid }
+                  status: { type: string }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+    GuardianSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        full_name: { type: string }
+        phone: { type: string }
+        email: { type: [string, "null"] }
+        user_id: { type: [string, "null"], format: uuid }
+        student_count: { type: integer }
+    Guardian:
+      allOf:
+        - $ref: "#/components/schemas/GuardianInput"
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            user_id: { type: [string, "null"], format: uuid }
+            photo_file_id: { type: [string, "null"], format: uuid }
+            created_at: { type: string, format: date-time }
+            students:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  admission_no: { type: string }
+                  full_name: { type: string }
+                  branch_id: { type: string, format: uuid }
+                  status: { type: string }
+                  relationship: { type: string }
+                  is_fee_payer: { type: boolean }
     EmployeeInput:
       type: object
       properties:

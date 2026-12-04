@@ -1,0 +1,210 @@
+package students
+
+import (
+	"context"
+	"net/http"
+	"slices"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
+	"github.com/haroon218/school-management-system-backend/internal/core/audit"
+	"github.com/haroon218/school-management-system-backend/internal/core/auth"
+	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
+)
+
+type handler struct{ svc *Service }
+
+var studentStatuses = []string{"active", "alumni", "left", "transferred", "suspended"}
+
+func param(r *http.Request, key, what string) (uuid.UUID, error) {
+	id, err := uuid.Parse(chi.URLParam(r, key))
+	if err != nil {
+		return uuid.Nil, apperr.NotFound(what)
+	}
+	return id, nil
+}
+
+func queryUUID(r *http.Request, key string) (*uuid.UUID, error) {
+	s := r.URL.Query().Get(key)
+	if s == "" {
+		return nil, nil
+	}
+	id, err := uuid.Parse(s)
+	if err != nil {
+		return nil, apperr.BadRequest("invalid_"+key, key+" must be a UUID.")
+	}
+	return &id, nil
+}
+
+// respond runs fn with the principal and audit meta and writes the result (or error).
+func respond[T any](w http.ResponseWriter, r *http.Request, status int, fn func(context.Context, *auth.Principal, audit.Meta) (T, error)) {
+	out, err := fn(r.Context(), auth.MustPrincipal(r.Context()), audit.MetaFrom(r))
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, status, out)
+}
+
+// withBody decodes and validates the body, then responds.
+func withBody[Req, T any](w http.ResponseWriter, r *http.Request, status int, fn func(context.Context, *auth.Principal, Req, audit.Meta) (T, error)) {
+	var req Req
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	respond(w, r, status, func(ctx context.Context, p *auth.Principal, m audit.Meta) (T, error) { return fn(ctx, p, req, m) })
+}
+
+func (h *handler) list(w http.ResponseWriter, r *http.Request) {
+	page, err := httpx.ParsePage(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	q := r.URL.Query()
+	f := StudentFilter{Q: q.Get("q"), Status: q.Get("status")}
+	if f.Status != "" && !slices.Contains(studentStatuses, f.Status) {
+		httpx.Error(w, r, apperr.BadRequest("invalid_status", "status must be one of active, alumni, left, transferred, suspended."))
+		return
+	}
+	for key, dst := range map[string]**uuid.UUID{
+		"branch_id": &f.BranchID, "academic_year_id": &f.AcademicYearID, "class_id": &f.ClassID, "section_id": &f.SectionID,
+	} {
+		if *dst, err = queryUUID(r, key); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+	}
+	items, meta, err := h.svc.ListStudents(r.Context(), auth.MustPrincipal(r.Context()), f, page)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.List(w, items, meta)
+}
+
+func (h *handler) get(w http.ResponseWriter, r *http.Request) {
+	respond(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, _ audit.Meta) (StudentResponse, error) {
+		id, err := param(r, "id", "Student")
+		if err != nil {
+			return StudentResponse{}, err
+		}
+		return h.svc.GetStudent(ctx, p, id)
+	})
+}
+
+func (h *handler) create(w http.ResponseWriter, r *http.Request) {
+	withBody(w, r, http.StatusCreated, h.svc.CreateStudent)
+}
+
+func (h *handler) update(w http.ResponseWriter, r *http.Request) {
+	id, err := param(r, "id", "Student")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	withBody(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, in studentPatch, m audit.Meta) (StudentResponse, error) {
+		return h.svc.UpdateStudent(ctx, p, id, in, m)
+	})
+}
+
+func (h *handler) archive(w http.ResponseWriter, r *http.Request) {
+	id, err := param(r, "id", "Student")
+	if err == nil {
+		err = h.svc.ArchiveStudent(r.Context(), auth.MustPrincipal(r.Context()), id, audit.MetaFrom(r))
+	}
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.NoContent(w)
+}
+
+func (h *handler) enroll(w http.ResponseWriter, r *http.Request) {
+	id, err := param(r, "id", "Student")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	withBody(w, r, http.StatusCreated, func(ctx context.Context, p *auth.Principal, in enrollmentRequest, m audit.Meta) (StudentResponse, error) {
+		return h.svc.Enroll(ctx, p, id, in, m)
+	})
+}
+
+func (h *handler) placement(w http.ResponseWriter, r *http.Request) {
+	id, err := param(r, "id", "Enrollment")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	withBody(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, in placementRequest, m audit.Meta) (StudentResponse, error) {
+		return h.svc.UpdatePlacement(ctx, p, id, in, m)
+	})
+}
+
+func (h *handler) linkGuardian(w http.ResponseWriter, r *http.Request) {
+	sid, err := param(r, "id", "Student")
+	var gid uuid.UUID
+	if err == nil {
+		gid, err = param(r, "guardianId", "Guardian")
+	}
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	withBody(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, in linkFlags, m audit.Meta) (StudentResponse, error) {
+		return h.svc.LinkGuardian(ctx, p, sid, gid, in, m)
+	})
+}
+
+func (h *handler) unlinkGuardian(w http.ResponseWriter, r *http.Request) {
+	sid, err := param(r, "id", "Student")
+	var gid uuid.UUID
+	if err == nil {
+		gid, err = param(r, "guardianId", "Guardian")
+	}
+	if err == nil {
+		err = h.svc.UnlinkGuardian(r.Context(), auth.MustPrincipal(r.Context()), sid, gid, audit.MetaFrom(r))
+	}
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.NoContent(w)
+}
+
+func (h *handler) searchGuardians(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.SearchGuardians(r.Context(), auth.MustPrincipal(r.Context()), r.URL.Query().Get("q"))
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.List(w, out, httpx.ListMeta{Limit: 20})
+}
+
+func (h *handler) getGuardian(w http.ResponseWriter, r *http.Request) {
+	respond(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, _ audit.Meta) (GuardianResponse, error) {
+		id, err := param(r, "id", "Guardian")
+		if err != nil {
+			return GuardianResponse{}, err
+		}
+		return h.svc.GetGuardian(ctx, p, id)
+	})
+}
+
+func (h *handler) createGuardian(w http.ResponseWriter, r *http.Request) {
+	withBody(w, r, http.StatusCreated, h.svc.CreateGuardian)
+}
+
+func (h *handler) updateGuardian(w http.ResponseWriter, r *http.Request) {
+	id, err := param(r, "id", "Guardian")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	withBody(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, in guardianPatch, m audit.Meta) (GuardianResponse, error) {
+		return h.svc.UpdateGuardian(ctx, p, id, in, m)
+	})
+}
