@@ -44,6 +44,7 @@ var (
 	errSection     = apperr.NotFound("Section")
 	errStudent     = apperr.NotFound("Student")
 	errEmpty       = apperr.Rule("section_empty", "This section has no students on this date.")
+	errNoLesson    = apperr.Rule("not_a_lesson", "The section has no lesson in this period on this date.")
 	blockErrors    = map[string]error{
 		blockFuture:     fieldErr("date", "future", "Attendance can't be taken for a future date."),
 		blockOutOfYear:  fieldErr("date", "out_of_year", "This date is outside the section's academic year."),
@@ -156,6 +157,44 @@ type SectionDay struct {
 	Counts      Counts       `json:"counts"`
 	Percentage  *float64     `json:"percentage"`
 	Students    []DayStudent `json:"students"`
+	// Mode is the attendance.mode setting (daily | period). Lessons are the section's lessons that day from the
+	// timetable in effect; Period is the lesson this register belongs to (nil = the daily register).
+	Mode    string   `json:"mode"`
+	Lessons []Lesson `json:"lessons"`
+	Period  *Lesson  `json:"period"`
+}
+
+// Lesson is a timetabled lesson of the section on the date, with who takes it and whether its register is taken.
+type Lesson struct {
+	PeriodID    uuid.UUID  `json:"period_id"`
+	PeriodName  string     `json:"period_name"`
+	StartTime   string     `json:"start_time"`
+	EndTime     string     `json:"end_time"`
+	SubjectID   *uuid.UUID `json:"subject_id"`
+	SubjectName string     `json:"subject_name"`
+	TeacherID   *uuid.UUID `json:"teacher_id"`
+	TeacherName string     `json:"teacher_name"`
+	Substituted bool       `json:"substituted"`
+	Marked      bool       `json:"marked"`
+	teacherUser *uuid.UUID
+}
+
+func (s *Service) lessons(ctx context.Context, q *sqlc.Queries, tenantID, sectionID uuid.UUID, date time.Time) ([]Lesson, error) {
+	rows, err := q.AttSectionLessons(ctx, sqlc.AttSectionLessonsParams{TenantID: tenantID, SectionID: sectionID, Date: pgDate(date)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Lesson, len(rows))
+	for i, r := range rows {
+		out[i] = Lesson{PeriodID: r.PeriodID, PeriodName: r.PeriodName, StartTime: r.StartTime, EndTime: r.EndTime,
+			SubjectID: r.SubjectID, SubjectName: r.SubjectName, TeacherName: r.TeacherName, Substituted: r.Substituted,
+			Marked: r.SessionID != nil, teacherUser: r.TeacherUserID}
+		if r.TeacherID != uuid.Nil {
+			id := r.TeacherID
+			out[i].TeacherID = &id
+		}
+	}
+	return out, nil
 }
 
 type sectionCtx struct {
@@ -177,26 +216,45 @@ func (s *Service) section(ctx context.Context, q *sqlc.Queries, p *auth.Principa
 	}}, nil
 }
 
-// canMark reports whether p may mark this section (any section, or one they teach).
-func (s *Service) canMark(ctx context.Context, q *sqlc.Queries, p *auth.Principal, sectionID uuid.UUID) (bool, error) {
+// canMark reports whether p may mark this register: any section, or one they teach — for a lesson's register
+// also when they take that lesson (its teacher, or the substitute that day).
+func (s *Service) canMark(ctx context.Context, q *sqlc.Queries, p *auth.Principal, sectionID uuid.UUID, lesson *Lesson) (bool, error) {
 	if p.Can(permManage) {
 		return true, nil
 	}
 	if !p.Can(permOwn) {
 		return false, nil
 	}
+	if lesson != nil && lesson.teacherUser != nil && *lesson.teacherUser == p.UserID {
+		return true, nil
+	}
 	return q.AttIsSectionTeacher(ctx, sqlc.AttIsSectionTeacherParams{TenantID: p.TenantID, UserID: &p.UserID, SectionID: sectionID})
 }
 
 // dayView loads a section's register for a date and works out whether p may edit it.
-func (s *Service) dayView(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth.Principal, sc sectionCtx, date time.Time) (SectionDay, string, error) {
-	out := SectionDay{Section: sc.ref, Date: Date{date}, Students: []DayStudent{}, CanOverride: p.Can(permOverride)}
+func (s *Service) dayView(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth.Principal, sc sectionCtx, date time.Time,
+	periodID *uuid.UUID) (SectionDay, string, error) {
+	out := SectionDay{Section: sc.ref, Date: Date{date}, Students: []DayStudent{}, CanOverride: p.Can(permOverride),
+		Mode: setting(ctx, q, p.TenantID, sc.row.BranchID, "attendance.mode", "daily")}
 	var err error
+	if out.Lessons, err = s.lessons(ctx, q, p.TenantID, sc.row.ID, date); err != nil {
+		return out, "", err
+	}
+	if periodID != nil {
+		for i := range out.Lessons {
+			if out.Lessons[i].PeriodID == *periodID {
+				out.Period = &out.Lessons[i]
+			}
+		}
+		if out.Period == nil {
+			return out, "", errNoLesson
+		}
+	}
 	if out.ClosedReason, err = s.closedReason(ctx, tx, p.TenantID, sc.row.BranchID, date); err != nil {
 		return out, "", err
 	}
 	marks := map[uuid.UUID]sqlc.AttSessionRecordsRow{}
-	ses, err := q.AttGetSession(ctx, sqlc.AttGetSessionParams{TenantID: p.TenantID, SectionID: sc.row.ID, Date: pgDate(date)})
+	ses, err := q.AttGetSession(ctx, sqlc.AttGetSessionParams{TenantID: p.TenantID, SectionID: sc.row.ID, Date: pgDate(date), PeriodID: periodID})
 	switch {
 	case err == nil:
 		out.Session = &SessionInfo{ID: ses.ID, TakenBy: ses.TakenBy, TakenByName: ses.TakenByName, TakenAt: ses.TakenAt,
@@ -238,7 +296,7 @@ func (s *Service) dayView(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *au
 	if block != "" {
 		out.EditBlock = &block
 	}
-	mayMark, err := s.canMark(ctx, q, p, sc.row.ID)
+	mayMark, err := s.canMark(ctx, q, p, sc.row.ID, out.Period)
 	if err != nil {
 		return out, "", err
 	}
@@ -246,8 +304,8 @@ func (s *Service) dayView(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *au
 	return out, block, nil
 }
 
-// SectionDay returns a section's register for a date (default today).
-func (s *Service) SectionDay(ctx context.Context, p *auth.Principal, sectionID uuid.UUID, date *time.Time) (SectionDay, error) {
+// SectionDay returns a section's register for a date (default today): the daily one, or a lesson's (periodID).
+func (s *Service) SectionDay(ctx context.Context, p *auth.Principal, sectionID uuid.UUID, date *time.Time, periodID *uuid.UUID) (SectionDay, error) {
 	var out SectionDay
 	err := s.tx(ctx, p, func(ctx context.Context, tx pgx.Tx, q *sqlc.Queries) error {
 		sc, err := s.section(ctx, q, p, sectionID)
@@ -258,7 +316,7 @@ func (s *Service) SectionDay(ctx context.Context, p *auth.Principal, sectionID u
 		if date != nil {
 			d = *date
 		}
-		out, _, err = s.dayView(ctx, tx, q, p, sc, d)
+		out, _, err = s.dayView(ctx, tx, q, p, sc, d, periodID)
 		return err
 	})
 	return out, err
@@ -267,6 +325,7 @@ func (s *Service) SectionDay(ctx context.Context, p *auth.Principal, sectionID u
 // MarkInput is a register save: everyone on the roster gets DefaultStatus unless listed in Records.
 type MarkInput struct {
 	Date          time.Time
+	PeriodID      *uuid.UUID // a lesson's register; nil = the daily register
 	DefaultStatus string
 	Records       []MarkRecord
 }
@@ -314,15 +373,15 @@ func (s *Service) Mark(ctx context.Context, p *auth.Principal, sectionID uuid.UU
 		if err != nil {
 			return err
 		}
-		ok, err := s.canMark(ctx, q, p, sc.row.ID)
+		view, block, err := s.dayView(ctx, tx, q, p, sc, in.Date, in.PeriodID)
+		if err != nil {
+			return err
+		}
+		ok, err := s.canMark(ctx, q, p, sc.row.ID, view.Period)
 		if err != nil {
 			return err
 		} else if !ok {
 			return errNotYours
-		}
-		view, block, err := s.dayView(ctx, tx, q, p, sc, in.Date)
-		if err != nil {
-			return err
 		}
 		if block != "" && (hardBlock(block) || !p.Can(permOverride)) {
 			return blockErrors[block]
@@ -348,7 +407,8 @@ func (s *Service) Mark(ctx context.Context, p *auth.Principal, sectionID uuid.UU
 			sessionID = uuid.Must(uuid.NewV7())
 			if err := q.AttInsertSession(ctx, sqlc.AttInsertSessionParams{
 				ID: sessionID, TenantID: p.TenantID, BranchID: sc.row.BranchID, AcademicYearID: sc.row.AcademicYearID,
-				SectionID: sc.row.ID, Date: pgDate(in.Date), TakenBy: &p.UserID, TakenAt: s.clock.Now(),
+				SectionID: sc.row.ID, Date: pgDate(in.Date), PeriodID: in.PeriodID, SubjectID: lessonSubject(view.Period),
+				TakenBy: &p.UserID, TakenAt: s.clock.Now(),
 			}); err != nil {
 				return err
 			}
@@ -372,10 +432,13 @@ func (s *Service) Mark(ctx context.Context, p *auth.Principal, sectionID uuid.UU
 		if err := q.AttUpsertRecords(ctx, arg); err != nil {
 			return err
 		}
-		if out, _, err = s.dayView(ctx, tx, q, p, sc, in.Date); err != nil {
+		if out, _, err = s.dayView(ctx, tx, q, p, sc, in.Date, in.PeriodID); err != nil {
 			return err
 		}
 		after := map[string]any{"date": in.Date.Format(time.DateOnly), "section_id": sc.row.ID, "counts": out.Counts}
+		if in.PeriodID != nil {
+			after["period_id"] = *in.PeriodID
+		}
 		var prev any
 		if view.Session != nil {
 			after["changed"] = changedAfter
@@ -387,6 +450,13 @@ func (s *Service) Mark(ctx context.Context, p *auth.Principal, sectionID uuid.UU
 		return s.audit(ctx, tx, p, "attendance.mark", "attendance_session", sessionID, &sc.row.BranchID, prev, after, m)
 	})
 	return out, err
+}
+
+func lessonSubject(l *Lesson) *uuid.UUID {
+	if l == nil {
+		return nil
+	}
+	return l.SubjectID
 }
 
 // ── Monthly register ────────────────────────────────────────────────────

@@ -35,6 +35,9 @@ type Querier interface {
 	// Students in a section at any time in [from_date, to_date], plus anyone already marked there in that range.
 	AttRoster(ctx context.Context, arg AttRosterParams) ([]AttRosterRow, error)
 	AttSection(ctx context.Context, arg AttSectionParams) (AttSectionRow, error)
+	// The section's lessons on a date from the timetable in effect, with the teacher taking them (the substitute if
+	// cover is arranged) and the lesson's register, if taken.
+	AttSectionLessons(ctx context.Context, arg AttSectionLessonsParams) ([]AttSectionLessonsRow, error)
 	AttSectionRecords(ctx context.Context, arg AttSectionRecordsParams) ([]AttSectionRecordsRow, error)
 	AttSectionSessionDates(ctx context.Context, arg AttSectionSessionDatesParams) ([]pgtype.Date, error)
 	AttSessionRecords(ctx context.Context, arg AttSessionRecordsParams) ([]AttSessionRecordsRow, error)
@@ -48,7 +51,8 @@ type Querier interface {
 	AttStudentMonthly(ctx context.Context, arg AttStudentMonthlyParams) ([]AttStudentMonthlyRow, error)
 	// The student's enrolled years, latest first.
 	AttStudentYears(ctx context.Context, arg AttStudentYearsParams) ([]AttStudentYearsRow, error)
-	// M08 attendance. Daily registers only (period_id IS NULL) until the timetable (M09) lands.
+	// M08 attendance. A register is a daily one (period_id NULL) or a lesson's (period mode). Day-level figures read
+	// attendance_day_sessions: one register per section and date (daily first, else the earliest period).
 	AttTenantTimezone(ctx context.Context, tenantID uuid.UUID) (string, error)
 	AttTouchSession(ctx context.Context, arg AttTouchSessionParams) error
 	AttUpsertRecords(ctx context.Context, arg AttUpsertRecordsParams) error
@@ -337,7 +341,7 @@ type Querier interface {
 	RecordLoginSuccess(ctx context.Context, id uuid.UUID) error
 	// Unpaid balances by days past due on the given day.
 	ReportsAgeing(ctx context.Context, arg ReportsAgeingParams) (ReportsAgeingRow, error)
-	// Student attendance marked on a date (daily registers).
+	// Student attendance marked on a date (one register per section: daily, else the first period).
 	ReportsAttendanceDay(ctx context.Context, arg ReportsAttendanceDayParams) (ReportsAttendanceDayRow, error)
 	ReportsBilled(ctx context.Context, arg ReportsBilledParams) (ReportsBilledRow, error)
 	ReportsCollectedByMode(ctx context.Context, arg ReportsCollectedByModeParams) ([]ReportsCollectedByModeRow, error)

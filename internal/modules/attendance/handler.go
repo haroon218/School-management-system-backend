@@ -94,7 +94,12 @@ func (h *handler) sectionDay(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, err)
 		return
 	}
-	out, err := h.svc.SectionDay(r.Context(), auth.MustPrincipal(r.Context()), id, date)
+	period, err := queryUUID(r, "period_id", false)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.SectionDay(r.Context(), auth.MustPrincipal(r.Context()), id, date, period)
 	reply(w, r, out, err)
 }
 
@@ -109,8 +114,13 @@ func (h *handler) mark(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	date, _ := time.Parse(time.DateOnly, req.Date)
+	var period *uuid.UUID
+	if req.PeriodID != "" {
+		pid, _ := uuid.Parse(req.PeriodID)
+		period = &pid
+	}
 	out, err := h.svc.Mark(r.Context(), auth.MustPrincipal(r.Context()), id, MarkInput{
-		Date: date, DefaultStatus: orDefault(req.DefaultStatus, "present"), Records: records(req.Records, false),
+		Date: date, PeriodID: period, DefaultStatus: orDefault(req.DefaultStatus, "present"), Records: records(req.Records, false),
 	}, audit.MetaFrom(r))
 	reply(w, r, out, err)
 }

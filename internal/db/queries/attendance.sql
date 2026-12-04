@@ -1,4 +1,5 @@
--- M08 attendance. Daily registers only (period_id IS NULL) until the timetable (M09) lands.
+-- M08 attendance. A register is a daily one (period_id NULL) or a lesson's (period mode). Day-level figures read
+-- attendance_day_sessions: one register per section and date (daily first, else the earliest period).
 
 -- name: AttTenantTimezone :one
 SELECT timezone FROM tenants WHERE id = @tenant_id;
@@ -44,11 +45,14 @@ ORDER BY min(en.roll_no) IS NULL, lpad(min(en.roll_no), 12, '0'), st.full_name;
 SELECT s.id, s.taken_by, s.taken_at, s.updated_by, s.updated_at, s.is_locked,
        COALESCE((SELECT u.full_name FROM users u WHERE u.id = s.taken_by), '')::text AS taken_by_name
 FROM attendance_sessions s
-WHERE s.tenant_id = @tenant_id AND s.section_id = @section_id AND s.date = @date AND s.period_id IS NULL;
+WHERE s.tenant_id = @tenant_id AND s.section_id = @section_id AND s.date = @date
+  AND s.period_id IS NOT DISTINCT FROM sqlc.narg(period_id)::uuid;
 
 -- name: AttInsertSession :exec
-INSERT INTO attendance_sessions (id, tenant_id, branch_id, academic_year_id, section_id, date, taken_by, taken_at, updated_by)
-VALUES (@id, @tenant_id, @branch_id, @academic_year_id, @section_id, @date, @taken_by, @taken_at, @taken_by);
+INSERT INTO attendance_sessions (id, tenant_id, branch_id, academic_year_id, section_id, date, period_id, subject_id,
+                                 taken_by, taken_at, updated_by)
+VALUES (@id, @tenant_id, @branch_id, @academic_year_id, @section_id, @date, @period_id, @subject_id,
+        @taken_by, @taken_at, @taken_by);
 
 -- name: AttTouchSession :exec
 UPDATE attendance_sessions SET updated_by = @updated_by, updated_at = now() WHERE tenant_id = @tenant_id AND id = @id;
@@ -67,13 +71,13 @@ WHERE attendance_records.status IS DISTINCT FROM EXCLUDED.status
 
 -- name: AttSectionRecords :many
 SELECT r.student_id, r.date, r.status FROM attendance_records r
-JOIN attendance_sessions s ON s.id = r.session_id
-WHERE r.tenant_id = @tenant_id AND s.section_id = @section_id AND s.period_id IS NULL
+JOIN attendance_day_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = @tenant_id AND s.section_id = @section_id
   AND r.date BETWEEN @from_date AND @to_date;
 
 -- name: AttSectionSessionDates :many
-SELECT date FROM attendance_sessions
-WHERE tenant_id = @tenant_id AND section_id = @section_id AND period_id IS NULL AND date BETWEEN @from_date AND @to_date;
+SELECT date FROM attendance_day_sessions
+WHERE tenant_id = @tenant_id AND section_id = @section_id AND date BETWEEN @from_date AND @to_date;
 
 -- name: AttStudent :one
 SELECT id, branch_id, admission_no, full_name FROM students WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
@@ -88,14 +92,14 @@ ORDER BY y.start_date DESC;
 
 -- name: AttStudentMonthly :many
 SELECT date_trunc('month', r.date)::date AS month, r.status, count(*)::int AS days
-FROM attendance_records r JOIN attendance_sessions s ON s.id = r.session_id
-WHERE r.tenant_id = @tenant_id AND r.student_id = @student_id AND s.period_id IS NULL AND s.academic_year_id = @academic_year_id
+FROM attendance_records r JOIN attendance_day_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = @tenant_id AND r.student_id = @student_id AND s.academic_year_id = @academic_year_id
 GROUP BY 1, 2 ORDER BY 1;
 
 -- name: AttStudentAbsences :many
 -- Latest days the student was not simply present.
-SELECT r.date, r.status, r.remarks FROM attendance_records r JOIN attendance_sessions s ON s.id = r.session_id
-WHERE r.tenant_id = @tenant_id AND r.student_id = @student_id AND s.period_id IS NULL
+SELECT r.date, r.status, r.remarks FROM attendance_records r JOIN attendance_day_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = @tenant_id AND r.student_id = @student_id
   AND s.academic_year_id = @academic_year_id AND r.status <> 'present'
 ORDER BY r.date DESC LIMIT 20;
 
@@ -107,14 +111,14 @@ SELECT s.id, s.name, c.id AS class_id, c.name AS class_name,
 FROM sections s
 JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
 JOIN academic_years y ON y.id = s.academic_year_id
-LEFT JOIN attendance_sessions ses ON ses.section_id = s.id AND ses.date = @date AND ses.period_id IS NULL
+LEFT JOIN attendance_day_sessions ses ON ses.section_id = s.id AND ses.date = @date
 WHERE s.tenant_id = @tenant_id AND c.branch_id = @branch_id AND y.start_date <= @date AND y.end_date >= @date
 ORDER BY c.sort, c.name, s.name;
 
 -- name: AttDailyCounts :many
 SELECT s.section_id, r.status, count(*)::int AS n
-FROM attendance_records r JOIN attendance_sessions s ON s.id = r.session_id
-WHERE r.tenant_id = @tenant_id AND s.branch_id = @branch_id AND s.date = @date AND s.period_id IS NULL
+FROM attendance_records r JOIN attendance_day_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = @tenant_id AND s.branch_id = @branch_id AND s.date = @date
 GROUP BY 1, 2;
 
 -- name: AttStaffDay :many
@@ -137,3 +141,31 @@ FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@employee_ids::uuid[]) AS employ
 ON CONFLICT (employee_id, date) DO UPDATE SET status = EXCLUDED.status, remarks = EXCLUDED.remarks, marked_by = EXCLUDED.marked_by
 WHERE staff_attendance.status IS DISTINCT FROM EXCLUDED.status
    OR staff_attendance.remarks IS DISTINCT FROM EXCLUDED.remarks;
+
+-- name: AttSectionLessons :many
+-- The section's lessons on a date from the timetable in effect, with the teacher taking them (the substitute if
+-- cover is arranged) and the lesson's register, if taken.
+WITH cur AS (
+    SELECT t.id FROM timetables t
+    WHERE t.tenant_id = @tenant_id AND t.section_id = @section_id AND t.status IN ('published', 'archived')
+      AND t.effective_from <= @date::date
+    ORDER BY t.version DESC LIMIT 1
+)
+SELECT sl.id AS slot_id, sl.period_id, p.name AS period_name,
+       to_char(p.start_time, 'HH24:MI')::text AS start_time, to_char(p.end_time, 'HH24:MI')::text AS end_time,
+       sl.subject_id, COALESCE(sub.name, '')::text AS subject_name,
+       COALESCE(su.substitute_employee_id, sl.employee_id, '00000000-0000-0000-0000-000000000000'::uuid) AS teacher_id, -- uuid.Nil = none
+       COALESCE(se.full_name, e.full_name, '')::text AS teacher_name,
+       COALESCE(se.user_id, e.user_id) AS teacher_user_id,
+       (su.id IS NOT NULL)::bool AS substituted,
+       ses.id AS session_id
+FROM timetable_slots sl
+JOIN cur ON cur.id = sl.timetable_id
+JOIN periods p ON p.id = sl.period_id
+LEFT JOIN subjects sub ON sub.id = sl.subject_id
+LEFT JOIN substitutions su ON su.timetable_slot_id = sl.id AND su.date = @date::date
+LEFT JOIN employees e ON e.id = sl.employee_id
+LEFT JOIN employees se ON se.id = su.substitute_employee_id
+LEFT JOIN attendance_sessions ses ON ses.section_id = sqlc.arg(section_id) AND ses.date = @date::date AND ses.period_id = sl.period_id
+WHERE sl.weekday = extract(dow FROM @date::date)::smallint
+ORDER BY p.start_time;

@@ -1929,18 +1929,20 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       tags: [attendance]
-      summary: A section's daily register for a date (view permissions as /attendance/daily)
+      summary: A section's register for a date — the daily one, or a lesson's with period_id (view permissions as /attendance/daily)
       description: >-
         Roster = students enrolled in the section on the date (plus anyone already marked). `edit_block` explains why the
         date can't be changed freely — future, out_of_year (never), year_closed, closed_day, locked, edit_window (with
-        attendance.override.manage). `editable` = this caller may save it.
+        attendance.override.manage). `editable` = this caller may save it. `lessons` lists the section's lessons that
+        day from the timetable in effect; with `period_id` the register is that lesson's (422 not_a_lesson otherwise).
       parameters:
         - { name: date, in: query, schema: { type: string, format: date } }
+        - { name: period_id, in: query, description: A lesson's register (attendance.mode=period), schema: { type: string, format: uuid } }
       responses:
         "200": { description: Register, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SectionDay" } } } } } }
     put:
       tags: [attendance]
-      summary: Save a section's daily register (attendance.student.manage, or attendance.section.update for the class/subject teacher)
+      summary: Save a section's daily or lesson register (attendance.student.manage, or attendance.section.update for the class/subject teacher or the lesson's teacher/substitute)
       description: >-
         Everyone on the roster gets default_status (default present) unless listed in records. Re-saving overwrites.
         Audited as attendance.mark (changed marks before/after; `override` names the block that was overridden).
@@ -1955,6 +1957,7 @@ paths:
               required: [date]
               properties:
                 date: { type: string, format: date }
+                period_id: { type: string, format: uuid, description: Save this lesson's register instead of the daily one }
                 default_status: { type: string, enum: [present, absent, late, half_day, leave, excused], default: present }
                 records:
                   type: array
@@ -2425,6 +2428,22 @@ components:
               photo_file_id: { type: string, format: uuid, nullable: true }
               status: { type: string, nullable: true }
               remarks: { type: string, nullable: true }
+        mode: { type: string, enum: [daily, period], description: The attendance.mode setting }
+        lessons: { type: array, items: { $ref: "#/components/schemas/AttendanceLesson" } }
+        period: { allOf: [{ $ref: "#/components/schemas/AttendanceLesson" }], nullable: true, description: The lesson this register belongs to }
+    AttendanceLesson:
+      type: object
+      properties:
+        period_id: { type: string, format: uuid }
+        period_name: { type: string }
+        start_time: { type: string }
+        end_time: { type: string }
+        subject_id: { type: string, format: uuid, nullable: true }
+        subject_name: { type: string }
+        teacher_id: { type: string, format: uuid, nullable: true }
+        teacher_name: { type: string, description: The substitute's when cover is arranged }
+        substituted: { type: boolean }
+        marked: { type: boolean }
     StaffDay:
       type: object
       properties:

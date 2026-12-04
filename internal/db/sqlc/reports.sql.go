@@ -64,8 +64,8 @@ SELECT count(*)::int AS marked,
        count(*) FILTER (WHERE r.status = 'half_day')::int AS half_day,
        count(*) FILTER (WHERE r.status = 'excused')::int AS excused,
        count(DISTINCT s.section_id)::int AS sections_marked
-FROM attendance_sessions s JOIN attendance_records r ON r.session_id = s.id
-WHERE s.tenant_id = $1 AND s.date = $2 AND s.period_id IS NULL
+FROM attendance_day_sessions s JOIN attendance_records r ON r.session_id = s.id
+WHERE s.tenant_id = $1 AND s.date = $2
   AND ($3::uuid[] IS NULL OR s.branch_id = ANY($3::uuid[]))
 `
 
@@ -83,7 +83,7 @@ type ReportsAttendanceDayRow struct {
 	SectionsMarked int32 `json:"sections_marked"`
 }
 
-// Student attendance marked on a date (daily registers).
+// Student attendance marked on a date (one register per section: daily, else the first period).
 func (q *Queries) ReportsAttendanceDay(ctx context.Context, arg ReportsAttendanceDayParams) (ReportsAttendanceDayRow, error) {
 	row := q.db.QueryRow(ctx, reportsAttendanceDay, arg.TenantID, arg.Date, arg.BranchIds)
 	var i ReportsAttendanceDayRow

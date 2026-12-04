@@ -15,8 +15,8 @@ import (
 
 const attDailyCounts = `-- name: AttDailyCounts :many
 SELECT s.section_id, r.status, count(*)::int AS n
-FROM attendance_records r JOIN attendance_sessions s ON s.id = r.session_id
-WHERE r.tenant_id = $1 AND s.branch_id = $2 AND s.date = $3 AND s.period_id IS NULL
+FROM attendance_records r JOIN attendance_day_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = $1 AND s.branch_id = $2 AND s.date = $3
 GROUP BY 1, 2
 `
 
@@ -59,7 +59,7 @@ SELECT s.id, s.name, c.id AS class_id, c.name AS class_name,
 FROM sections s
 JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
 JOIN academic_years y ON y.id = s.academic_year_id
-LEFT JOIN attendance_sessions ses ON ses.section_id = s.id AND ses.date = $1 AND ses.period_id IS NULL
+LEFT JOIN attendance_day_sessions ses ON ses.section_id = s.id AND ses.date = $1
 WHERE s.tenant_id = $2 AND c.branch_id = $3 AND y.start_date <= $1 AND y.end_date >= $1
 ORDER BY c.sort, c.name, s.name
 `
@@ -113,13 +113,15 @@ const attGetSession = `-- name: AttGetSession :one
 SELECT s.id, s.taken_by, s.taken_at, s.updated_by, s.updated_at, s.is_locked,
        COALESCE((SELECT u.full_name FROM users u WHERE u.id = s.taken_by), '')::text AS taken_by_name
 FROM attendance_sessions s
-WHERE s.tenant_id = $1 AND s.section_id = $2 AND s.date = $3 AND s.period_id IS NULL
+WHERE s.tenant_id = $1 AND s.section_id = $2 AND s.date = $3
+  AND s.period_id IS NOT DISTINCT FROM $4::uuid
 `
 
 type AttGetSessionParams struct {
 	TenantID  uuid.UUID   `json:"tenant_id"`
 	SectionID uuid.UUID   `json:"section_id"`
 	Date      pgtype.Date `json:"date"`
+	PeriodID  *uuid.UUID  `json:"period_id"`
 }
 
 type AttGetSessionRow struct {
@@ -133,7 +135,12 @@ type AttGetSessionRow struct {
 }
 
 func (q *Queries) AttGetSession(ctx context.Context, arg AttGetSessionParams) (AttGetSessionRow, error) {
-	row := q.db.QueryRow(ctx, attGetSession, arg.TenantID, arg.SectionID, arg.Date)
+	row := q.db.QueryRow(ctx, attGetSession,
+		arg.TenantID,
+		arg.SectionID,
+		arg.Date,
+		arg.PeriodID,
+	)
 	var i AttGetSessionRow
 	err := row.Scan(
 		&i.ID,
@@ -148,8 +155,10 @@ func (q *Queries) AttGetSession(ctx context.Context, arg AttGetSessionParams) (A
 }
 
 const attInsertSession = `-- name: AttInsertSession :exec
-INSERT INTO attendance_sessions (id, tenant_id, branch_id, academic_year_id, section_id, date, taken_by, taken_at, updated_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $7)
+INSERT INTO attendance_sessions (id, tenant_id, branch_id, academic_year_id, section_id, date, period_id, subject_id,
+                                 taken_by, taken_at, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, $9)
 `
 
 type AttInsertSessionParams struct {
@@ -159,6 +168,8 @@ type AttInsertSessionParams struct {
 	AcademicYearID uuid.UUID   `json:"academic_year_id"`
 	SectionID      uuid.UUID   `json:"section_id"`
 	Date           pgtype.Date `json:"date"`
+	PeriodID       *uuid.UUID  `json:"period_id"`
+	SubjectID      *uuid.UUID  `json:"subject_id"`
 	TakenBy        *uuid.UUID  `json:"taken_by"`
 	TakenAt        time.Time   `json:"taken_at"`
 }
@@ -171,6 +182,8 @@ func (q *Queries) AttInsertSession(ctx context.Context, arg AttInsertSessionPara
 		arg.AcademicYearID,
 		arg.SectionID,
 		arg.Date,
+		arg.PeriodID,
+		arg.SubjectID,
 		arg.TakenBy,
 		arg.TakenAt,
 	)
@@ -306,10 +319,93 @@ func (q *Queries) AttSection(ctx context.Context, arg AttSectionParams) (AttSect
 	return i, err
 }
 
+const attSectionLessons = `-- name: AttSectionLessons :many
+WITH cur AS (
+    SELECT t.id FROM timetables t
+    WHERE t.tenant_id = $3 AND t.section_id = $2 AND t.status IN ('published', 'archived')
+      AND t.effective_from <= $1::date
+    ORDER BY t.version DESC LIMIT 1
+)
+SELECT sl.id AS slot_id, sl.period_id, p.name AS period_name,
+       to_char(p.start_time, 'HH24:MI')::text AS start_time, to_char(p.end_time, 'HH24:MI')::text AS end_time,
+       sl.subject_id, COALESCE(sub.name, '')::text AS subject_name,
+       COALESCE(su.substitute_employee_id, sl.employee_id, '00000000-0000-0000-0000-000000000000'::uuid) AS teacher_id, -- uuid.Nil = none
+       COALESCE(se.full_name, e.full_name, '')::text AS teacher_name,
+       COALESCE(se.user_id, e.user_id) AS teacher_user_id,
+       (su.id IS NOT NULL)::bool AS substituted,
+       ses.id AS session_id
+FROM timetable_slots sl
+JOIN cur ON cur.id = sl.timetable_id
+JOIN periods p ON p.id = sl.period_id
+LEFT JOIN subjects sub ON sub.id = sl.subject_id
+LEFT JOIN substitutions su ON su.timetable_slot_id = sl.id AND su.date = $1::date
+LEFT JOIN employees e ON e.id = sl.employee_id
+LEFT JOIN employees se ON se.id = su.substitute_employee_id
+LEFT JOIN attendance_sessions ses ON ses.section_id = $2 AND ses.date = $1::date AND ses.period_id = sl.period_id
+WHERE sl.weekday = extract(dow FROM $1::date)::smallint
+ORDER BY p.start_time
+`
+
+type AttSectionLessonsParams struct {
+	Date      pgtype.Date `json:"date"`
+	SectionID uuid.UUID   `json:"section_id"`
+	TenantID  uuid.UUID   `json:"tenant_id"`
+}
+
+type AttSectionLessonsRow struct {
+	SlotID        uuid.UUID  `json:"slot_id"`
+	PeriodID      uuid.UUID  `json:"period_id"`
+	PeriodName    string     `json:"period_name"`
+	StartTime     string     `json:"start_time"`
+	EndTime       string     `json:"end_time"`
+	SubjectID     *uuid.UUID `json:"subject_id"`
+	SubjectName   string     `json:"subject_name"`
+	TeacherID     uuid.UUID  `json:"teacher_id"`
+	TeacherName   string     `json:"teacher_name"`
+	TeacherUserID *uuid.UUID `json:"teacher_user_id"`
+	Substituted   bool       `json:"substituted"`
+	SessionID     *uuid.UUID `json:"session_id"`
+}
+
+// The section's lessons on a date from the timetable in effect, with the teacher taking them (the substitute if
+// cover is arranged) and the lesson's register, if taken.
+func (q *Queries) AttSectionLessons(ctx context.Context, arg AttSectionLessonsParams) ([]AttSectionLessonsRow, error) {
+	rows, err := q.db.Query(ctx, attSectionLessons, arg.Date, arg.SectionID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AttSectionLessonsRow{}
+	for rows.Next() {
+		var i AttSectionLessonsRow
+		if err := rows.Scan(
+			&i.SlotID,
+			&i.PeriodID,
+			&i.PeriodName,
+			&i.StartTime,
+			&i.EndTime,
+			&i.SubjectID,
+			&i.SubjectName,
+			&i.TeacherID,
+			&i.TeacherName,
+			&i.TeacherUserID,
+			&i.Substituted,
+			&i.SessionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const attSectionRecords = `-- name: AttSectionRecords :many
 SELECT r.student_id, r.date, r.status FROM attendance_records r
-JOIN attendance_sessions s ON s.id = r.session_id
-WHERE r.tenant_id = $1 AND s.section_id = $2 AND s.period_id IS NULL
+JOIN attendance_day_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = $1 AND s.section_id = $2
   AND r.date BETWEEN $3 AND $4
 `
 
@@ -352,8 +448,8 @@ func (q *Queries) AttSectionRecords(ctx context.Context, arg AttSectionRecordsPa
 }
 
 const attSectionSessionDates = `-- name: AttSectionSessionDates :many
-SELECT date FROM attendance_sessions
-WHERE tenant_id = $1 AND section_id = $2 AND period_id IS NULL AND date BETWEEN $3 AND $4
+SELECT date FROM attendance_day_sessions
+WHERE tenant_id = $1 AND section_id = $2 AND date BETWEEN $3 AND $4
 `
 
 type AttSectionSessionDatesParams struct {
@@ -527,8 +623,8 @@ func (q *Queries) AttStudent(ctx context.Context, arg AttStudentParams) (AttStud
 }
 
 const attStudentAbsences = `-- name: AttStudentAbsences :many
-SELECT r.date, r.status, r.remarks FROM attendance_records r JOIN attendance_sessions s ON s.id = r.session_id
-WHERE r.tenant_id = $1 AND r.student_id = $2 AND s.period_id IS NULL
+SELECT r.date, r.status, r.remarks FROM attendance_records r JOIN attendance_day_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = $1 AND r.student_id = $2
   AND s.academic_year_id = $3 AND r.status <> 'present'
 ORDER BY r.date DESC LIMIT 20
 `
@@ -568,8 +664,8 @@ func (q *Queries) AttStudentAbsences(ctx context.Context, arg AttStudentAbsences
 
 const attStudentMonthly = `-- name: AttStudentMonthly :many
 SELECT date_trunc('month', r.date)::date AS month, r.status, count(*)::int AS days
-FROM attendance_records r JOIN attendance_sessions s ON s.id = r.session_id
-WHERE r.tenant_id = $1 AND r.student_id = $2 AND s.period_id IS NULL AND s.academic_year_id = $3
+FROM attendance_records r JOIN attendance_day_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = $1 AND r.student_id = $2 AND s.academic_year_id = $3
 GROUP BY 1, 2 ORDER BY 1
 `
 
@@ -658,7 +754,8 @@ const attTenantTimezone = `-- name: AttTenantTimezone :one
 SELECT timezone FROM tenants WHERE id = $1
 `
 
-// M08 attendance. Daily registers only (period_id IS NULL) until the timetable (M09) lands.
+// M08 attendance. A register is a daily one (period_id NULL) or a lesson's (period mode). Day-level figures read
+// attendance_day_sessions: one register per section and date (daily first, else the earliest period).
 func (q *Queries) AttTenantTimezone(ctx context.Context, tenantID uuid.UUID) (string, error) {
 	row := q.db.QueryRow(ctx, attTenantTimezone, tenantID)
 	var timezone string

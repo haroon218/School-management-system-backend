@@ -4,11 +4,9 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 2 · 2.2b Per-period attendance**: when `attendance.mode=period`, registers are per lesson —
-`GET|PUT /attendance/sections/{id}?period_id=` (the period must be a lesson of the timetable in effect that day; the lesson's
-teacher or substitute may mark with `attendance.section.update`), the daily overview counts the first period (or the daily
-register), and the student summary/register count days from any period mark. Then **2.3 Exams (M10)** — read
-`docs/product/MODULES.md ## M10` + `docs/DATABASE.md ## M10`.
+**Phase 2 · 2.3 Exams (M10)**: exam types/terms, exam schedules (date sheet per class, rooms, invigilators), marks entry
+per subject (and components), grading scales, locking/moderation. Read `docs/product/MODULES.md ## M10` +
+`docs/DATABASE.md ## M10`. Frontend is building F2.2 (timetable UI + lesson registers) against 2.2/2.2b.
 
 ## Status by phase
 
@@ -50,7 +48,7 @@ register), and the student summary/register count days from any period mark. The
 |---|---|---|---|
 | 2.1 | Student attendance (daily; per period after 2.2), registers, summaries; staff attendance basic | M08 | ✅ |
 | 2.2 | Timetable: periods, slots, teacher/room clash checks, section & teacher views | M09 | ✅ |
-| 2.2b | Per-period attendance on the timetable (`attendance.mode=period`) | M08 | ⬜ |
+| 2.2b | Per-period attendance on the timetable (`attendance.mode=period`) | M08 | ✅ |
 | 2.3 | Exams: exam types, schedules, marks entry (per subject/component), grading | M10 | ⬜ |
 | 2.4 | Results & report cards (PDF via Gotenberg job), promotion rules | M10 | ⬜ |
 | 2.5 | Communication: notices, SMS/email/push outbox, templates, parent notifications | M12 | ⬜ |
@@ -83,6 +81,7 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/timetable/bell-schedules` (+ `/{id}`), `/timetable/sections/{id}` (+ `/draft`, `/publish`), `/timetable/teachers/{id}`, `/timetable/rooms/{id}`, `/timetable/substitutions` (+ `/candidates`, `/{id}`) (timetable)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 2.2b Per-period attendance: migration 00018 (`attendance_day_sessions` view, security_invoker: daily register else the first period), `GET|PUT /attendance/sections/{id}` take `period_id` (lesson of the timetable in effect; lesson teacher or substitute may mark), response adds `mode`, `lessons`, `period`; day-level figures and the dashboard read the view (D034). Integration test extended.
 - 2026-12-04 — 2.2 Timetable (M09): migration 00017 (`bell_schedules`, `periods`, `timetables` versioned draft/published/archived, `timetable_slots`, `substitutions`; FK `attendance_sessions.period_id` → periods; 3 `timetable.*` permissions granted to existing system roles), module `timetable`: bell schedules CRUD (one per weekday, period ids kept on edit, in-use guards), `GET /timetable/sections/{id}` + `PUT|DELETE …/draft` + `POST …/publish` (clashes by time overlap with other published timetables, subject load vs periods_per_week, effective dates), `GET /timetable/teachers/{id}` and `/rooms/{id}` (week in effect), cover board `GET|POST /timetable/substitutions`, `/substitutions/candidates`, `DELETE /substitutions/{id}` (D033). Unit + integration tests green.
 - 2026-12-04 — 2.1 Attendance (M08): migration 00016 (`attendance_sessions`, `attendance_records`, `staff_attendance`; grants 6 new `attendance.*` permissions to existing system roles), module `attendance` with `GET /attendance/daily`, `GET|PUT /attendance/sections/{id}` (all-present default, closed day/year, lock, edit window `attendance.edit_window_days` + override, teacher-own-section scope, audited), `GET /attendance/sections/{id}/register?month=`, `GET /attendance/students/{id}`, `GET|PUT /staff-attendance`; calendar via a School Setup adapter; admin dashboard `attendance` block filled (D032). Unit + integration tests green.
 - 2026-12-04 — `GET /fee-defaulters` (per-student overdue totals, oldest due date, days overdue, class/section, fee-payer phone; filters branch/year/class/section/min_days/q; keyset on oldest due date; meta.total) and `GET /payments?invoice_id=` for the frontend cashier/defaulters (F1.12).

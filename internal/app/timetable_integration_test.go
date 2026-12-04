@@ -181,7 +181,9 @@ func TestTimetable(t *testing.T) {
 	// Teacher and room weeks.
 	var week struct {
 		Slots         []ttSlotDTO
-		Substitutions []struct{ SubstituteEmployeeName string `json:"substitute_employee_name"` }
+		Substitutions []struct {
+			SubstituteEmployeeName string `json:"substitute_employee_name"`
+		}
 	}
 	expect(t, a.do("GET", "/timetable/teachers/"+t2.String()+"?date="+today, tok, nil, &week), 200, "t2 week")
 	if len(week.Slots) != 2 {
@@ -227,6 +229,51 @@ func TestTimetable(t *testing.T) {
 	expect(t, a.do("DELETE", "/timetable/substitutions/"+day.Lessons[0].Substitution.ID.String(), tok, nil, &day), 200, "remove cover")
 	if day.Lessons[0].Substitution != nil {
 		t.Fatalf("uncovered: %+v", day)
+	}
+
+	// Per-period attendance: a lesson's register; its teacher may take it without teaching the section otherwise.
+	var st studentDTO
+	expect(t, a.do("POST", "/students", tok, map[string]any{
+		"branch_id": branch, "first_name": "Zara", "dob": "2018-01-01", "gender": "female",
+		"enrollment": map[string]any{"academic_year_id": year, "class_id": cls.ID, "section_id": secA.ID},
+	}, &st), 201, "student")
+	expect(t, a.do("PUT", "/settings/attendance.mode", tok, map[string]any{"value": "period"}, nil), 200, "period mode")
+	attPath := "/attendance/sections/" + secA.ID.String()
+	var reg struct {
+		Mode    string
+		Lessons []struct {
+			PeriodID    uuid.UUID `json:"period_id"`
+			TeacherName string    `json:"teacher_name"`
+			Marked      bool
+		}
+		Period *struct {
+			PeriodID uuid.UUID `json:"period_id"`
+		}
+		Session  *struct{ ID uuid.UUID }
+		Editable bool
+	}
+	expect(t, a.do("GET", attPath+"?date="+today, teacherTok, nil, &reg), 200, "day with lessons")
+	if reg.Mode != "period" || len(reg.Lessons) != 2 || reg.Lessons[0].TeacherName != "Ayesha" || reg.Period != nil || reg.Editable {
+		t.Fatalf("lessons: %+v", reg)
+	}
+	expect(t, a.do("GET", attPath+"?date="+today+"&period_id="+brk.String(), tok, nil, nil), 422, "break isn't a lesson")
+	expect(t, a.do("GET", attPath+"?date="+today+"&period_id="+p1.String(), teacherTok, nil, &reg), 200, "P1 register")
+	if reg.Period == nil || reg.Period.PeriodID != p1 || !reg.Editable || reg.Session != nil {
+		t.Fatalf("P1 register: %+v", reg)
+	}
+	expect(t, a.do("PUT", attPath, teacherTok, map[string]any{"date": today, "period_id": p2}, nil), 403, "not their lesson")
+	expect(t, a.do("PUT", attPath, teacherTok, map[string]any{"date": today, "period_id": p1, "records": []map[string]any{
+		{"student_id": st.ID, "status": "late"}}}, &reg), 200, "mark P1")
+	if reg.Session == nil || !reg.Lessons[0].Marked || reg.Lessons[1].Marked {
+		t.Fatalf("P1 marked: %+v", reg)
+	}
+	var overview struct {
+		SectionsMarked int `json:"sections_marked"`
+		Totals         struct{ Late int }
+	}
+	expect(t, a.do("GET", "/attendance/daily?branch_id="+b+"&date="+today, tok, nil, &overview), 200, "overview")
+	if overview.SectionsMarked != 1 || overview.Totals.Late != 1 {
+		t.Fatalf("overview counts the first period: %+v", overview)
 	}
 
 	// Schedule edits can't strand lessons.

@@ -26,6 +26,23 @@ type AcademicYear struct {
 	UpdatedAt time.Time   `json:"updated_at"`
 }
 
+type AttendanceDaySession struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	SectionID      uuid.UUID   `json:"section_id"`
+	Date           pgtype.Date `json:"date"`
+	PeriodID       *uuid.UUID  `json:"period_id"`
+	SubjectID      *uuid.UUID  `json:"subject_id"`
+	TakenBy        *uuid.UUID  `json:"taken_by"`
+	TakenAt        time.Time   `json:"taken_at"`
+	UpdatedBy      *uuid.UUID  `json:"updated_by"`
+	IsLocked       bool        `json:"is_locked"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
 type AttendanceRecord struct {
 	ID        uuid.UUID   `json:"id"`
 	TenantID  uuid.UUID   `json:"tenant_id"`

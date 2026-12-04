@@ -11,6 +11,7 @@ type markRecordRequest struct {
 // markRequest saves a section register: everyone gets default_status (default present) unless listed.
 type markRequest struct {
 	Date          string              `json:"date" validate:"required,datetime=2006-01-02"`
+	PeriodID      string              `json:"period_id" validate:"omitempty,uuid"`
 	DefaultStatus string              `json:"default_status" validate:"omitempty,oneof=present absent late half_day leave excused"`
 	Records       []markRecordRequest `json:"records" validate:"max=1000,dive"`
 }
