@@ -66,44 +66,48 @@ type Attachment struct {
 
 // Announcement is a notice with its read receipt totals.
 type Announcement struct {
-	ID            uuid.UUID    `json:"id"`
-	BranchID      *uuid.UUID   `json:"branch_id"`
-	BranchName    string       `json:"branch_name"`
-	Title         string       `json:"title"`
-	Body          string       `json:"body"`
-	Audience      Audience     `json:"audience"`
-	Channels      []string     `json:"channels"`
-	Attachments   []Attachment `json:"attachments"`
-	RequiresAck   bool         `json:"requires_ack"`
-	PublishAt     *time.Time   `json:"publish_at"`
-	ExpiresAt     *time.Time   `json:"expires_at"`
-	Status        string       `json:"status"`
-	PublishedAt   *time.Time   `json:"published_at"`
-	Recipients    int32        `json:"recipients"`
-	ReadCount     int64        `json:"read_count"`
-	AckCount      int64        `json:"ack_count"`
-	CreatedByName string       `json:"created_by_name"`
-	CreatedAt     time.Time    `json:"created_at"`
-	UpdatedAt     time.Time    `json:"updated_at"`
+	ID          uuid.UUID    `json:"id"`
+	BranchID    *uuid.UUID   `json:"branch_id"`
+	BranchName  string       `json:"branch_name"`
+	Title       string       `json:"title"`
+	Body        string       `json:"body"`
+	Audience    Audience     `json:"audience"`
+	Channels    []string     `json:"channels"`
+	Attachments []Attachment `json:"attachments"`
+	RequiresAck bool         `json:"requires_ack"`
+	PublishAt   *time.Time   `json:"publish_at"`
+	ExpiresAt   *time.Time   `json:"expires_at"`
+	Status      string       `json:"status"`
+	PublishedAt *time.Time   `json:"published_at"`
+	Recipients  int32        `json:"recipients"`
+	// Readers is how many recipients have a portal account (read receipts are counted among them).
+	Readers       int64     `json:"readers"`
+	ReadCount     int64     `json:"read_count"`
+	AckCount      int64     `json:"ack_count"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 // AnnouncementSummary is a row of the notices list.
 type AnnouncementSummary struct {
-	ID            uuid.UUID  `json:"id"`
-	BranchID      *uuid.UUID `json:"branch_id"`
-	BranchName    string     `json:"branch_name"`
-	Title         string     `json:"title"`
-	Status        string     `json:"status"`
-	RequiresAck   bool       `json:"requires_ack"`
-	Channels      []string   `json:"channels"`
-	PublishAt     *time.Time `json:"publish_at"`
-	ExpiresAt     *time.Time `json:"expires_at"`
-	PublishedAt   *time.Time `json:"published_at"`
-	Recipients    int32      `json:"recipients"`
-	ReadCount     int64      `json:"read_count"`
-	AckCount      int64      `json:"ack_count"`
-	CreatedByName string     `json:"created_by_name"`
-	CreatedAt     time.Time  `json:"created_at"`
+	ID          uuid.UUID  `json:"id"`
+	BranchID    *uuid.UUID `json:"branch_id"`
+	BranchName  string     `json:"branch_name"`
+	Title       string     `json:"title"`
+	Status      string     `json:"status"`
+	RequiresAck bool       `json:"requires_ack"`
+	Channels    []string   `json:"channels"`
+	PublishAt   *time.Time `json:"publish_at"`
+	ExpiresAt   *time.Time `json:"expires_at"`
+	PublishedAt *time.Time `json:"published_at"`
+	Recipients  int32      `json:"recipients"`
+	// Readers is how many recipients have a portal account (read receipts are counted among them).
+	Readers       int64     `json:"readers"`
+	ReadCount     int64     `json:"read_count"`
+	AckCount      int64     `json:"ack_count"`
+	CreatedByName string    `json:"created_by_name"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 // AnnouncementFilter narrows the notices list.
@@ -281,7 +285,7 @@ func (s *Service) get(ctx context.Context, q *sqlc.Queries, p *auth.Principal, i
 	out := Announcement{
 		ID: r.ID, BranchID: r.BranchID, Title: r.Title, Body: r.Body, Channels: r.Channels, RequiresAck: r.RequiresAck,
 		PublishAt: r.PublishAt, ExpiresAt: r.ExpiresAt, Status: r.Status, PublishedAt: r.PublishedAt,
-		Recipients: r.Recipients, ReadCount: r.ReadCount, AckCount: r.AckCount, CreatedByName: r.CreatedByName,
+		Recipients: r.Recipients, Readers: r.Readers, ReadCount: r.ReadCount, AckCount: r.AckCount, CreatedByName: r.CreatedByName,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	if r.BranchName != nil {
@@ -351,7 +355,7 @@ func (s *Service) List(ctx context.Context, p *auth.Principal, f AnnouncementFil
 			a := AnnouncementSummary{
 				ID: r.ID, BranchID: r.BranchID, Title: r.Title, Status: r.Status, RequiresAck: r.RequiresAck,
 				Channels: r.Channels, PublishAt: r.PublishAt, ExpiresAt: r.ExpiresAt, PublishedAt: r.PublishedAt,
-				Recipients: r.Recipients, ReadCount: r.ReadCount, AckCount: r.AckCount, CreatedByName: r.CreatedByName,
+				Recipients: r.Recipients, Readers: r.Readers, ReadCount: r.ReadCount, AckCount: r.AckCount, CreatedByName: r.CreatedByName,
 				CreatedAt: r.CreatedAt,
 			}
 			if r.BranchName != nil {

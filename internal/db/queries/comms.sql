@@ -34,6 +34,7 @@ WHERE tenant_id = @tenant_id AND id = @id AND status IN ('draft', 'scheduled');
 SELECT a.id, a.branch_id, b.name AS branch_name, a.title, a.body, a.audience, a.channels, a.attachments,
        a.requires_ack, a.publish_at, a.expires_at, a.status, a.published_at, a.recipients, a.created_by,
        u.full_name AS created_by_name, a.created_at, a.updated_at,
+       (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = a.id) AS readers,
        (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = a.id AND r.read_at IS NOT NULL) AS read_count,
        (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = a.id AND r.acknowledged_at IS NOT NULL) AS ack_count
 FROM announcements a
@@ -47,6 +48,7 @@ SELECT id, branch_id, status, publish_at FROM announcements WHERE tenant_id = @t
 -- name: CommListAnnouncements :many
 SELECT a.id, a.branch_id, b.name AS branch_name, a.title, a.status, a.requires_ack, a.channels, a.publish_at,
        a.expires_at, a.published_at, a.recipients, u.full_name AS created_by_name, a.created_at,
+       (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = a.id) AS readers,
        (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = a.id AND r.read_at IS NOT NULL) AS read_count,
        (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = a.id AND r.acknowledged_at IS NOT NULL) AS ack_count
 FROM announcements a

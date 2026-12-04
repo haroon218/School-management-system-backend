@@ -513,6 +513,7 @@ const commGetAnnouncement = `-- name: CommGetAnnouncement :one
 SELECT a.id, a.branch_id, b.name AS branch_name, a.title, a.body, a.audience, a.channels, a.attachments,
        a.requires_ack, a.publish_at, a.expires_at, a.status, a.published_at, a.recipients, a.created_by,
        u.full_name AS created_by_name, a.created_at, a.updated_at,
+       (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = a.id) AS readers,
        (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = a.id AND r.read_at IS NOT NULL) AS read_count,
        (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = a.id AND r.acknowledged_at IS NOT NULL) AS ack_count
 FROM announcements a
@@ -545,6 +546,7 @@ type CommGetAnnouncementRow struct {
 	CreatedByName string      `json:"created_by_name"`
 	CreatedAt     time.Time   `json:"created_at"`
 	UpdatedAt     time.Time   `json:"updated_at"`
+	Readers       int64       `json:"readers"`
 	ReadCount     int64       `json:"read_count"`
 	AckCount      int64       `json:"ack_count"`
 }
@@ -571,6 +573,7 @@ func (q *Queries) CommGetAnnouncement(ctx context.Context, arg CommGetAnnounceme
 		&i.CreatedByName,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Readers,
 		&i.ReadCount,
 		&i.AckCount,
 	)
@@ -920,6 +923,7 @@ func (q *Queries) CommInsertReads(ctx context.Context, arg CommInsertReadsParams
 const commListAnnouncements = `-- name: CommListAnnouncements :many
 SELECT a.id, a.branch_id, b.name AS branch_name, a.title, a.status, a.requires_ack, a.channels, a.publish_at,
        a.expires_at, a.published_at, a.recipients, u.full_name AS created_by_name, a.created_at,
+       (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = a.id) AS readers,
        (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = a.id AND r.read_at IS NOT NULL) AS read_count,
        (SELECT count(*) FROM announcement_reads r WHERE r.announcement_id = a.id AND r.acknowledged_at IS NOT NULL) AS ack_count
 FROM announcements a
@@ -960,6 +964,7 @@ type CommListAnnouncementsRow struct {
 	Recipients    int32      `json:"recipients"`
 	CreatedByName string     `json:"created_by_name"`
 	CreatedAt     time.Time  `json:"created_at"`
+	Readers       int64      `json:"readers"`
 	ReadCount     int64      `json:"read_count"`
 	AckCount      int64      `json:"ack_count"`
 }
@@ -996,6 +1001,7 @@ func (q *Queries) CommListAnnouncements(ctx context.Context, arg CommListAnnounc
 			&i.Recipients,
 			&i.CreatedByName,
 			&i.CreatedAt,
+			&i.Readers,
 			&i.ReadCount,
 			&i.AckCount,
 		); err != nil {

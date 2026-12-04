@@ -18,6 +18,7 @@ type noticeDTO struct {
 	Title       string
 	Status      string
 	Recipients  int32
+	Readers     int64
 	ReadCount   int64 `json:"read_count"`
 	AckCount    int64 `json:"ack_count"`
 	RequiresAck bool  `json:"requires_ack"`
@@ -134,7 +135,7 @@ func TestCommunication(t *testing.T) {
 	}
 	expect(t, a.do("POST", path+"/publish", tok, nil, &n), 200, "publish")
 	// Owner + teacher + Ali's guardian (Sara's section isn't in the audience).
-	if n.Status != "published" || n.Recipients != 3 {
+	if n.Status != "published" || n.Recipients != 3 || n.Readers != 2 {
 		t.Fatalf("published: %+v", n)
 	}
 	expect(t, a.do("PUT", path, tok, notice, nil), 409, "edit published")
