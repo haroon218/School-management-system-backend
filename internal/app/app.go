@@ -1,0 +1,138 @@
+// Package app is the composition root: it builds dependencies, mounts modules and runs the server.
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/go-chi/cors"
+
+	"github.com/haroon218/school-management-system-backend/internal/core/auth"
+	"github.com/haroon218/school-management-system-backend/internal/core/clock"
+	"github.com/haroon218/school-management-system-backend/internal/core/config"
+	"github.com/haroon218/school-management-system-backend/internal/core/database"
+	"github.com/haroon218/school-management-system-backend/internal/core/deps"
+	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
+	"github.com/haroon218/school-management-system-backend/migrations"
+)
+
+// Module is implemented by every business module (internal/modules/*).
+type Module interface {
+	// Routes mounts the module's routes on the authenticated /api/v1 router.
+	Routes(r chi.Router)
+}
+
+// PublicModule is optionally implemented by modules that expose unauthenticated routes (login, signup).
+type PublicModule interface {
+	PublicRoutes(r chi.Router)
+}
+
+// Run boots the application and blocks until ctx is cancelled.
+func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
+	if cfg.MigrateOnStart {
+		if err := migrations.Up(ctx, cfg.MigrationDBURL); err != nil {
+			return err
+		}
+		log.Info("migrations applied")
+	}
+
+	pool, err := database.NewPool(ctx, database.PoolConfig{
+		URL: cfg.DatabaseURL, MaxConns: cfg.DBMaxConns, MinConns: cfg.DBMinConns, ConnLifetime: cfg.DBConnLifetime,
+	})
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	tokens, err := auth.NewTokenManager(cfg.JWTIssuer, cfg.AccessTokenTTL, cfg.JWTPrivateKeyB64)
+	if err != nil {
+		return err
+	}
+	if cfg.JWTPrivateKeyB64 == "" {
+		log.Warn("JWT_PRIVATE_KEY_B64 not set: using an ephemeral signing key (tokens die on restart)")
+	}
+
+	d := deps.Deps{Cfg: cfg, Log: log, DB: pool, Tokens: tokens, Clock: clock.System{}}
+	srv := &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           NewRouter(d, modules(d)),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       cfg.RequestTimeout,
+		WriteTimeout:      cfg.RequestTimeout + 5*time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+
+	errCh := make(chan error, 1)
+	go func() {
+		log.Info("http server listening", "addr", cfg.HTTPAddr, "env", cfg.Env)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	select {
+	case err := <-errCh:
+		return fmt.Errorf("http server: %w", err)
+	case <-ctx.Done():
+	}
+	log.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+	defer cancel()
+	return srv.Shutdown(shutdownCtx)
+}
+
+// modules lists every business module. Add new modules here (one line each).
+func modules(_ deps.Deps) []Module {
+	return []Module{
+		// iam.New(deps), platform.New(deps), school.New(deps), …
+	}
+}
+
+// NewRouter builds the HTTP router with the global middleware stack.
+func NewRouter(d deps.Deps, mods []Module) http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID, middleware.RealIP, httpx.AccessLog(d.Log), middleware.Recoverer)
+	r.Use(cors.Handler(cors.Options{
+		AllowedOrigins:   d.Cfg.CORSAllowedOrigins,
+		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
+		AllowedHeaders:   []string{"Authorization", "Content-Type", "Idempotency-Key", "X-Request-Id"},
+		ExposedHeaders:   []string{"X-Request-Id"},
+		AllowCredentials: true,
+		MaxAge:           600,
+	}))
+	r.Use(httpx.SecureHeaders, middleware.Timeout(d.Cfg.RequestTimeout), httpx.BodyLimit(d.Cfg.MaxBodyBytes))
+	r.Use(middleware.Compress(5, "application/json", "application/problem+json"))
+
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) { httpx.Error(w, r, notFoundRoute) })
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) { httpx.Error(w, r, methodNotAllowed) })
+
+	health := healthHandler{db: d.DB}
+	r.Get("/healthz", health.live)
+	r.Get("/readyz", health.ready)
+
+	r.Route("/api/v1", func(api chi.Router) {
+		// Public routes (no token).
+		api.Group(func(pub chi.Router) {
+			for _, m := range mods {
+				if pm, ok := m.(PublicModule); ok {
+					pm.PublicRoutes(pub)
+				}
+			}
+		})
+		// Authenticated routes.
+		api.Group(func(priv chi.Router) {
+			priv.Use(d.Tokens.Authenticate(httpx.Error))
+			for _, m := range mods {
+				m.Routes(priv)
+			}
+		})
+	})
+	return r
+}

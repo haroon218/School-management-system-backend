@@ -1,0 +1,22 @@
+// Package deps holds the shared dependencies passed to every module constructor.
+// It lives in core (not app) so modules can import it without an import cycle.
+package deps
+
+import (
+	"log/slog"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/haroon218/school-management-system-backend/internal/core/auth"
+	"github.com/haroon218/school-management-system-backend/internal/core/clock"
+	"github.com/haroon218/school-management-system-backend/internal/core/config"
+)
+
+// Deps are shared, long-lived dependencies.
+type Deps struct {
+	Cfg    config.Config
+	Log    *slog.Logger
+	DB     *pgxpool.Pool
+	Tokens *auth.TokenManager
+	Clock  clock.Clock
+}

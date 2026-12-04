@@ -1,0 +1,66 @@
+package rbac
+
+// Catalog is the ordered, APPEND-ONLY permission list. Add new permissions at the END only.
+// Format: <module>.<resource>.<action>; actions: view|create|update|delete|approve|export|manage.
+var Catalog = []Def{
+	// M00 Platform (platform console only)
+	{Code: "platform.tenant.view", Module: "platform", Description: "View tenants"},
+	{Code: "platform.tenant.manage", Module: "platform", Description: "Create/suspend/update tenants"},
+	{Code: "platform.plan.manage", Module: "platform", Description: "Manage subscription plans"},
+	{Code: "platform.impersonate", Module: "platform", Description: "Log in as a tenant user (audited)"},
+
+	// M00 Tenant-side subscription
+	{Code: "school.subscription.view", Module: "school", Description: "View own subscription & usage"},
+	{Code: "school.subscription.manage", Module: "school", Description: "Change plan / pay subscription"},
+
+	// M01 IAM
+	{Code: "iam.user.view", Module: "iam", Description: "View users"},
+	{Code: "iam.user.create", Module: "iam", Description: "Invite users"},
+	{Code: "iam.user.update", Module: "iam", Description: "Update / suspend users"},
+	{Code: "iam.role.view", Module: "iam", Description: "View roles"},
+	{Code: "iam.role.manage", Module: "iam", Description: "Create/edit roles and assign them"},
+	{Code: "iam.audit.view", Module: "iam", Description: "View audit log"},
+
+	// M02 School setup
+	{Code: "school.profile.update", Module: "school", Description: "Edit school profile"},
+	{Code: "school.branch.view", Module: "school", Description: "View branches"},
+	{Code: "school.branch.manage", Module: "school", Description: "Create/edit branches"},
+	{Code: "school.academic_year.view", Module: "school", Description: "View academic years & terms"},
+	{Code: "school.academic_year.manage", Module: "school", Description: "Create/activate/close academic years"},
+	{Code: "school.calendar.manage", Module: "school", Description: "Manage holidays & calendar"},
+	{Code: "school.settings.manage", Module: "school", Description: "Manage settings & sequences"},
+	{Code: "school.infrastructure.manage", Module: "school", Description: "Manage buildings, rooms, departments, designations"},
+
+	// M03 Academics
+	{Code: "academics.structure.view", Module: "academics", Description: "View classes, sections, subjects"},
+	{Code: "academics.structure.manage", Module: "academics", Description: "Manage classes, sections, subjects"},
+	{Code: "academics.assignment.manage", Module: "academics", Description: "Assign teachers to sections/subjects"},
+
+	// M04 Students
+	{Code: "students.student.view", Module: "students", Description: "View students"},
+	{Code: "students.student.create", Module: "students", Description: "Add students"},
+	{Code: "students.student.update", Module: "students", Description: "Edit students"},
+	{Code: "students.student.delete", Module: "students", Description: "Archive students"},
+	{Code: "students.student.export", Module: "students", Description: "Export / import students"},
+	{Code: "students.guardian.manage", Module: "students", Description: "Manage guardians & relationships"},
+	{Code: "students.promotion.manage", Module: "students", Description: "Promote / transfer / leave students"},
+
+	// M06 HR (basic)
+	{Code: "hr.employee.view", Module: "hr", Description: "View employees"},
+	{Code: "hr.employee.manage", Module: "hr", Description: "Create/edit employees"},
+
+	// M07 Fees
+	{Code: "fees.setup.view", Module: "fees", Description: "View fee heads, structures, discounts"},
+	{Code: "fees.setup.manage", Module: "fees", Description: "Manage fee heads, structures, discount types, fine rules"},
+	{Code: "fees.discount.create", Module: "fees", Description: "Assign discounts to students"},
+	{Code: "fees.discount.approve", Module: "fees", Description: "Approve student discounts"},
+	{Code: "fees.invoice.view", Module: "fees", Description: "View invoices & ledgers"},
+	{Code: "fees.invoice.create", Module: "fees", Description: "Generate invoices"},
+	{Code: "fees.invoice.void", Module: "fees", Description: "Void invoices / issue credit notes"},
+	{Code: "fees.payment.create", Module: "fees", Description: "Collect payments"},
+	{Code: "fees.payment.reverse", Module: "fees", Description: "Reverse payments / approve refunds"},
+	{Code: "fees.report.view", Module: "fees", Description: "Fee reports & defaulters"},
+
+	// M23 Reports
+	{Code: "reports.dashboard.view", Module: "reports", Description: "View admin dashboards"},
+}

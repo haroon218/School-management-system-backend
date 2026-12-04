@@ -1,0 +1,54 @@
+# Progress Tracker — Backend
+
+> **Read this first every session.** Keep it short: update the checkboxes, the "Next up" pointer and one line
+> in the Session log. Detailed specs are in the other docs, so do not copy them here.
+
+## Next up
+**Phase 1 · M01 IAM + M00 tenant sign-up** → see "Phase 1 backlog", items 1.1–1.4.
+
+## Status by phase
+
+### Phase 0 — Foundation ✅
+- [x] Product plan, module specs, DB design, architecture, standards, API conventions (`docs/`)
+- [x] Go module, chi server, graceful shutdown, `/healthz`, `/readyz`
+- [x] Core: config, slog logger, apperr → problem+json, decode/validate, cursor pagination, security headers, CORS, body limit
+- [x] Auth core: argon2id passwords, EdDSA JWT, Principal, `Authenticate` + `Require` middleware
+- [x] RBAC: append-only permission catalog + bitset
+- [x] DB: pgx pool, `WithTx` / `WithTenantTx` (sets `app.tenant_id`), unique-violation helpers
+- [x] Migrations 00001–00003: helpers (`setup_tenant_table`), platform + IAM tables, branches / academic years / terms / settings / sequences / files
+- [x] RLS verified manually: no tenant → 0 rows; cross-tenant insert blocked
+- [x] Tooling: Makefile, docker-compose, Dockerfile, sqlc.yaml, golangci, CI workflow, `.claude/skills`
+- [x] Unit tests: auth, httpx, rbac (all passing)
+
+### Phase 1 — MVP backlog
+| # | Item | Module | Status |
+|---|---|---|---|
+| 1.1 | Seed `permissions` from the catalog at startup; system role templates (Owner, Principal, Accountant, Teacher, Parent …) with their permission lists | M01 | ⬜ |
+| 1.2 | `POST /public/signup`: create tenant + main branch + active academic year + roles + owner user, in one tx. Seed plans (trial/starter/growth) | M00 | ⬜ |
+| 1.3 | Auth: login, refresh rotation with reuse detection, logout, switch-tenant, `/me`, lockout, forgot/reset password | M01 | ⬜ |
+| 1.4 | Integration-test harness (testcontainers + migrations) and a cross-tenant isolation test | core | ⬜ |
+| 1.5 | Users & roles API: invite user, list users, CRUD roles, assign roles (branch-scoped), audit log writer + list | M01 | ⬜ |
+| 1.6 | School profile, branches CRUD, academic years (activate/close), terms, settings, number sequences service | M02 | ⬜ |
+| 1.7 | Classes, sections, subjects, class-subjects, teacher assignments, clone-from-last-year | M03 | ⬜ |
+| 1.8 | Employees (basic), departments, designations | M06 | ⬜ |
+| 1.9 | Students, guardians, student_guardians, enrollments, documents, search, 360° endpoint | M04 | ⬜ |
+| 1.10 | Student CSV import (validate → preview → commit job) | M04/M24 | ⬜ |
+| 1.11 | Fee heads, fee structures + lines, installment plans | M07 | ⬜ |
+| 1.12 | Discount types (rules: sibling, staff child, manual) + student discounts with approval | M07 | ⬜ |
+| 1.13 | Invoice generation batch job (River), idempotent; invoice calc engine with unit tests | M07 | ⬜ |
+| 1.14 | Payments + FIFO allocation + receipts + credits; student/family ledger; fines | M07 | ⬜ |
+| 1.15 | Dashboard endpoints: admin KPIs, accountant KPIs | M23 | ⬜ |
+| 1.16 | File upload (S3 pre-signed) | M24 | ⬜ |
+
+### Phase 2+ — see `docs/product/PRODUCT_PLAN.md §5`
+
+## Implemented tables (migrations)
+`plans, tenants, subscriptions, feature_flags, users, platform_admins, tenant_memberships, permissions, roles,
+role_permissions, user_roles, refresh_tokens, auth_tokens, audit_logs, branches, academic_years, terms, settings,
+number_sequences, files`
+
+## Implemented endpoints
+`GET /healthz`, `GET /readyz`
+
+## Session log (newest first, one line each)
+- 2026-12-04 — Phase 0 done: planning docs, Go skeleton, core packages, migrations 1–3, skills, CI. Tests green.

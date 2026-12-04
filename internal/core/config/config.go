@@ -1,0 +1,51 @@
+// Package config loads typed configuration from environment variables.
+package config
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/caarlos0/env/v11"
+)
+
+// Config is the full application configuration. Every field comes from an env var.
+type Config struct {
+	Env      string `env:"APP_ENV" envDefault:"development"` // development|staging|production
+	HTTPAddr string `env:"HTTP_ADDR" envDefault:":8080"`
+	LogLevel string `env:"LOG_LEVEL" envDefault:"info"`
+
+	DatabaseURL     string        `env:"DATABASE_URL,required"`
+	DBMaxConns      int32         `env:"DB_MAX_CONNS" envDefault:"16"`
+	DBMinConns      int32         `env:"DB_MIN_CONNS" envDefault:"2"`
+	DBConnLifetime  time.Duration `env:"DB_CONN_LIFETIME" envDefault:"30m"`
+	MigrateOnStart  bool          `env:"MIGRATE_ON_START" envDefault:"false"`
+	MigrationDBURL  string        `env:"MIGRATION_DATABASE_URL"` // owner role; falls back to DatabaseURL
+	RequestTimeout  time.Duration `env:"REQUEST_TIMEOUT" envDefault:"30s"`
+	ShutdownTimeout time.Duration `env:"SHUTDOWN_TIMEOUT" envDefault:"15s"`
+	MaxBodyBytes    int64         `env:"MAX_BODY_BYTES" envDefault:"1048576"`
+
+	CORSAllowedOrigins []string `env:"CORS_ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:4200"`
+
+	JWTIssuer        string        `env:"JWT_ISSUER" envDefault:"sms-api"`
+	JWTPrivateKeyB64 string        `env:"JWT_PRIVATE_KEY_B64"` // Ed25519 seed (32 bytes) base64; dev key generated if empty
+	AccessTokenTTL   time.Duration `env:"ACCESS_TOKEN_TTL" envDefault:"15m"`
+	RefreshTokenTTL  time.Duration `env:"REFRESH_TOKEN_TTL" envDefault:"720h"`
+}
+
+// IsProduction reports whether the app runs in production.
+func (c Config) IsProduction() bool { return c.Env == "production" }
+
+// Load parses env vars into Config and validates cross-field rules.
+func Load() (Config, error) {
+	cfg, err := env.ParseAs[Config]()
+	if err != nil {
+		return Config{}, fmt.Errorf("parse env: %w", err)
+	}
+	if cfg.MigrationDBURL == "" {
+		cfg.MigrationDBURL = cfg.DatabaseURL
+	}
+	if cfg.IsProduction() && cfg.JWTPrivateKeyB64 == "" {
+		return Config{}, fmt.Errorf("JWT_PRIVATE_KEY_B64 is required in production")
+	}
+	return cfg, nil
+}
