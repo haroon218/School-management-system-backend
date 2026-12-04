@@ -105,6 +105,46 @@ type CalendarEvent struct {
 	UpdatedAt      time.Time   `json:"updated_at"`
 }
 
+type Class struct {
+	ID           uuid.UUID  `json:"id"`
+	TenantID     uuid.UUID  `json:"tenant_id"`
+	BranchID     uuid.UUID  `json:"branch_id"`
+	ClassLevelID *uuid.UUID `json:"class_level_id"`
+	Name         string     `json:"name"`
+	Code         string     `json:"code"`
+	Sort         int32      `json:"sort"`
+	CreatedBy    *uuid.UUID `json:"created_by"`
+	UpdatedBy    *uuid.UUID `json:"updated_by"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	DeletedAt    *time.Time `json:"deleted_at"`
+}
+
+type ClassLevel struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	Name      string    `json:"name"`
+	Sort      int32     `json:"sort"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type ClassSubject struct {
+	ID              uuid.UUID      `json:"id"`
+	TenantID        uuid.UUID      `json:"tenant_id"`
+	ClassID         uuid.UUID      `json:"class_id"`
+	AcademicYearID  uuid.UUID      `json:"academic_year_id"`
+	SubjectID       uuid.UUID      `json:"subject_id"`
+	PeriodsPerWeek  *int16         `json:"periods_per_week"`
+	MaxMarks        pgtype.Numeric `json:"max_marks"`
+	PassMarks       pgtype.Numeric `json:"pass_marks"`
+	IsOptional      bool           `json:"is_optional"`
+	ElectiveGroupID *uuid.UUID     `json:"elective_group_id"`
+	Sort            int32          `json:"sort"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+}
+
 type Department struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`
@@ -131,6 +171,18 @@ type Designation struct {
 	DeletedAt  *time.Time `json:"deleted_at"`
 }
 
+type ElectiveGroup struct {
+	ID             uuid.UUID `json:"id"`
+	TenantID       uuid.UUID `json:"tenant_id"`
+	ClassID        uuid.UUID `json:"class_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+	Name           string    `json:"name"`
+	MinChoices     int16     `json:"min_choices"`
+	MaxChoices     int16     `json:"max_choices"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
 type FeatureFlag struct {
 	ID        uuid.UUID  `json:"id"`
 	Key       string     `json:"key"`
@@ -154,6 +206,17 @@ type File struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at"`
 	DeletedAt  *time.Time `json:"deleted_at"`
+}
+
+type House struct {
+	ID               uuid.UUID  `json:"id"`
+	TenantID         uuid.UUID  `json:"tenant_id"`
+	BranchID         uuid.UUID  `json:"branch_id"`
+	Name             string     `json:"name"`
+	Color            string     `json:"color"`
+	MasterEmployeeID *uuid.UUID `json:"master_employee_id"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
 type NumberSequence struct {
@@ -247,6 +310,21 @@ type Room struct {
 	DeletedAt  *time.Time `json:"deleted_at"`
 }
 
+type Section struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	ClassID        uuid.UUID  `json:"class_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	Name           string     `json:"name"`
+	Capacity       *int32     `json:"capacity"`
+	ClassTeacherID *uuid.UUID `json:"class_teacher_id"`
+	RoomID         *uuid.UUID `json:"room_id"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	UpdatedBy      *uuid.UUID `json:"updated_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
 type Setting struct {
 	ID        uuid.UUID  `json:"id"`
 	TenantID  uuid.UUID  `json:"tenant_id"`
@@ -256,6 +334,21 @@ type Setting struct {
 	UpdatedBy *uuid.UUID `json:"updated_by"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+type Subject struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	Name           string     `json:"name"`
+	Code           string     `json:"code"`
+	Type           string     `json:"type"`
+	AssessmentMode string     `json:"assessment_mode"`
+	Color          *string    `json:"color"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	UpdatedBy      *uuid.UUID `json:"updated_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	DeletedAt      *time.Time `json:"deleted_at"`
 }
 
 type Subscription struct {

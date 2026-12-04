@@ -97,6 +97,13 @@ func IsUniqueViolation(err error) (string, bool) {
 	return "", false
 }
 
+// IsForeignKeyViolation reports whether err is a foreign-key violation (e.g. a referenced row is missing,
+// or a row is still referenced on delete).
+func IsForeignKeyViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23503"
+}
+
 // IsNoRows reports whether err means "no rows".
 func IsNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
 

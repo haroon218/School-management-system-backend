@@ -20,6 +20,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/deps"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
+	"github.com/haroon218/school-management-system-backend/internal/modules/academics"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
 	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
 	"github.com/haroon218/school-management-system-backend/internal/modules/school"
@@ -107,6 +108,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 	return []Module{
 		iamMod,
 		schoolMod,
+		academics.New(d),
 		platform.New(d, identityAdapter{iamMod.Service}, setupAdapter{schoolMod.Service}),
 	}, nil
 }

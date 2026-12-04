@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -774,6 +774,207 @@ paths:
       responses:
         "204": { description: Deleted }
         "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/class-levels:
+    get:
+      tags: [academics]
+      summary: List class levels (tenant-wide) (academics.structure.view)
+      responses:
+        "200": { description: List, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ClassLevel" } } } } } } }
+    post:
+      tags: [academics]
+      summary: Create (academics.structure.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ClassLevel" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ClassLevel" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/class-levels/{id}:
+    put:
+      tags: [academics]
+      summary: Update (academics.structure.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ClassLevel" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ClassLevel" } } } } } }
+    delete:
+      tags: [academics]
+      summary: Delete (academics.structure.manage); 409 when in use
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/classes:
+    get:
+      tags: [academics]
+      summary: List classes in promotion order (academics.structure.view)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: List, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Class" } } } } } } }
+    post:
+      tags: [academics]
+      summary: Create (academics.structure.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ClassInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Class" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/classes/{id}:
+    get:
+      tags: [academics]
+      summary: Get one (academics.structure.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Item, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Class" } } } } } }
+    patch:
+      tags: [academics]
+      summary: Update (academics.structure.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ClassInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Class" } } } } } }
+    delete:
+      tags: [academics]
+      summary: Delete (academics.structure.manage); 409 when in use
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/classes/{id}/curriculum:
+    get:
+      tags: [academics]
+      summary: A class's subjects and elective groups for a year (academics.structure.view)
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: academic_year_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Curriculum, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Curriculum" } } } } } }
+    put:
+      tags: [academics]
+      summary: Replace the curriculum for a year (academics.structure.manage)
+      description: |
+        Rows are upserted by subject (IDs are kept) and elective groups by name; subjects in a group are
+        optional. Removing a subject that already has records returns 409 class_subject_in_use.
+        Marks are numbers with ≤ 2 decimals (numeric(6,2)); pass_marks ≤ max_marks.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CurriculumInput" } } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Curriculum" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/sections:
+    get:
+      tags: [academics]
+      summary: List sections (academics.structure.view)
+      parameters:
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+        - { name: class_id, in: query, schema: { type: string, format: uuid } }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: List, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Section" } } } } } } }
+    post:
+      tags: [academics]
+      summary: Create (academics.structure.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SectionInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Section" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/sections/{id}:
+    get:
+      tags: [academics]
+      summary: Get one (academics.structure.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Item, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Section" } } } } } }
+    patch:
+      tags: [academics]
+      summary: Update (academics.structure.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SectionInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Section" } } } } } }
+    delete:
+      tags: [academics]
+      summary: Delete (academics.structure.manage); 409 when in use
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/subjects:
+    get:
+      tags: [academics]
+      summary: List the subject catalogue (academics.structure.view)
+      responses:
+        "200": { description: List, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Subject" } } } } } } }
+    post:
+      tags: [academics]
+      summary: Create (academics.structure.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SubjectInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Subject" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/subjects/{id}:
+    patch:
+      tags: [academics]
+      summary: Update (academics.structure.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SubjectInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Subject" } } } } } }
+    delete:
+      tags: [academics]
+      summary: Delete (academics.structure.manage); 409 when in use
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/academics/clone-structure:
+    post:
+      tags: [academics]
+      summary: Clone sections, elective groups and class subjects from one year to another (academics.structure.manage)
+      description: Same branch; the target must be open and have no sections yet (409 target_not_empty).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from_academic_year_id, to_academic_year_id]
+              properties:
+                from_academic_year_id: { type: string, format: uuid }
+                to_academic_year_id: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Counts copied
+          content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { sections: { type: integer }, elective_groups: { type: integer }, class_subjects: { type: integer } } } } } } }
+  /api/v1/houses:
+    get:
+      tags: [academics]
+      summary: List houses (academics.structure.view)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: List, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/House" } } } } } } }
+    post:
+      tags: [academics]
+      summary: Create (academics.structure.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/HouseInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/House" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/houses/{id}:
+    patch:
+      tags: [academics]
+      summary: Update (academics.structure.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/HouseInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/House" } } } } } }
+    delete:
+      tags: [academics]
+      summary: Delete (academics.structure.manage); 409 when in use
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -801,6 +1002,122 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    ClassLevel:
+      type: object
+      required: [name]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        name: { type: string }
+        sort: { type: integer }
+    ClassInput:
+      type: object
+      properties:
+        branch_id: { type: string, format: uuid, description: Required on create }
+        class_level_id: { type: string, description: UUID; "" clears it on update }
+        name: { type: string }
+        code: { type: string }
+        sort: { type: integer, description: Promotion order }
+    Class:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        class_level_id: { type: [string, "null"], format: uuid }
+        level_name: { type: string }
+        name: { type: string }
+        code: { type: string }
+        sort: { type: integer }
+    SectionInput:
+      type: object
+      properties:
+        class_id: { type: string, format: uuid, description: Create only }
+        academic_year_id: { type: string, format: uuid, description: Create only; must be open and in the class's branch }
+        name: { type: string, description: Stored upper-case }
+        capacity: { type: integer }
+        room_id: { type: string, description: UUID; "" clears it on update }
+    Section:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        class_id: { type: string, format: uuid }
+        class_name: { type: string }
+        branch_id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid }
+        name: { type: string }
+        capacity: { type: [integer, "null"] }
+        class_teacher_id: { type: [string, "null"], format: uuid }
+        room_id: { type: [string, "null"], format: uuid }
+        room_code: { type: string }
+    SubjectInput:
+      type: object
+      properties:
+        name: { type: string }
+        code: { type: string }
+        type: { type: string, enum: [core, elective, co_scholastic], default: core }
+        assessment_mode: { type: string, enum: [marks, grade], default: marks }
+        color: { type: string }
+    Subject:
+      allOf:
+        - { $ref: "#/components/schemas/SubjectInput" }
+        - { type: object, properties: { id: { type: string, format: uuid } } }
+    CurriculumInput:
+      type: object
+      required: [academic_year_id]
+      properties:
+        academic_year_id: { type: string, format: uuid }
+        elective_groups:
+          type: array
+          items: { type: object, required: [name, max_choices], properties: { name: { type: string }, min_choices: { type: integer }, max_choices: { type: integer } } }
+        subjects:
+          type: array
+          items:
+            type: object
+            required: [subject_id]
+            properties:
+              subject_id: { type: string, format: uuid }
+              periods_per_week: { type: integer }
+              max_marks: { type: number }
+              pass_marks: { type: number }
+              is_optional: { type: boolean }
+              elective_group: { type: string, description: Name of a group in elective_groups }
+    Curriculum:
+      type: object
+      properties:
+        class_id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid }
+        elective_groups:
+          type: array
+          items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, min_choices: { type: integer }, max_choices: { type: integer } } }
+        subjects:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              subject_id: { type: string, format: uuid }
+              subject_name: { type: string }
+              subject_code: { type: string }
+              subject_type: { type: string }
+              periods_per_week: { type: [integer, "null"] }
+              max_marks: { type: [number, "null"] }
+              pass_marks: { type: [number, "null"] }
+              is_optional: { type: boolean }
+              elective_group_id: { type: [string, "null"], format: uuid }
+              sort: { type: integer }
+    HouseInput:
+      type: object
+      properties:
+        branch_id: { type: string, format: uuid, description: Required on create }
+        name: { type: string }
+        color: { type: string }
+    House:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        name: { type: string }
+        color: { type: string }
+        master_employee_id: { type: [string, "null"], format: uuid }
     CalendarEventInput:
       type: object
       required: [type, title, start_date, end_date]
