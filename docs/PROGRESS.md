@@ -4,12 +4,12 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 1 · 1.15 Dashboards (M23)**: `GET /dashboard/admin` (students by status/enrolment trend per year, today's
-attendance placeholder until M08, fee billed vs collected this month, outstanding + ageing buckets, staff count, upcoming
-calendar events) and `GET /dashboard/accountant` (today's collection by mode, this month vs last, top defaulters with
-balance + days overdue, recent payments). New `reports` module reading other modules' tables via its own queries
-(read-only, D022 rule); branch-scoped by the principal; `reports.dashboard.view` permission (append to catalog if missing).
-Read `docs/product/MODULES.md ## M23`.
+**Phase 1 · 1.16 File upload (M24)**: `core/storage` interface (S3-compatible via pre-signed PUT/GET URLs; MinIO in
+compose; an in-memory fake for tests), config `S3_*`. Flow: `POST /files/uploads` {owner_type, file_name, mime,
+size_bytes} → validates type/size per owner_type, inserts a `files` row (pending), returns a pre-signed PUT URL;
+`POST /files/{id}/complete` checks the object (HEAD size) and marks it ready; `GET /files/{id}` returns a short-lived
+download URL (permission by owner_type); soft delete. Existing `files` table (00003) may need a status column (new
+migration). Then student documents (`student_documents.file_id`) can use it. Read `docs/product/MODULES.md ## M24`.
 
 ## Status by phase
 
@@ -43,7 +43,7 @@ Read `docs/product/MODULES.md ## M23`.
 | 1.12 | Discount types (rules: sibling, staff child, manual) + student discounts with approval | M07 | ✅ |
 | 1.13 | Invoice generation batch job (River), idempotent; invoice calc engine with unit tests | M07 | ✅ |
 | 1.14 | Payments + FIFO allocation + receipts + credits; student/family ledger; fines | M07 | ✅ |
-| 1.15 | Dashboard endpoints: admin KPIs, accountant KPIs | M23 | ⬜ |
+| 1.15 | Dashboard endpoints: admin KPIs, accountant KPIs | M23 | ✅ |
 | 1.16 | File upload (S3 pre-signed) | M24 | ⬜ |
 
 ### Phase 2+ — see `docs/product/PRODUCT_PLAN.md §5`
@@ -64,9 +64,11 @@ payments, payment_allocations, student_credits, credit_applications, invoice_fin
 `/users` (list, get, invite, resend/cancel invite, roles, status), `/roles` CRUD, `/permissions`, `/audit-logs` (iam) ·
 school, academics, hr: see `api/openapi.yaml` ·
 `/students` (list/search, admit, 360°, patch, archive, enroll, link/unlink guardians), `/enrollments/{id}`, `/guardians`, `/students/imports` (+ `/{id}`, `/{id}/commit`) (students) ·
-`/fee-heads` (+ `/defaults`), `/fee-structures` (+ `/{id}/lines`, `/{id}/installment-plans`), `/installment-plans/{id}`, `/discount-types`, `/student-discounts` (+ approve/reject/revoke), `/invoice-batches` (+ `/{id}`), `/invoices` (+ `/{id}`, `/preview`, `/{id}/void`, `/late-fees`, `/{id}/waive-fine`), `/payments` (+ `/{id}`, `/{id}/reverse`), `/fee-ledger/students/{id}`, `/fee-ledger/families/{guardian_id}` (fees)
+`/fee-heads` (+ `/defaults`), `/fee-structures` (+ `/{id}/lines`, `/{id}/installment-plans`), `/installment-plans/{id}`, `/discount-types`, `/student-discounts` (+ approve/reject/revoke), `/invoice-batches` (+ `/{id}`), `/invoices` (+ `/{id}`, `/preview`, `/{id}/void`, `/late-fees`, `/{id}/waive-fine`), `/payments` (+ `/{id}`, `/{id}/reverse`), `/fee-ledger/students/{id}`, `/fee-ledger/families/{guardian_id}` (fees) ·
+`/dashboard/admin`, `/dashboard/accountant` (reports)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 1.15 Dashboards: new read-only `reports` module (own queries over other tables, D022), admin + accountant dashboards in the school time zone, branch-scoped, blocks computed concurrently. D030.
 - 2026-12-04 — 1.14 Payments: migration 00014 (payments, payment_allocations, student_credits, credit_applications, invoice_fines; append-only triggers), explicit-then-FIFO allocation, idempotency key (body or `Idempotency-Key` header), receipts `RCT-`, overpayment → advance auto-applied on the next invoice, reversal, late fees (`fees.late_fee_policy`, validated) + waivers, student/family ledger. D029.
 - 2026-12-04 — 1.13 Invoices: pure calc engine `fees/calc.go` (table tests), migration 00013 (invoice_batches, invoices with generated balance + one live invoice per student/year/period, invoice_lines, immutability triggers), River job `fees.invoice_batch` (one tx per student, resumable), preview, void. D028.
 - 2026-12-04 — 1.12 Discounts: migration 00012 (discount_types with percent in hundredths or amount_minor + rule/rule_config, student_discounts with pending/approved/rejected/revoked), maker-checker approval, settings `fees.discount_stacking` + `fees.discount_cap_percent`. Rule-based types are applied by the 1.13 engine.

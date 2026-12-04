@@ -299,6 +299,20 @@ type Querier interface {
 	PaymentCreditForUpdate(ctx context.Context, arg PaymentCreditForUpdateParams) (PaymentCreditForUpdateRow, error)
 	RecordLoginFailure(ctx context.Context, arg RecordLoginFailureParams) error
 	RecordLoginSuccess(ctx context.Context, id uuid.UUID) error
+	// Unpaid balances by days past due on the given day.
+	ReportsAgeing(ctx context.Context, arg ReportsAgeingParams) (ReportsAgeingRow, error)
+	ReportsBilled(ctx context.Context, arg ReportsBilledParams) (ReportsBilledRow, error)
+	ReportsCollectedByMode(ctx context.Context, arg ReportsCollectedByModeParams) ([]ReportsCollectedByModeRow, error)
+	// Students with overdue balances, largest first.
+	ReportsDefaulters(ctx context.Context, arg ReportsDefaultersParams) ([]ReportsDefaultersRow, error)
+	// Students enrolled per academic year (latest 5 years, oldest first).
+	ReportsEnrolmentTrend(ctx context.Context, arg ReportsEnrolmentTrendParams) ([]ReportsEnrolmentTrendRow, error)
+	ReportsNewAdmissions(ctx context.Context, arg ReportsNewAdmissionsParams) (int32, error)
+	ReportsRecentPayments(ctx context.Context, arg ReportsRecentPaymentsParams) ([]ReportsRecentPaymentsRow, error)
+	ReportsStaff(ctx context.Context, arg ReportsStaffParams) ([]ReportsStaffRow, error)
+	ReportsStudentsByStatus(ctx context.Context, arg ReportsStudentsByStatusParams) ([]ReportsStudentsByStatusRow, error)
+	ReportsTenantTimezone(ctx context.Context, tenantID uuid.UUID) (ReportsTenantTimezoneRow, error)
+	ReportsUpcomingEvents(ctx context.Context, arg ReportsUpcomingEventsParams) ([]ReportsUpcomingEventsRow, error)
 	ReversePayment(ctx context.Context, arg ReversePaymentParams) (int64, error)
 	RevokeRefreshFamily(ctx context.Context, familyID uuid.UUID) error
 	RevokeRefreshToken(ctx context.Context, arg RevokeRefreshTokenParams) (int64, error)
