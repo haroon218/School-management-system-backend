@@ -74,11 +74,12 @@ payments, payment_allocations, student_credits, credit_applications, invoice_fin
 `/users` (list, get, invite, resend/cancel invite, roles, status), `/roles` CRUD, `/permissions`, `/audit-logs` (iam) ·
 school, academics, hr: see `api/openapi.yaml` ·
 `/students` (list/search, admit, 360°, patch, archive, enroll, link/unlink guardians), `/enrollments/{id}`, `/guardians`, `/students/imports` (+ `/{id}`, `/{id}/commit`) (students) ·
-`/fee-heads` (+ `/defaults`), `/fee-structures` (+ `/{id}/lines`, `/{id}/installment-plans`), `/installment-plans/{id}`, `/discount-types`, `/student-discounts` (+ approve/reject/revoke), `/invoice-batches` (+ `/{id}`), `/invoices` (+ `/{id}`, `/preview`, `/{id}/void`, `/late-fees`, `/{id}/waive-fine`), `/payments` (+ `/{id}`, `/{id}/reverse`), `/fee-ledger/students/{id}`, `/fee-ledger/families/{guardian_id}` (fees) ·
+`/fee-heads` (+ `/defaults`), `/fee-structures` (+ `/{id}/lines`, `/{id}/installment-plans`), `/installment-plans/{id}`, `/discount-types`, `/student-discounts` (+ approve/reject/revoke), `/invoice-batches` (+ `/preview`, `/{id}`), `/invoices` (+ `/{id}`, `/preview`, `/{id}/void`, `/late-fees`, `/{id}/waive-fine`), `/payments` (+ `/{id}`, `/{id}/reverse`), `/fee-ledger/students/{id}`, `/fee-ledger/families/{guardian_id}` (fees) ·
 `/dashboard/admin`, `/dashboard/accountant` (reports) ·
 `/files/uploads`, `/files/{id}` (+ `/complete`, DELETE) (files)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — `POST /invoice-batches/preview`: dry run of a batch (same body/validation) → students in scope, invoices, already invoiced, gross/discount/net totals per class, skipped with reasons; for the F1.11 generation wizard. Integration test extended.
 - 2026-12-04 — Employees PATCH: `gender: ""` now clears it (was rejected by `oneof`); value checked in the service. Integration test extended. Found while building F1.8 staff screens.
 - 2026-12-04 — Import row errors: validator messages rewritten for CSV cells (dates, gender, blood group) instead of "is invalid (datetime)"; found while wiring the frontend import wizard (F1.6).
 - 2026-12-04 — F1.4 support: `PATCH /school` accepts `logo_file_id` (a ready `school_logo` upload, "" clears); a file used as the logo can't be deleted (409 `file_in_use`). OpenAPI 0.15.1.

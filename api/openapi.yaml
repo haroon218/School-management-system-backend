@@ -1491,6 +1491,56 @@ paths:
       responses:
         "202": { description: Queued, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InvoiceBatch" } } } } } }
         "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/invoice-batches/preview:
+    post:
+      tags: [fees]
+      summary: What a batch would issue, per class, without issuing (fees.invoice.view)
+      description: Same body and validation as POST /invoice-batches. Students already invoiced for the period are counted in already_invoiced; the rest that would not be billed are listed in skipped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/InvoicePeriod"
+                - type: object
+                  required: [branch_id, academic_year_id]
+                  properties:
+                    branch_id: { type: string, format: uuid }
+                    academic_year_id: { type: string, format: uuid }
+                    class_ids: { type: array, items: { type: string, format: uuid } }
+                    section_ids: { type: array, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      period_label: { type: string }
+                      issue_date: { type: string, format: date }
+                      students: { type: integer, description: Enrolled students in scope }
+                      invoices: { type: integer }
+                      already_invoiced: { type: integer }
+                      gross_minor: { type: integer, format: int64 }
+                      discount_minor: { type: integer, format: int64 }
+                      net_minor: { type: integer, format: int64 }
+                      classes:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            class_id: { type: string, format: uuid }
+                            invoices: { type: integer }
+                            gross_minor: { type: integer, format: int64 }
+                            discount_minor: { type: integer, format: int64 }
+                            net_minor: { type: integer, format: int64 }
+                      skipped: { type: array, items: { type: object, properties: { student_id: { type: string, format: uuid }, student_name: { type: string }, reason: { type: string } } } }
+        "422": { $ref: "#/components/responses/Problem" }
   /api/v1/invoice-batches/{id}:
     get:
       tags: [fees]

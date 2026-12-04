@@ -67,6 +67,7 @@ func (m *Module) Routes(r chi.Router) {
 	r.Route("/invoice-batches", func(r chi.Router) {
 		r.With(invView).Get("/", m.h.listBatches)
 		r.With(invCreate).Post("/", m.h.createBatch)
+		r.With(invView).Post("/preview", m.h.previewBatch)
 		r.With(invView).Get("/{id}", m.h.getBatch)
 	})
 	r.Route("/invoices", func(r chi.Router) {

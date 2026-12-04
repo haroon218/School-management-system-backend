@@ -240,6 +240,10 @@ func (h *handler) createBatch(w http.ResponseWriter, r *http.Request) {
 	body(w, r, http.StatusAccepted, h.svc.CreateBatch)
 }
 
+func (h *handler) previewBatch(w http.ResponseWriter, r *http.Request) {
+	body(w, r, http.StatusOK, h.svc.PreviewBatch)
+}
+
 func (h *handler) listBatches(w http.ResponseWriter, r *http.Request) {
 	respond(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, _ audit.Meta) ([]Batch, error) {
 		return h.svc.ListBatches(ctx, p)

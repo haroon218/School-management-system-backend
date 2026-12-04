@@ -133,6 +133,27 @@ func TestInvoiceGeneration(t *testing.T) {
 	expect(t, a.do("POST", "/invoice-batches", tok, map[string]any{
 		"branch_id": branch, "academic_year_id": year, "kind": "installment"}, nil), 422, "installment without seq")
 
+	// Batch preview: same totals as the run below, per class, nothing issued.
+	var bp struct {
+		Students, Invoices int
+		AlreadyInvoiced    int   `json:"already_invoiced"`
+		NetMinor           int64 `json:"net_minor"`
+		Classes            []struct {
+			ClassID  uuid.UUID `json:"class_id"`
+			Invoices int
+			NetMinor int64 `json:"net_minor"`
+		}
+		Skipped []struct{ Reason string }
+	}
+	expect(t, a.do("POST", "/invoice-batches/preview", tok, map[string]any{
+		"branch_id": branch, "academic_year_id": year, "kind": "monthly", "month": month(0), "issue_date": start}, &bp), 200, "batch preview")
+	if bp.Students != 4 || bp.Invoices != 2 || bp.NetMinor != 1360000+1530000 || len(bp.Skipped) != 2 ||
+		len(bp.Classes) != 1 || bp.Classes[0].ClassID != g1.ID || bp.Classes[0].Invoices != 2 {
+		t.Fatalf("batch preview: %+v", bp)
+	}
+	expect(t, a.do("POST", "/invoice-batches/preview", tok, map[string]any{
+		"branch_id": branch, "academic_year_id": year, "kind": "monthly", "month": "1999-01"}, nil), 422, "preview month outside year")
+
 	// Month 1: Ali 1,700,000 − 20% = 1,360,000; Sara − 10% = 1,530,000. Bilal (installments) and Zed (no structure) skipped.
 	b := a.runBatch(tok, map[string]any{"branch_id": branch, "academic_year_id": year, "kind": "monthly", "month": month(0), "issue_date": start})
 	if b.Status != "done" || b.TotalInvoices != 2 || b.TotalNetMinor != 1360000+1530000 || len(b.Skipped) != 2 {
@@ -160,6 +181,13 @@ func TestInvoiceGeneration(t *testing.T) {
 		len(aliInv.Lines[0].DiscountBreakdown) != 1 || aliInv.Lines[0].DiscountBreakdown[0].AmountMinor != 100000 ||
 		aliInv.DueDate != m0.Format("2006-01")+"-10" {
 		t.Fatalf("ali invoice: %+v", aliInv)
+	}
+
+	// Preview after the run: everyone in G1 is already invoiced.
+	expect(t, a.do("POST", "/invoice-batches/preview", tok, map[string]any{
+		"branch_id": branch, "academic_year_id": year, "kind": "monthly", "month": month(0)}, &bp), 200, "preview again")
+	if bp.Invoices != 0 || bp.AlreadyInvoiced != 2 {
+		t.Fatalf("preview after run: %+v", bp)
 	}
 
 	// Idempotent: running the month again issues nothing.

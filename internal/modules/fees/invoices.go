@@ -462,6 +462,99 @@ func (s *Service) PreviewInvoice(ctx context.Context, p *auth.Principal, in prev
 	return out, err
 }
 
+// BatchPreviewClass is one class's share of a batch preview.
+type BatchPreviewClass struct {
+	ClassID       uuid.UUID `json:"class_id"`
+	Invoices      int       `json:"invoices"`
+	GrossMinor    int64     `json:"gross_minor"`
+	DiscountMinor int64     `json:"discount_minor"`
+	NetMinor      int64     `json:"net_minor"`
+}
+
+// BatchPreview is what a batch would issue, computed without writing anything.
+type BatchPreview struct {
+	PeriodLabel     string              `json:"period_label"`
+	IssueDate       Date                `json:"issue_date"`
+	Students        int                 `json:"students"`
+	Invoices        int                 `json:"invoices"`
+	AlreadyInvoiced int                 `json:"already_invoiced"`
+	GrossMinor      int64               `json:"gross_minor"`
+	DiscountMinor   int64               `json:"discount_minor"`
+	NetMinor        int64               `json:"net_minor"`
+	Classes         []BatchPreviewClass `json:"classes"`
+	Skipped         []Skipped           `json:"skipped"`
+}
+
+// PreviewBatch computes the totals a batch would issue for the same request, per class, without issuing.
+func (s *Service) PreviewBatch(ctx context.Context, p *auth.Principal, in batchRequest, _ audit.Meta) (BatchPreview, error) {
+	branchID, _ := uuid.Parse(in.BranchID)
+	yearID, _ := uuid.Parse(in.AcademicYearID)
+	if !p.CanAccessBranch(branchID) {
+		return BatchPreview{}, errBranchScope
+	}
+	pd, err := s.parsePeriod(in.periodRequest)
+	if err != nil {
+		return BatchPreview{}, err
+	}
+	var classIDs, sectionIDs []uuid.UUID
+	for _, c := range in.ClassIDs {
+		classIDs = append(classIDs, uuid.MustParse(c))
+	}
+	for _, c := range in.SectionIDs {
+		sectionIDs = append(sectionIDs, uuid.MustParse(c))
+	}
+	out := BatchPreview{PeriodLabel: pd.label(), IssueDate: Date{pd.issue}, Classes: []BatchPreviewClass{}, Skipped: []Skipped{}}
+	err = s.tx(ctx, p, func(ctx context.Context, _ pgx.Tx, q *sqlc.Queries) error {
+		bc, err := s.newBillingContext(ctx, q, p.TenantID, branchID, yearID)
+		if err != nil {
+			return err
+		}
+		if err := bc.checkPeriod(pd); err != nil {
+			return err
+		}
+		ens, err := q.BillableEnrollments(ctx, sqlc.BillableEnrollmentsParams{
+			TenantID: p.TenantID, AcademicYearID: yearID, BranchID: branchID,
+			ClassIds: nilIfEmpty(classIDs), SectionIds: nilIfEmpty(sectionIDs),
+		})
+		if err != nil {
+			return err
+		}
+		out.Students = len(ens)
+		byClass := map[uuid.UUID]int{}
+		for _, e := range ens {
+			d, reason, err := s.build(ctx, q, p, bc, e, pd)
+			if err != nil {
+				return err
+			}
+			if d == nil {
+				if reason == "already_invoiced" {
+					out.AlreadyInvoiced++
+				} else {
+					out.Skipped = append(out.Skipped, Skipped{StudentID: e.StudentID, StudentName: e.FullName, Reason: reason})
+				}
+				continue
+			}
+			i, ok := byClass[e.ClassID]
+			if !ok {
+				i = len(out.Classes)
+				byClass[e.ClassID] = i
+				out.Classes = append(out.Classes, BatchPreviewClass{ClassID: e.ClassID})
+			}
+			c := &out.Classes[i]
+			c.Invoices++
+			c.GrossMinor += d.totals.GrossMinor
+			c.DiscountMinor += d.totals.DiscountMinor
+			c.NetMinor += d.totals.NetMinor
+			out.Invoices++
+			out.GrossMinor += d.totals.GrossMinor
+			out.DiscountMinor += d.totals.DiscountMinor
+			out.NetMinor += d.totals.NetMinor
+		}
+		return nil
+	})
+	return out, err
+}
+
 // ── Invoices ─────────────────────────────────────────────────────────────
 
 // InvoiceFilter narrows the invoice list.
