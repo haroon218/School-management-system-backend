@@ -4,11 +4,12 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 1 · 1.14 Payments (M07)**: payments (cash/bank/online, idempotency key), FIFO allocation across a student's
-open invoices (oldest due first) updating `invoices.paid_minor`/status, gap-free receipt numbers
-(`NextNumber(kind=receipt)`), overpayment → student credit, payment reversal (`fees.payment.reverse`), student/family
-ledger (invoices + payments + credits, running balance), late fines per setting. Read `docs/product/MODULES.md ## M07` +
-`docs/DATABASE.md ## M07`. Billing semantics: D028.
+**Phase 1 · 1.15 Dashboards (M23)**: `GET /dashboard/admin` (students by status/enrolment trend per year, today's
+attendance placeholder until M08, fee billed vs collected this month, outstanding + ageing buckets, staff count, upcoming
+calendar events) and `GET /dashboard/accountant` (today's collection by mode, this month vs last, top defaulters with
+balance + days overdue, recent payments). New `reports` module reading other modules' tables via its own queries
+(read-only, D022 rule); branch-scoped by the principal; `reports.dashboard.view` permission (append to catalog if missing).
+Read `docs/product/MODULES.md ## M23`.
 
 ## Status by phase
 
@@ -41,7 +42,7 @@ ledger (invoices + payments + credits, running balance), late fines per setting.
 | 1.11 | Fee heads, fee structures + lines, installment plans | M07 | ✅ |
 | 1.12 | Discount types (rules: sibling, staff child, manual) + student discounts with approval | M07 | ✅ |
 | 1.13 | Invoice generation batch job (River), idempotent; invoice calc engine with unit tests | M07 | ✅ |
-| 1.14 | Payments + FIFO allocation + receipts + credits; student/family ledger; fines | M07 | ⬜ |
+| 1.14 | Payments + FIFO allocation + receipts + credits; student/family ledger; fines | M07 | ✅ |
 | 1.15 | Dashboard endpoints: admin KPIs, accountant KPIs | M23 | ⬜ |
 | 1.16 | File upload (S3 pre-signed) | M24 | ⬜ |
 
@@ -53,7 +54,8 @@ role_permissions, user_roles, refresh_tokens, auth_tokens, audit_logs, branches,
 number_sequences, files, calendar_events, weekly_offs, buildings, rooms, departments, designations,
 class_levels, classes, sections, subjects, elective_groups, class_subjects, houses, employees, teacher_assignments, students, guardians, student_guardians, enrollments,
 student_electives, student_documents, student_transfers, imports, fee_heads, fee_structures,
-fee_structure_lines, installment_plans, discount_types, student_discounts, invoice_batches, invoices, invoice_lines` (+ River: `river_*`)
+fee_structure_lines, installment_plans, discount_types, student_discounts, invoice_batches, invoices, invoice_lines,
+payments, payment_allocations, student_credits, credit_applications, invoice_fines` (+ River: `river_*`)
 
 ## Implemented endpoints
 `GET /healthz`, `GET /readyz` ·
@@ -62,9 +64,10 @@ fee_structure_lines, installment_plans, discount_types, student_discounts, invoi
 `/users` (list, get, invite, resend/cancel invite, roles, status), `/roles` CRUD, `/permissions`, `/audit-logs` (iam) ·
 school, academics, hr: see `api/openapi.yaml` ·
 `/students` (list/search, admit, 360°, patch, archive, enroll, link/unlink guardians), `/enrollments/{id}`, `/guardians`, `/students/imports` (+ `/{id}`, `/{id}/commit`) (students) ·
-`/fee-heads` (+ `/defaults`), `/fee-structures` (+ `/{id}/lines`, `/{id}/installment-plans`), `/installment-plans/{id}`, `/discount-types`, `/student-discounts` (+ approve/reject/revoke), `/invoice-batches` (+ `/{id}`), `/invoices` (+ `/{id}`, `/preview`, `/{id}/void`) (fees)
+`/fee-heads` (+ `/defaults`), `/fee-structures` (+ `/{id}/lines`, `/{id}/installment-plans`), `/installment-plans/{id}`, `/discount-types`, `/student-discounts` (+ approve/reject/revoke), `/invoice-batches` (+ `/{id}`), `/invoices` (+ `/{id}`, `/preview`, `/{id}/void`, `/late-fees`, `/{id}/waive-fine`), `/payments` (+ `/{id}`, `/{id}/reverse`), `/fee-ledger/students/{id}`, `/fee-ledger/families/{guardian_id}` (fees)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 1.14 Payments: migration 00014 (payments, payment_allocations, student_credits, credit_applications, invoice_fines; append-only triggers), explicit-then-FIFO allocation, idempotency key (body or `Idempotency-Key` header), receipts `RCT-`, overpayment → advance auto-applied on the next invoice, reversal, late fees (`fees.late_fee_policy`, validated) + waivers, student/family ledger. D029.
 - 2026-12-04 — 1.13 Invoices: pure calc engine `fees/calc.go` (table tests), migration 00013 (invoice_batches, invoices with generated balance + one live invoice per student/year/period, invoice_lines, immutability triggers), River job `fees.invoice_batch` (one tx per student, resumable), preview, void. D028.
 - 2026-12-04 — 1.12 Discounts: migration 00012 (discount_types with percent in hundredths or amount_minor + rule/rule_config, student_discounts with pending/approved/rejected/revoked), maker-checker approval, settings `fees.discount_stacking` + `fees.discount_cap_percent`. Rule-based types are applied by the 1.13 engine.
 - 2026-12-04 — 1.11 Fees setup: migration 00011 (fee_heads, fee_structures with NULLS NOT DISTINCT category override, fee_structure_lines, installment_plans), `fees` module: heads (+ idempotent defaults, tenant-wide only, in-use guard), structures with line upsert by head + annual totals, installment plans (percent in hundredths, exact integer split, single default). Closed years read-only.

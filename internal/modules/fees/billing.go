@@ -312,6 +312,10 @@ func (s *Service) issue(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth
 			return uuid.Nil, err
 		}
 	}
+	// An advance (overpayment) is used up by the next invoices automatically.
+	if err := applyCredits(ctx, q, p.TenantID, d.enrollment.StudentID, id, d.totals.NetMinor); err != nil {
+		return uuid.Nil, err
+	}
 	return id, nil
 }
 

@@ -5,6 +5,7 @@ package school
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -116,6 +117,34 @@ func intRange(lo, hi int) func(json.RawMessage) bool {
 	}
 }
 
+// isLateFeePolicy checks fees.late_fee_policy: {enabled, grace_days 0..365, type fixed|per_day|percentage,
+// amount_minor ≥ 0, percent 0..100 (up to 2 decimals), max_amount_minor ≥ 0}.
+func isLateFeePolicy(raw json.RawMessage) bool {
+	var v struct {
+		Enabled        *bool       `json:"enabled"`
+		GraceDays      int         `json:"grace_days"`
+		Type           string      `json:"type"`
+		AmountMinor    int64       `json:"amount_minor"`
+		Percent        json.Number `json:"percent"`
+		MaxAmountMinor int64       `json:"max_amount_minor"`
+	}
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&v) != nil || v.Enabled == nil || v.GraceDays < 0 || v.GraceDays > 365 || v.AmountMinor < 0 || v.MaxAmountMinor < 0 {
+		return false
+	}
+	switch v.Type {
+	case "fixed", "per_day":
+		return true
+	case "percentage":
+		f, err := v.Percent.Float64()
+		return err == nil && f >= 0 && f <= 100 && percentRe.MatchString(v.Percent.String())
+	}
+	return false
+}
+
+var percentRe = regexp.MustCompile(`^\d{1,3}(\.\d{1,2})?$`)
+
 // settingsRegistry is the closed list of settings. Modules add their keys here as they are built.
 var settingsRegistry = []settingDef{
 	{"attendance.mode", "Take attendance once a day or per period.", "daily", true, oneOf("daily", "period")},
@@ -128,7 +157,7 @@ var settingsRegistry = []settingDef{
 			{"min": 90, "grade": "A+"}, {"min": 80, "grade": "A"}, {"min": 70, "grade": "B"},
 			{"min": 60, "grade": "C"}, {"min": 50, "grade": "D"}, {"min": 0, "grade": "F"}}}, false, isObject},
 	{"fees.late_fee_policy", "Late fee after the due date.", map[string]any{
-		"enabled": false, "grace_days": 0, "type": "fixed", "amount_minor": 0}, true, isObject},
+		"enabled": false, "grace_days": 0, "type": "fixed", "amount_minor": 0}, true, isLateFeePolicy},
 	{"fees.invoice_due_day", "Day of month monthly invoices fall due.", 10, true, intRange(1, 28)},
 	{"fees.discount_stacking", "Several discounts on one invoice line: apply only the best one, or add them up to the cap.",
 		"stack_with_cap", false, oneOf("best_only", "stack_with_cap")},

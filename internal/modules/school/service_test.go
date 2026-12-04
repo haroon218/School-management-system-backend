@@ -141,3 +141,20 @@ func TestClosedDays(t *testing.T) {
 		t.Error("normCode")
 	}
 }
+
+func TestLateFeePolicyValidator(t *testing.T) {
+	for raw, want := range map[string]bool{
+		`{"enabled":false,"grace_days":0,"type":"fixed","amount_minor":0}`:                           true,
+		`{"enabled":true,"grace_days":3,"type":"per_day","amount_minor":100,"max_amount_minor":500}`: true,
+		`{"enabled":true,"type":"percentage","percent":2.5}`:                                         true,
+		`{"enabled":true,"type":"percentage","percent":150}`:                                         false,
+		`{"enabled":true,"type":"weekly"}`:                                                           false,
+		`{"type":"fixed"}`:                                                                           false,
+		`{"enabled":true,"type":"fixed","amount_minor":-1}`:                                          false,
+		`{"enabled":true,"type":"fixed","colour":"red"}`:                                             false,
+	} {
+		if got := isLateFeePolicy([]byte(raw)); got != want {
+			t.Errorf("%s: got %v", raw, got)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package fees
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -296,4 +297,96 @@ func (h *handler) previewInvoice(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) voidInvoice(w http.ResponseWriter, r *http.Request) {
 	withIDBody(w, r, "Invoice", http.StatusOK, h.svc.VoidInvoice)
+}
+
+// ── Payments ─────────────────────────────────────────────────────────────
+
+func (h *handler) createPayment(w http.ResponseWriter, r *http.Request) {
+	body(w, r, http.StatusCreated, func(ctx context.Context, p *auth.Principal, in paymentRequest, m audit.Meta) (Payment, error) {
+		if in.IdempotencyKey == nil {
+			if k := r.Header.Get("Idempotency-Key"); k != "" {
+				in.IdempotencyKey = &k
+			}
+		}
+		return h.svc.CreatePayment(ctx, p, in, m)
+	})
+}
+
+func (h *handler) getPayment(w http.ResponseWriter, r *http.Request) {
+	withID(w, r, "Payment", http.StatusOK, func(ctx context.Context, p *auth.Principal, id uuid.UUID, _ audit.Meta) (Payment, error) {
+		return h.svc.GetPayment(ctx, p, id)
+	})
+}
+
+func (h *handler) reversePayment(w http.ResponseWriter, r *http.Request) {
+	withIDBody(w, r, "Payment", http.StatusOK, h.svc.ReversePayment)
+}
+
+var (
+	paymentModes    = []string{"cash", "cheque", "bank_deposit", "bank_transfer", "card", "online", "wallet", "adjustment"}
+	paymentStatuses = []string{"completed", "reversed"}
+)
+
+func (h *handler) listPayments(w http.ResponseWriter, r *http.Request) {
+	qs := r.URL.Query()
+	f := PaymentFilter{Mode: qs.Get("mode"), Status: qs.Get("status"), Q: qs.Get("q")}
+	if f.Mode != "" && !containsStr(paymentModes, f.Mode) {
+		httpx.Error(w, r, apperr.BadRequest("invalid_mode", "Unknown payment mode."))
+		return
+	}
+	if f.Status != "" && !containsStr(paymentStatuses, f.Status) {
+		httpx.Error(w, r, apperr.BadRequest("invalid_status", "status must be completed or reversed."))
+		return
+	}
+	var err error
+	for key, dst := range map[string]**uuid.UUID{"branch_id": &f.BranchID, "student_id": &f.StudentID} {
+		if *dst, err = queryUUID(r, key); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+	}
+	for key, dst := range map[string]**time.Time{"from": &f.From, "to": &f.To} {
+		if v := qs.Get(key); v != "" {
+			d, err := time.Parse(time.DateOnly, v)
+			if err != nil {
+				httpx.Error(w, r, apperr.BadRequest("invalid_"+key, key+" must be a date (YYYY-MM-DD)."))
+				return
+			}
+			if key == "to" {
+				d = d.AddDate(0, 0, 1) // inclusive
+			}
+			*dst = &d
+		}
+	}
+	page, err := httpx.ParsePage(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	items, meta, err := h.svc.ListPayments(r.Context(), auth.MustPrincipal(r.Context()), f, page)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.List(w, items, meta)
+}
+
+func (h *handler) applyLateFees(w http.ResponseWriter, r *http.Request) {
+	body(w, r, http.StatusOK, h.svc.ApplyLateFees)
+}
+
+func (h *handler) waiveFine(w http.ResponseWriter, r *http.Request) {
+	withIDBody(w, r, "Invoice", http.StatusOK, h.svc.WaiveFine)
+}
+
+func (h *handler) studentLedger(w http.ResponseWriter, r *http.Request) {
+	withID(w, r, "Student", http.StatusOK, func(ctx context.Context, p *auth.Principal, id uuid.UUID, _ audit.Meta) (Ledger, error) {
+		return h.svc.StudentLedger(ctx, p, id)
+	})
+}
+
+func (h *handler) familyLedger(w http.ResponseWriter, r *http.Request) {
+	withID(w, r, "Guardian", http.StatusOK, func(ctx context.Context, p *auth.Principal, id uuid.UUID, _ audit.Meta) (Ledger, error) {
+		return h.svc.FamilyLedger(ctx, p, id)
+	})
 }

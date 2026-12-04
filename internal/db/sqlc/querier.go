@@ -21,7 +21,11 @@ type Querier interface {
 	AcademicsYear(ctx context.Context, arg AcademicsYearParams) (AcademicsYearRow, error)
 	ActivateInvitedMembership(ctx context.Context, arg ActivateInvitedMembershipParams) (uuid.UUID, error)
 	ActiveFeeHeadIDs(ctx context.Context, arg ActiveFeeHeadIDsParams) ([]uuid.UUID, error)
+	// delta may be negative (waiver); paid-up invoices become paid when a waiver closes the balance.
+	AddInvoiceFine(ctx context.Context, arg AddInvoiceFineParams) error
+	AddInvoicePaid(ctx context.Context, arg AddInvoicePaidParams) error
 	ArchiveStudent(ctx context.Context, arg ArchiveStudentParams) error
+	AvailableCreditsForUpdate(ctx context.Context, arg AvailableCreditsForUpdateParams) ([]AvailableCreditsForUpdateRow, error)
 	BatchTotals(ctx context.Context, arg BatchTotalsParams) (BatchTotalsRow, error)
 	BillableEnrollments(ctx context.Context, arg BillableEnrollmentsParams) ([]BillableEnrollmentsRow, error)
 	// Fee heads already billed to a student (in a year, or ever when the year is NULL) on live invoices.
@@ -69,6 +73,7 @@ type Querier interface {
 	DiscountTypeInUse(ctx context.Context, arg DiscountTypeInUseParams) (bool, error)
 	EmailExists(ctx context.Context, email *string) (bool, error)
 	ExpireInviteTokens(ctx context.Context, arg ExpireInviteTokensParams) error
+	FamilyStudents(ctx context.Context, arg FamilyStudentsParams) ([]FamilyStudentsRow, error)
 	FeeHeadInUse(ctx context.Context, arg FeeHeadInUseParams) (bool, error)
 	FeesClassBranch(ctx context.Context, arg FeesClassBranchParams) (uuid.UUID, error)
 	// ── Invoicing inputs ───────────────────────────────────────────────────
@@ -108,6 +113,7 @@ type Querier interface {
 	GetMember(ctx context.Context, arg GetMemberParams) (GetMemberRow, error)
 	GetMembershipByUser(ctx context.Context, arg GetMembershipByUserParams) (GetMembershipByUserRow, error)
 	GetNumberSequence(ctx context.Context, arg GetNumberSequenceParams) (GetNumberSequenceRow, error)
+	GetPayment(ctx context.Context, arg GetPaymentParams) (GetPaymentRow, error)
 	// M00 Platform & sign-up queries.
 	GetPlanByCode(ctx context.Context, code string) (GetPlanByCodeRow, error)
 	GetRefreshTokenByHash(ctx context.Context, tokenHash []byte) (GetRefreshTokenByHashRow, error)
@@ -127,6 +133,7 @@ type Querier interface {
 	GetUserByEmail(ctx context.Context, email *string) (GetUserByEmailRow, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow, error)
 	GetUserByPhone(ctx context.Context, phone *string) (GetUserByPhoneRow, error)
+	GuardianOfStudent(ctx context.Context, arg GuardianOfStudentParams) (bool, error)
 	HRBranchExists(ctx context.Context, arg HRBranchExistsParams) (bool, error)
 	HRDepartmentExists(ctx context.Context, arg HRDepartmentExistsParams) (bool, error)
 	HRDesignation(ctx context.Context, arg HRDesignationParams) (bool, error)
@@ -147,6 +154,7 @@ type Querier interface {
 	InsertCalendarEvent(ctx context.Context, arg InsertCalendarEventParams) error
 	InsertClass(ctx context.Context, arg InsertClassParams) error
 	InsertClassLevel(ctx context.Context, arg InsertClassLevelParams) error
+	InsertCreditApplication(ctx context.Context, arg InsertCreditApplicationParams) error
 	InsertDepartment(ctx context.Context, arg InsertDepartmentParams) error
 	InsertDesignation(ctx context.Context, arg InsertDesignationParams) error
 	InsertDiscountType(ctx context.Context, arg InsertDiscountTypeParams) error
@@ -163,10 +171,13 @@ type Querier interface {
 	InsertInvoice(ctx context.Context, arg InsertInvoiceParams) error
 	// ── Batches ────────────────────────────────────────────────────────────
 	InsertInvoiceBatch(ctx context.Context, arg InsertInvoiceBatchParams) error
+	InsertInvoiceFine(ctx context.Context, arg InsertInvoiceFineParams) error
 	InsertInvoiceLine(ctx context.Context, arg InsertInvoiceLineParams) error
 	InsertMembership(ctx context.Context, arg InsertMembershipParams) error
 	// ── Number sequences ────────────────────────────────────────────────────
 	InsertNumberSequence(ctx context.Context, arg InsertNumberSequenceParams) error
+	InsertPayment(ctx context.Context, arg InsertPaymentParams) error
+	InsertPaymentAllocation(ctx context.Context, arg InsertPaymentAllocationParams) error
 	// ── Refresh tokens ───────────────────────────────────────────────────────
 	InsertRefreshToken(ctx context.Context, arg InsertRefreshTokenParams) error
 	InsertRole(ctx context.Context, arg InsertRoleParams) error
@@ -174,6 +185,8 @@ type Querier interface {
 	InsertRoom(ctx context.Context, arg InsertRoomParams) error
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertStudent(ctx context.Context, arg InsertStudentParams) error
+	// ── Credits ──────────────────────────────────────────────────────────────
+	InsertStudentCredit(ctx context.Context, arg InsertStudentCreditParams) error
 	InsertStudentDiscount(ctx context.Context, arg InsertStudentDiscountParams) error
 	InsertSubject(ctx context.Context, arg InsertSubjectParams) error
 	InsertSubscription(ctx context.Context, arg InsertSubscriptionParams) error
@@ -185,6 +198,9 @@ type Querier interface {
 	InsertWeeklyOff(ctx context.Context, arg InsertWeeklyOffParams) error
 	IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
 	IsStaffChild(ctx context.Context, arg IsStaffChildParams) (bool, error)
+	// ── Ledger ───────────────────────────────────────────────────────────────
+	// Debits (+) and credits (−) for students, oldest first: invoices (and their voiding), payments (and their reversal).
+	LedgerEntries(ctx context.Context, arg LedgerEntriesParams) ([]LedgerEntriesRow, error)
 	ListAcademicYears(ctx context.Context, arg ListAcademicYearsParams) ([]ListAcademicYearsRow, error)
 	ListAcademicYearsSummary(ctx context.Context, tenantID uuid.UUID) ([]ListAcademicYearsSummaryRow, error)
 	// ── Audit log ───────────────────────────────────────────────────────────
@@ -224,6 +240,7 @@ type Querier interface {
 	// ── Installment plans ──────────────────────────────────────────────────
 	ListInstallmentPlans(ctx context.Context, arg ListInstallmentPlansParams) ([]ListInstallmentPlansRow, error)
 	ListInvoiceBatches(ctx context.Context, arg ListInvoiceBatchesParams) ([]ListInvoiceBatchesRow, error)
+	ListInvoiceFines(ctx context.Context, arg ListInvoiceFinesParams) ([]ListInvoiceFinesRow, error)
 	ListInvoiceLines(ctx context.Context, arg ListInvoiceLinesParams) ([]ListInvoiceLinesRow, error)
 	ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]ListInvoicesRow, error)
 	ListMemberRoles(ctx context.Context, arg ListMemberRolesParams) ([]ListMemberRolesRow, error)
@@ -233,6 +250,8 @@ type Querier interface {
 	ListMembershipBranchScopes(ctx context.Context, arg ListMembershipBranchScopesParams) ([]*uuid.UUID, error)
 	ListMembershipPermissions(ctx context.Context, arg ListMembershipPermissionsParams) ([]string, error)
 	ListNumberSequences(ctx context.Context, arg ListNumberSequencesParams) ([]ListNumberSequencesRow, error)
+	ListPaymentAllocations(ctx context.Context, arg ListPaymentAllocationsParams) ([]ListPaymentAllocationsRow, error)
+	ListPayments(ctx context.Context, arg ListPaymentsParams) ([]ListPaymentsRow, error)
 	ListRolePermissions(ctx context.Context, arg ListRolePermissionsParams) ([]ListRolePermissionsRow, error)
 	// ── Roles ───────────────────────────────────────────────────────────────
 	ListRoles(ctx context.Context, tenantID uuid.UUID) ([]ListRolesRow, error)
@@ -265,13 +284,22 @@ type Querier interface {
 	ListYearSections(ctx context.Context, arg ListYearSectionsParams) ([]ListYearSectionsRow, error)
 	// ── Invoices ───────────────────────────────────────────────────────────
 	LiveInvoiceExists(ctx context.Context, arg LiveInvoiceExistsParams) (bool, error)
+	LockInvoices(ctx context.Context, arg LockInvoicesParams) error
 	// Moves an import from one status to the next; 0 rows means it wasn't in `from` (a concurrent or stale request).
 	MoveImportStatus(ctx context.Context, arg MoveImportStatusParams) (int64, error)
 	// Takes the next number atomically. The most specific sequence wins: (branch, year) > (branch) > (tenant).
 	// Runs inside the caller's business transaction, so a rollback returns the number (gap-free).
 	NextNumber(ctx context.Context, arg NextNumberParams) (NextNumberRow, error)
+	// M07 payments, credits, fines and ledgers (fees module).
+	// The student's unpaid invoices, oldest due first (FIFO allocation order), locked for the payment.
+	OpenInvoicesForUpdate(ctx context.Context, arg OpenInvoicesForUpdateParams) ([]OpenInvoicesForUpdateRow, error)
+	// ── Fines ────────────────────────────────────────────────────────────────
+	OverdueInvoicesForUpdate(ctx context.Context, arg OverdueInvoicesForUpdateParams) ([]OverdueInvoicesForUpdateRow, error)
+	PaymentByIdempotencyKey(ctx context.Context, arg PaymentByIdempotencyKeyParams) (uuid.UUID, error)
+	PaymentCreditForUpdate(ctx context.Context, arg PaymentCreditForUpdateParams) (PaymentCreditForUpdateRow, error)
 	RecordLoginFailure(ctx context.Context, arg RecordLoginFailureParams) error
 	RecordLoginSuccess(ctx context.Context, id uuid.UUID) error
+	ReversePayment(ctx context.Context, arg ReversePaymentParams) (int64, error)
 	RevokeRefreshFamily(ctx context.Context, familyID uuid.UUID) error
 	RevokeRefreshToken(ctx context.Context, arg RevokeRefreshTokenParams) (int64, error)
 	RevokeUserRefreshTokens(ctx context.Context, userID uuid.UUID) error
@@ -294,6 +322,7 @@ type Querier interface {
 	StartInvoiceBatch(ctx context.Context, arg StartInvoiceBatchParams) (int64, error)
 	// The student's category structure if there is one, else the class default.
 	StructureFor(ctx context.Context, arg StructureForParams) (uuid.UUID, error)
+	StudentCreditBalance(ctx context.Context, arg StudentCreditBalanceParams) (int64, error)
 	StudentGrantedDiscounts(ctx context.Context, arg StudentGrantedDiscountsParams) ([]StudentGrantedDiscountsRow, error)
 	StudentsBranchExists(ctx context.Context, arg StudentsBranchExistsParams) (bool, error)
 	StudentsClassBranch(ctx context.Context, arg StudentsClassBranchParams) (uuid.UUID, error)
@@ -332,6 +361,7 @@ type Querier interface {
 	UpsertPermissions(ctx context.Context, arg UpsertPermissionsParams) error
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
 	UpsertStudentGuardian(ctx context.Context, arg UpsertStudentGuardianParams) error
+	UseCredit(ctx context.Context, arg UseCreditParams) error
 	VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (int64, error)
 }
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.12.0
+  version: 0.13.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1575,6 +1575,104 @@ paths:
       responses:
         "200": { description: Voided, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Invoice" } } } } } }
         "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/invoices/late-fees:
+    post:
+      tags: [fees]
+      summary: Apply late fees to overdue invoices per fees.late_fee_policy (fees.invoice.create)
+      description: Idempotent for a given as_of; waived amounts are never charged again.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { branch_id: { type: string, format: uuid }, as_of: { type: string, format: date } } } } } }
+      responses:
+        "200": { description: Applied, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { as_of: { type: string, format: date }, invoices: { type: integer }, total_minor: { type: integer, format: int64 } } } } } } } }
+  /api/v1/invoices/{id}/waive-fine:
+    post:
+      tags: [fees]
+      summary: Waive part of an invoice's fine (fees.invoice.void)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [amount_minor, reason], properties: { amount_minor: { type: integer, format: int64 }, reason: { type: string } } } } } }
+      responses:
+        "200": { description: Invoice, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Invoice" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/payments:
+    get:
+      tags: [fees]
+      summary: Payments, latest first (fees.invoice.view | fees.payment.create)
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: student_id, in: query, schema: { type: string, format: uuid } }
+        - { name: mode, in: query, schema: { $ref: "#/components/schemas/PaymentMode" } }
+        - { name: status, in: query, schema: { type: string, enum: [completed, reversed] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, description: Inclusive, schema: { type: string, format: date } }
+        - { name: q, in: query, description: Receipt number, student name or admission number, schema: { type: string } }
+      responses:
+        "200":
+          description: Payments
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/PaymentSummary" } }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+    post:
+      tags: [fees]
+      summary: Collect a payment (fees.payment.create)
+      description: Explicit allocations first, the rest to the oldest dues (FIFO); any overpayment becomes an advance used by the next invoices. Send an idempotency key (body or Idempotency-Key header) to make retries safe.
+      parameters: [{ name: Idempotency-Key, in: header, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [student_id, amount_minor, mode]
+              properties:
+                student_id: { type: string, format: uuid }
+                amount_minor: { type: integer, format: int64, minimum: 1 }
+                mode: { $ref: "#/components/schemas/PaymentMode" }
+                reference: { type: string }
+                paid_at: { type: string, format: date-time, description: Defaults to now; not in the future }
+                payer_guardian_id: { type: string, format: uuid }
+                notes: { type: string }
+                idempotency_key: { type: string }
+                allocations: { type: array, items: { type: object, required: [invoice_id, amount_minor], properties: { invoice_id: { type: string, format: uuid }, amount_minor: { type: integer, format: int64 } } } }
+      responses:
+        "201": { description: Receipt, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Payment" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/payments/{id}:
+    get:
+      tags: [fees]
+      summary: Payment / receipt (fees.invoice.view | fees.payment.create)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Receipt, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Payment" } } } } } }
+  /api/v1/payments/{id}/reverse:
+    post:
+      tags: [fees]
+      summary: Reverse a payment (fees.payment.reverse)
+      description: 409 payment_reversed if already reversed; 422 credit_already_used if its advance was applied to later invoices.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
+      responses:
+        "200": { description: Reversed, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Payment" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/fee-ledger/students/{id}:
+    get:
+      tags: [fees]
+      summary: Student fee statement with running balance (fees.invoice.view | fees.payment.create)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Ledger, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Ledger" } } } } } }
+  /api/v1/fee-ledger/families/{id}:
+    get:
+      tags: [fees]
+      summary: Combined statement of a guardian's wards (fees.invoice.view | fees.payment.create)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Ledger, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Ledger" } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1602,6 +1700,65 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    PaymentMode: { type: string, enum: [cash, cheque, bank_deposit, bank_transfer, card, online, wallet, adjustment] }
+    PaymentSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        student_id: { type: string, format: uuid }
+        student_name: { type: string }
+        admission_no: { type: string }
+        receipt_no: { type: string, example: RCT-00001 }
+        amount_minor: { type: integer, format: int64 }
+        mode: { $ref: "#/components/schemas/PaymentMode" }
+        reference: { type: string, nullable: true }
+        paid_at: { type: string, format: date-time }
+        status: { type: string, enum: [completed, reversed] }
+        created_at: { type: string, format: date-time }
+    Payment:
+      allOf:
+        - $ref: "#/components/schemas/PaymentSummary"
+        - type: object
+          properties:
+            payer_guardian_id: { type: string, format: uuid, nullable: true }
+            payer_name: { type: string, nullable: true }
+            received_by: { type: string, format: uuid, nullable: true }
+            notes: { type: string, nullable: true }
+            reversed_reason: { type: string, nullable: true }
+            reversed_by: { type: string, format: uuid, nullable: true }
+            reversed_at: { type: string, format: date-time, nullable: true }
+            credit_minor: { type: integer, format: int64, description: Overpayment kept as advance }
+            allocations: { type: array, items: { type: object, properties: { invoice_id: { type: string, format: uuid }, invoice_number: { type: string }, period_label: { type: string }, amount_minor: { type: integer, format: int64 } } } }
+    InvoiceFine:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [late_fee, waiver] }
+        amount_minor: { type: integer, format: int64 }
+        reason: { type: string, nullable: true }
+        created_by: { type: string, format: uuid, nullable: true }
+        created_at: { type: string, format: date-time }
+    Ledger:
+      type: object
+      properties:
+        students: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, full_name: { type: string }, admission_no: { type: string } } } }
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              student_id: { type: string, format: uuid }
+              at: { type: string, format: date-time }
+              kind: { type: string, enum: [invoice, invoice_void, payment, payment_reversal] }
+              ref_id: { type: string, format: uuid }
+              ref: { type: string }
+              detail: { type: string }
+              debit_minor: { type: integer, format: int64 }
+              credit_minor: { type: integer, format: int64 }
+              balance_minor: { type: integer, format: int64 }
+        balance_minor: { type: integer, format: int64, description: Owed; negative = advance }
+        available_credit_minor: { type: integer, format: int64 }
     InvoicePeriod:
       type: object
       required: [kind]
@@ -1680,6 +1837,7 @@ components:
             voided_by: { type: string, format: uuid, nullable: true }
             voided_at: { type: string, format: date-time, nullable: true }
             lines: { type: array, items: { $ref: "#/components/schemas/InvoiceLine" } }
+            fines: { type: array, items: { $ref: "#/components/schemas/InvoiceFine" } }
     DiscountTypeInput:
       type: object
       properties:

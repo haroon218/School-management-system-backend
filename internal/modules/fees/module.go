@@ -26,7 +26,7 @@ func New(d deps.Deps, numbers Numbers) *Module {
 func (m *Module) PublicRoutes(chi.Router) {}
 
 // Routes mounts /fee-heads, /fee-structures, /installment-plans, /discount-types, /student-discounts,
-// /invoice-batches and /invoices.
+// /invoice-batches, /invoices, /payments and /fee-ledger.
 func (m *Module) Routes(r chi.Router) {
 	view := auth.Require(httpx.Error, "fees.setup.view")
 	manage := auth.Require(httpx.Error, "fees.setup.manage")
@@ -73,8 +73,19 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(invView).Get("/", m.h.listInvoices)
 		r.With(invView).Post("/preview", m.h.previewInvoice)
 		r.With(invView).Get("/{id}", m.h.getInvoice)
+		r.With(invCreate).Post("/late-fees", m.h.applyLateFees)
 		r.With(auth.Require(httpx.Error, "fees.invoice.void")).Post("/{id}/void", m.h.voidInvoice)
+		r.With(auth.Require(httpx.Error, "fees.invoice.void")).Post("/{id}/waive-fine", m.h.waiveFine)
 	})
+	payView := auth.Require(httpx.Error, "fees.invoice.view", "fees.payment.create")
+	r.Route("/payments", func(r chi.Router) {
+		r.With(payView).Get("/", m.h.listPayments)
+		r.With(auth.Require(httpx.Error, "fees.payment.create")).Post("/", m.h.createPayment)
+		r.With(payView).Get("/{id}", m.h.getPayment)
+		r.With(auth.Require(httpx.Error, "fees.payment.reverse")).Post("/{id}/reverse", m.h.reversePayment)
+	})
+	r.With(payView).Get("/fee-ledger/students/{id}", m.h.studentLedger)
+	r.With(payView).Get("/fee-ledger/families/{id}", m.h.familyLedger)
 	r.With(manage).Patch("/installment-plans/{id}", m.h.updatePlan)
 	r.With(manage).Delete("/installment-plans/{id}", m.h.deletePlan)
 }

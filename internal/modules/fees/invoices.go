@@ -121,6 +121,7 @@ type Invoice struct {
 	VoidedBy       *uuid.UUID    `json:"voided_by"`
 	VoidedAt       *time.Time    `json:"voided_at"`
 	Lines          []InvoiceLine `json:"lines"`
+	Fines          []InvoiceFine `json:"fines"`
 }
 
 // Preview is what an invoice would look like, without issuing it.
@@ -551,7 +552,14 @@ func loadInvoice(ctx context.Context, q *sqlc.Queries, p *auth.Principal, id uui
 			BalanceMinor: deref(r.BalanceMinor), Status: r.Status, CreatedAt: r.CreatedAt,
 		},
 		EnrollmentID: r.EnrollmentID, FeeStructureID: r.FeeStructureID, VoidedReason: r.VoidedReason, VoidedBy: r.VoidedBy,
-		VoidedAt: r.VoidedAt, Lines: []InvoiceLine{},
+		VoidedAt: r.VoidedAt, Lines: []InvoiceLine{}, Fines: []InvoiceFine{},
+	}
+	fines, err := q.ListInvoiceFines(ctx, sqlc.ListInvoiceFinesParams{TenantID: p.TenantID, InvoiceID: id})
+	if err != nil {
+		return out, err
+	}
+	for _, f := range fines {
+		out.Fines = append(out.Fines, InvoiceFine(f))
 	}
 	lines, err := q.ListInvoiceLines(ctx, sqlc.ListInvoiceLinesParams{TenantID: p.TenantID, InvoiceID: id})
 	if err != nil {

@@ -145,6 +145,16 @@ type ClassSubject struct {
 	UpdatedAt       time.Time      `json:"updated_at"`
 }
 
+type CreditApplication struct {
+	ID          uuid.UUID `json:"id"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	CreditID    uuid.UUID `json:"credit_id"`
+	InvoiceID   uuid.UUID `json:"invoice_id"`
+	AmountMinor int64     `json:"amount_minor"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
 type Department struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`
@@ -450,6 +460,18 @@ type InvoiceBatch struct {
 	FinishedAt     *time.Time  `json:"finished_at"`
 }
 
+type InvoiceFine struct {
+	ID          uuid.UUID  `json:"id"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
+	InvoiceID   uuid.UUID  `json:"invoice_id"`
+	Kind        string     `json:"kind"`
+	AmountMinor int64      `json:"amount_minor"`
+	Reason      *string    `json:"reason"`
+	CreatedBy   *uuid.UUID `json:"created_by"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
 type InvoiceLine struct {
 	ID                uuid.UUID `json:"id"`
 	TenantID          uuid.UUID `json:"tenant_id"`
@@ -476,6 +498,38 @@ type NumberSequence struct {
 	Padding        int16      `json:"padding"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type Payment struct {
+	ID              uuid.UUID  `json:"id"`
+	TenantID        uuid.UUID  `json:"tenant_id"`
+	BranchID        uuid.UUID  `json:"branch_id"`
+	StudentID       uuid.UUID  `json:"student_id"`
+	PayerGuardianID *uuid.UUID `json:"payer_guardian_id"`
+	ReceiptNo       string     `json:"receipt_no"`
+	AmountMinor     int64      `json:"amount_minor"`
+	Mode            string     `json:"mode"`
+	Reference       *string    `json:"reference"`
+	PaidAt          time.Time  `json:"paid_at"`
+	ReceivedBy      *uuid.UUID `json:"received_by"`
+	IdempotencyKey  *string    `json:"idempotency_key"`
+	Status          string     `json:"status"`
+	Notes           *string    `json:"notes"`
+	ReversedReason  *string    `json:"reversed_reason"`
+	ReversedBy      *uuid.UUID `json:"reversed_by"`
+	ReversedAt      *time.Time `json:"reversed_at"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+type PaymentAllocation struct {
+	ID          uuid.UUID `json:"id"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	PaymentID   uuid.UUID `json:"payment_id"`
+	InvoiceID   uuid.UUID `json:"invoice_id"`
+	AmountMinor int64     `json:"amount_minor"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type Permission struct {
@@ -610,6 +664,18 @@ type Student struct {
 	CreatedAt      time.Time   `json:"created_at"`
 	UpdatedAt      time.Time   `json:"updated_at"`
 	DeletedAt      *time.Time  `json:"deleted_at"`
+}
+
+type StudentCredit struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	StudentID      uuid.UUID  `json:"student_id"`
+	Source         string     `json:"source"`
+	AmountMinor    int64      `json:"amount_minor"`
+	RemainingMinor int64      `json:"remaining_minor"`
+	PaymentID      *uuid.UUID `json:"payment_id"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
 type StudentDiscount struct {
