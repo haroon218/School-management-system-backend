@@ -171,6 +171,27 @@ type Designation struct {
 	DeletedAt  *time.Time `json:"deleted_at"`
 }
 
+type DiscountType struct {
+	ID                  uuid.UUID   `json:"id"`
+	TenantID            uuid.UUID   `json:"tenant_id"`
+	Name                string      `json:"name"`
+	Code                string      `json:"code"`
+	Kind                string      `json:"kind"`
+	PercentHundredths   *int32      `json:"percent_hundredths"`
+	AmountMinor         *int64      `json:"amount_minor"`
+	AppliesToFeeHeadIds []uuid.UUID `json:"applies_to_fee_head_ids"`
+	MaxAmountMinor      *int64      `json:"max_amount_minor"`
+	Rule                string      `json:"rule"`
+	RuleConfig          []byte      `json:"rule_config"`
+	RequiresApproval    bool        `json:"requires_approval"`
+	IsActive            bool        `json:"is_active"`
+	CreatedBy           *uuid.UUID  `json:"created_by"`
+	UpdatedBy           *uuid.UUID  `json:"updated_by"`
+	CreatedAt           time.Time   `json:"created_at"`
+	UpdatedAt           time.Time   `json:"updated_at"`
+	DeletedAt           *time.Time  `json:"deleted_at"`
+}
+
 type ElectiveGroup struct {
 	ID             uuid.UUID `json:"id"`
 	TenantID       uuid.UUID `json:"tenant_id"`
@@ -522,6 +543,26 @@ type Student struct {
 	CreatedAt      time.Time   `json:"created_at"`
 	UpdatedAt      time.Time   `json:"updated_at"`
 	DeletedAt      *time.Time  `json:"deleted_at"`
+}
+
+type StudentDiscount struct {
+	ID                uuid.UUID   `json:"id"`
+	TenantID          uuid.UUID   `json:"tenant_id"`
+	StudentID         uuid.UUID   `json:"student_id"`
+	DiscountTypeID    uuid.UUID   `json:"discount_type_id"`
+	AcademicYearID    uuid.UUID   `json:"academic_year_id"`
+	PercentHundredths *int32      `json:"percent_hundredths"`
+	AmountMinor       *int64      `json:"amount_minor"`
+	ValidFrom         pgtype.Date `json:"valid_from"`
+	ValidTo           pgtype.Date `json:"valid_to"`
+	Reason            string      `json:"reason"`
+	Status            string      `json:"status"`
+	RequestedBy       *uuid.UUID  `json:"requested_by"`
+	DecidedBy         *uuid.UUID  `json:"decided_by"`
+	DecidedAt         *time.Time  `json:"decided_at"`
+	DecisionNote      *string     `json:"decision_note"`
+	CreatedAt         time.Time   `json:"created_at"`
+	UpdatedAt         time.Time   `json:"updated_at"`
 }
 
 type StudentDocument struct {

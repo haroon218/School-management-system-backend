@@ -58,6 +58,53 @@ func (q *Queries) ClearDefaultInstallmentPlan(ctx context.Context, arg ClearDefa
 	return err
 }
 
+const decideStudentDiscount = `-- name: DecideStudentDiscount :execrows
+UPDATE student_discounts
+SET status = $1, decided_by = $2, decided_at = $3, decision_note = $4
+WHERE tenant_id = $5 AND id = $6 AND status = $7
+`
+
+type DecideStudentDiscountParams struct {
+	ToStatus     string     `json:"to_status"`
+	DecidedBy    *uuid.UUID `json:"decided_by"`
+	DecidedAt    *time.Time `json:"decided_at"`
+	DecisionNote *string    `json:"decision_note"`
+	TenantID     uuid.UUID  `json:"tenant_id"`
+	ID           uuid.UUID  `json:"id"`
+	FromStatus   string     `json:"from_status"`
+}
+
+func (q *Queries) DecideStudentDiscount(ctx context.Context, arg DecideStudentDiscountParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decideStudentDiscount,
+		arg.ToStatus,
+		arg.DecidedBy,
+		arg.DecidedAt,
+		arg.DecisionNote,
+		arg.TenantID,
+		arg.ID,
+		arg.FromStatus,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteDiscountType = `-- name: DeleteDiscountType :exec
+UPDATE discount_types SET deleted_at = now(), is_active = false, updated_by = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type DeleteDiscountTypeParams struct {
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	ID        uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) DeleteDiscountType(ctx context.Context, arg DeleteDiscountTypeParams) error {
+	_, err := q.db.Exec(ctx, deleteDiscountType, arg.UpdatedBy, arg.TenantID, arg.ID)
+	return err
+}
+
 const deleteFeeHead = `-- name: DeleteFeeHead :exec
 UPDATE fee_heads SET deleted_at = now(), updated_by = $1 WHERE tenant_id = $2 AND id = $3
 `
@@ -117,6 +164,22 @@ func (q *Queries) DeleteInstallmentPlan(ctx context.Context, arg DeleteInstallme
 	return err
 }
 
+const discountTypeInUse = `-- name: DiscountTypeInUse :one
+SELECT EXISTS (SELECT 1 FROM student_discounts WHERE tenant_id = $1 AND discount_type_id = $2 AND status IN ('pending','approved'))
+`
+
+type DiscountTypeInUseParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) DiscountTypeInUse(ctx context.Context, arg DiscountTypeInUseParams) (bool, error) {
+	row := q.db.QueryRow(ctx, discountTypeInUse, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const feeHeadInUse = `-- name: FeeHeadInUse :one
 SELECT EXISTS (SELECT 1 FROM fee_structure_lines WHERE tenant_id = $1 AND fee_head_id = $2)
 `
@@ -147,6 +210,34 @@ func (q *Queries) FeesClassBranch(ctx context.Context, arg FeesClassBranchParams
 	var branch_id uuid.UUID
 	err := row.Scan(&branch_id)
 	return branch_id, err
+}
+
+const feesStudent = `-- name: FeesStudent :one
+SELECT branch_id, status, full_name, admission_no FROM students WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
+`
+
+type FeesStudentParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type FeesStudentRow struct {
+	BranchID    uuid.UUID `json:"branch_id"`
+	Status      string    `json:"status"`
+	FullName    string    `json:"full_name"`
+	AdmissionNo string    `json:"admission_no"`
+}
+
+func (q *Queries) FeesStudent(ctx context.Context, arg FeesStudentParams) (FeesStudentRow, error) {
+	row := q.db.QueryRow(ctx, feesStudent, arg.TenantID, arg.ID)
+	var i FeesStudentRow
+	err := row.Scan(
+		&i.BranchID,
+		&i.Status,
+		&i.FullName,
+		&i.AdmissionNo,
+	)
+	return i, err
 }
 
 const feesTermCount = `-- name: FeesTermCount :one
@@ -193,6 +284,56 @@ func (q *Queries) FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow
 		&i.Status,
 		&i.StartDate,
 		&i.EndDate,
+	)
+	return i, err
+}
+
+const getDiscountType = `-- name: GetDiscountType :one
+SELECT id, name, code, kind, percent_hundredths, amount_minor, applies_to_fee_head_ids, max_amount_minor, rule,
+       rule_config, requires_approval, is_active, created_at, updated_at
+FROM discount_types WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
+`
+
+type GetDiscountTypeParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type GetDiscountTypeRow struct {
+	ID                  uuid.UUID   `json:"id"`
+	Name                string      `json:"name"`
+	Code                string      `json:"code"`
+	Kind                string      `json:"kind"`
+	PercentHundredths   *int32      `json:"percent_hundredths"`
+	AmountMinor         *int64      `json:"amount_minor"`
+	AppliesToFeeHeadIds []uuid.UUID `json:"applies_to_fee_head_ids"`
+	MaxAmountMinor      *int64      `json:"max_amount_minor"`
+	Rule                string      `json:"rule"`
+	RuleConfig          []byte      `json:"rule_config"`
+	RequiresApproval    bool        `json:"requires_approval"`
+	IsActive            bool        `json:"is_active"`
+	CreatedAt           time.Time   `json:"created_at"`
+	UpdatedAt           time.Time   `json:"updated_at"`
+}
+
+func (q *Queries) GetDiscountType(ctx context.Context, arg GetDiscountTypeParams) (GetDiscountTypeRow, error) {
+	row := q.db.QueryRow(ctx, getDiscountType, arg.TenantID, arg.ID)
+	var i GetDiscountTypeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Code,
+		&i.Kind,
+		&i.PercentHundredths,
+		&i.AmountMinor,
+		&i.AppliesToFeeHeadIds,
+		&i.MaxAmountMinor,
+		&i.Rule,
+		&i.RuleConfig,
+		&i.RequiresApproval,
+		&i.IsActive,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -316,6 +457,50 @@ func (q *Queries) GetInstallmentPlan(ctx context.Context, arg GetInstallmentPlan
 	return i, err
 }
 
+const insertDiscountType = `-- name: InsertDiscountType :exec
+INSERT INTO discount_types (id, tenant_id, name, code, kind, percent_hundredths, amount_minor, applies_to_fee_head_ids,
+                            max_amount_minor, rule, rule_config, requires_approval, is_active, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, $11, $12, $13, $14)
+`
+
+type InsertDiscountTypeParams struct {
+	ID                  uuid.UUID   `json:"id"`
+	TenantID            uuid.UUID   `json:"tenant_id"`
+	Name                string      `json:"name"`
+	Code                string      `json:"code"`
+	Kind                string      `json:"kind"`
+	PercentHundredths   *int32      `json:"percent_hundredths"`
+	AmountMinor         *int64      `json:"amount_minor"`
+	AppliesToFeeHeadIds []uuid.UUID `json:"applies_to_fee_head_ids"`
+	MaxAmountMinor      *int64      `json:"max_amount_minor"`
+	Rule                string      `json:"rule"`
+	RuleConfig          []byte      `json:"rule_config"`
+	RequiresApproval    bool        `json:"requires_approval"`
+	IsActive            bool        `json:"is_active"`
+	CreatedBy           *uuid.UUID  `json:"created_by"`
+}
+
+func (q *Queries) InsertDiscountType(ctx context.Context, arg InsertDiscountTypeParams) error {
+	_, err := q.db.Exec(ctx, insertDiscountType,
+		arg.ID,
+		arg.TenantID,
+		arg.Name,
+		arg.Code,
+		arg.Kind,
+		arg.PercentHundredths,
+		arg.AmountMinor,
+		arg.AppliesToFeeHeadIds,
+		arg.MaxAmountMinor,
+		arg.Rule,
+		arg.RuleConfig,
+		arg.RequiresApproval,
+		arg.IsActive,
+		arg.CreatedBy,
+	)
+	return err
+}
+
 const insertFeeHead = `-- name: InsertFeeHead :exec
 INSERT INTO fee_heads (id, tenant_id, name, code, frequency, is_refundable, is_taxable, gl_account_id, sort, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -408,6 +593,110 @@ func (q *Queries) InsertInstallmentPlan(ctx context.Context, arg InsertInstallme
 		arg.CreatedBy,
 	)
 	return err
+}
+
+const insertStudentDiscount = `-- name: InsertStudentDiscount :exec
+INSERT INTO student_discounts (id, tenant_id, student_id, discount_type_id, academic_year_id, percent_hundredths, amount_minor,
+                               valid_from, valid_to, reason, status, requested_by, decided_by, decided_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        $8, $9, $10, $11, $12, $13, $14)
+`
+
+type InsertStudentDiscountParams struct {
+	ID                uuid.UUID   `json:"id"`
+	TenantID          uuid.UUID   `json:"tenant_id"`
+	StudentID         uuid.UUID   `json:"student_id"`
+	DiscountTypeID    uuid.UUID   `json:"discount_type_id"`
+	AcademicYearID    uuid.UUID   `json:"academic_year_id"`
+	PercentHundredths *int32      `json:"percent_hundredths"`
+	AmountMinor       *int64      `json:"amount_minor"`
+	ValidFrom         pgtype.Date `json:"valid_from"`
+	ValidTo           pgtype.Date `json:"valid_to"`
+	Reason            string      `json:"reason"`
+	Status            string      `json:"status"`
+	RequestedBy       *uuid.UUID  `json:"requested_by"`
+	DecidedBy         *uuid.UUID  `json:"decided_by"`
+	DecidedAt         *time.Time  `json:"decided_at"`
+}
+
+func (q *Queries) InsertStudentDiscount(ctx context.Context, arg InsertStudentDiscountParams) error {
+	_, err := q.db.Exec(ctx, insertStudentDiscount,
+		arg.ID,
+		arg.TenantID,
+		arg.StudentID,
+		arg.DiscountTypeID,
+		arg.AcademicYearID,
+		arg.PercentHundredths,
+		arg.AmountMinor,
+		arg.ValidFrom,
+		arg.ValidTo,
+		arg.Reason,
+		arg.Status,
+		arg.RequestedBy,
+		arg.DecidedBy,
+		arg.DecidedAt,
+	)
+	return err
+}
+
+const listDiscountTypes = `-- name: ListDiscountTypes :many
+
+SELECT id, name, code, kind, percent_hundredths, amount_minor, applies_to_fee_head_ids, max_amount_minor, rule,
+       rule_config, requires_approval, is_active, created_at, updated_at
+FROM discount_types WHERE tenant_id = $1 AND deleted_at IS NULL ORDER BY name
+`
+
+type ListDiscountTypesRow struct {
+	ID                  uuid.UUID   `json:"id"`
+	Name                string      `json:"name"`
+	Code                string      `json:"code"`
+	Kind                string      `json:"kind"`
+	PercentHundredths   *int32      `json:"percent_hundredths"`
+	AmountMinor         *int64      `json:"amount_minor"`
+	AppliesToFeeHeadIds []uuid.UUID `json:"applies_to_fee_head_ids"`
+	MaxAmountMinor      *int64      `json:"max_amount_minor"`
+	Rule                string      `json:"rule"`
+	RuleConfig          []byte      `json:"rule_config"`
+	RequiresApproval    bool        `json:"requires_approval"`
+	IsActive            bool        `json:"is_active"`
+	CreatedAt           time.Time   `json:"created_at"`
+	UpdatedAt           time.Time   `json:"updated_at"`
+}
+
+// ── Discounts ──────────────────────────────────────────────────────────
+func (q *Queries) ListDiscountTypes(ctx context.Context, tenantID uuid.UUID) ([]ListDiscountTypesRow, error) {
+	rows, err := q.db.Query(ctx, listDiscountTypes, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDiscountTypesRow{}
+	for rows.Next() {
+		var i ListDiscountTypesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Code,
+			&i.Kind,
+			&i.PercentHundredths,
+			&i.AmountMinor,
+			&i.AppliesToFeeHeadIds,
+			&i.MaxAmountMinor,
+			&i.Rule,
+			&i.RuleConfig,
+			&i.RequiresApproval,
+			&i.IsActive,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listFeeHeads = `-- name: ListFeeHeads :many
@@ -642,6 +931,155 @@ func (q *Queries) ListInstallmentPlans(ctx context.Context, arg ListInstallmentP
 		return nil, err
 	}
 	return items, nil
+}
+
+const listStudentDiscounts = `-- name: ListStudentDiscounts :many
+SELECT sd.id, sd.student_id, s.full_name AS student_name, s.admission_no, s.branch_id, sd.discount_type_id,
+       dt.name AS discount_name, dt.kind, sd.academic_year_id, sd.percent_hundredths, sd.amount_minor,
+       dt.percent_hundredths AS type_percent_hundredths, dt.amount_minor AS type_amount_minor,
+       sd.valid_from, sd.valid_to, sd.reason, sd.status, sd.requested_by, sd.decided_by, sd.decided_at, sd.decision_note,
+       sd.created_at
+FROM student_discounts sd
+JOIN students s ON s.id = sd.student_id
+JOIN discount_types dt ON dt.id = sd.discount_type_id
+WHERE sd.tenant_id = $1
+  AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))
+  AND ($3::uuid IS NULL OR sd.student_id = $3)
+  AND ($4::uuid IS NULL OR sd.academic_year_id = $4)
+  AND ($5::text IS NULL OR sd.status = $5)
+  AND ($6::uuid IS NULL OR sd.id = $6)
+ORDER BY sd.created_at DESC
+LIMIT 200
+`
+
+type ListStudentDiscountsParams struct {
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchIds      []uuid.UUID `json:"branch_ids"`
+	StudentID      *uuid.UUID  `json:"student_id"`
+	AcademicYearID *uuid.UUID  `json:"academic_year_id"`
+	Status         *string     `json:"status"`
+	OnlyID         *uuid.UUID  `json:"only_id"`
+}
+
+type ListStudentDiscountsRow struct {
+	ID                    uuid.UUID   `json:"id"`
+	StudentID             uuid.UUID   `json:"student_id"`
+	StudentName           string      `json:"student_name"`
+	AdmissionNo           string      `json:"admission_no"`
+	BranchID              uuid.UUID   `json:"branch_id"`
+	DiscountTypeID        uuid.UUID   `json:"discount_type_id"`
+	DiscountName          string      `json:"discount_name"`
+	Kind                  string      `json:"kind"`
+	AcademicYearID        uuid.UUID   `json:"academic_year_id"`
+	PercentHundredths     *int32      `json:"percent_hundredths"`
+	AmountMinor           *int64      `json:"amount_minor"`
+	TypePercentHundredths *int32      `json:"type_percent_hundredths"`
+	TypeAmountMinor       *int64      `json:"type_amount_minor"`
+	ValidFrom             pgtype.Date `json:"valid_from"`
+	ValidTo               pgtype.Date `json:"valid_to"`
+	Reason                string      `json:"reason"`
+	Status                string      `json:"status"`
+	RequestedBy           *uuid.UUID  `json:"requested_by"`
+	DecidedBy             *uuid.UUID  `json:"decided_by"`
+	DecidedAt             *time.Time  `json:"decided_at"`
+	DecisionNote          *string     `json:"decision_note"`
+	CreatedAt             time.Time   `json:"created_at"`
+}
+
+func (q *Queries) ListStudentDiscounts(ctx context.Context, arg ListStudentDiscountsParams) ([]ListStudentDiscountsRow, error) {
+	rows, err := q.db.Query(ctx, listStudentDiscounts,
+		arg.TenantID,
+		arg.BranchIds,
+		arg.StudentID,
+		arg.AcademicYearID,
+		arg.Status,
+		arg.OnlyID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudentDiscountsRow{}
+	for rows.Next() {
+		var i ListStudentDiscountsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StudentID,
+			&i.StudentName,
+			&i.AdmissionNo,
+			&i.BranchID,
+			&i.DiscountTypeID,
+			&i.DiscountName,
+			&i.Kind,
+			&i.AcademicYearID,
+			&i.PercentHundredths,
+			&i.AmountMinor,
+			&i.TypePercentHundredths,
+			&i.TypeAmountMinor,
+			&i.ValidFrom,
+			&i.ValidTo,
+			&i.Reason,
+			&i.Status,
+			&i.RequestedBy,
+			&i.DecidedBy,
+			&i.DecidedAt,
+			&i.DecisionNote,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateDiscountType = `-- name: UpdateDiscountType :exec
+UPDATE discount_types
+SET name = $1, code = $2, kind = $3, percent_hundredths = $4, amount_minor = $5,
+    applies_to_fee_head_ids = $6, max_amount_minor = $7,
+    rule = $8, rule_config = $9, requires_approval = $10, is_active = $11,
+    updated_by = $12
+WHERE tenant_id = $13 AND id = $14 AND deleted_at IS NULL
+`
+
+type UpdateDiscountTypeParams struct {
+	Name                string      `json:"name"`
+	Code                string      `json:"code"`
+	Kind                string      `json:"kind"`
+	PercentHundredths   *int32      `json:"percent_hundredths"`
+	AmountMinor         *int64      `json:"amount_minor"`
+	AppliesToFeeHeadIds []uuid.UUID `json:"applies_to_fee_head_ids"`
+	MaxAmountMinor      *int64      `json:"max_amount_minor"`
+	Rule                string      `json:"rule"`
+	RuleConfig          []byte      `json:"rule_config"`
+	RequiresApproval    bool        `json:"requires_approval"`
+	IsActive            bool        `json:"is_active"`
+	UpdatedBy           *uuid.UUID  `json:"updated_by"`
+	TenantID            uuid.UUID   `json:"tenant_id"`
+	ID                  uuid.UUID   `json:"id"`
+}
+
+func (q *Queries) UpdateDiscountType(ctx context.Context, arg UpdateDiscountTypeParams) error {
+	_, err := q.db.Exec(ctx, updateDiscountType,
+		arg.Name,
+		arg.Code,
+		arg.Kind,
+		arg.PercentHundredths,
+		arg.AmountMinor,
+		arg.AppliesToFeeHeadIds,
+		arg.MaxAmountMinor,
+		arg.Rule,
+		arg.RuleConfig,
+		arg.RequiresApproval,
+		arg.IsActive,
+		arg.UpdatedBy,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
 }
 
 const updateFeeHead = `-- name: UpdateFeeHead :exec

@@ -174,3 +174,61 @@ func (h *handler) deletePlan(w http.ResponseWriter, r *http.Request) {
 		return noValue(h.svc.DeletePlan(ctx, p, id, m))
 	})
 }
+
+// ── Discounts ────────────────────────────────────────────────────────────
+
+func (h *handler) listDiscountTypes(w http.ResponseWriter, r *http.Request) {
+	respond(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, _ audit.Meta) ([]DiscountType, error) {
+		return h.svc.ListDiscountTypes(ctx, p)
+	})
+}
+
+func (h *handler) createDiscountType(w http.ResponseWriter, r *http.Request) {
+	body(w, r, http.StatusCreated, func(ctx context.Context, p *auth.Principal, in discountTypeRequest, m audit.Meta) (DiscountType, error) {
+		return h.svc.SaveDiscountType(ctx, p, nil, in, m)
+	})
+}
+
+func (h *handler) updateDiscountType(w http.ResponseWriter, r *http.Request) {
+	withIDBody(w, r, "Discount type", http.StatusOK, func(ctx context.Context, p *auth.Principal, id uuid.UUID, in discountTypeRequest, m audit.Meta) (DiscountType, error) {
+		return h.svc.SaveDiscountType(ctx, p, &id, in, m)
+	})
+}
+
+func (h *handler) deleteDiscountType(w http.ResponseWriter, r *http.Request) {
+	withID(w, r, "Discount type", http.StatusNoContent, func(ctx context.Context, p *auth.Principal, id uuid.UUID, m audit.Meta) (struct{}, error) {
+		return noValue(h.svc.DeleteDiscountType(ctx, p, id, m))
+	})
+}
+
+var discountStatuses = []string{"pending", "approved", "rejected", "revoked"}
+
+func (h *handler) listStudentDiscounts(w http.ResponseWriter, r *http.Request) {
+	f := StudentDiscountFilter{Status: r.URL.Query().Get("status")}
+	if f.Status != "" && !containsStr(discountStatuses, f.Status) {
+		httpx.Error(w, r, apperr.BadRequest("invalid_status", "status must be pending, approved, rejected or revoked."))
+		return
+	}
+	var err error
+	for key, dst := range map[string]**uuid.UUID{"student_id": &f.StudentID, "academic_year_id": &f.AcademicYearID} {
+		if *dst, err = queryUUID(r, key); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+	}
+	respond(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, _ audit.Meta) ([]StudentDiscount, error) {
+		return h.svc.ListStudentDiscounts(ctx, p, f)
+	})
+}
+
+func (h *handler) createStudentDiscount(w http.ResponseWriter, r *http.Request) {
+	body(w, r, http.StatusCreated, h.svc.CreateStudentDiscount)
+}
+
+func (h *handler) decide(action string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		withIDBody(w, r, "Student discount", http.StatusOK, func(ctx context.Context, p *auth.Principal, id uuid.UUID, in decisionRequest, m audit.Meta) (StudentDiscount, error) {
+			return h.svc.DecideStudentDiscount(ctx, p, id, action, in, m)
+		})
+	}
+}

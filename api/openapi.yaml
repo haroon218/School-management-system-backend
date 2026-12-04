@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.10.0
+  version: 0.11.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1389,6 +1389,80 @@ paths:
       parameters: [{ $ref: "#/components/parameters/ID" }]
       responses:
         "204": { description: Deleted }
+  /api/v1/discount-types:
+    get:
+      tags: [fees]
+      summary: Discount types (fees.setup.view)
+      responses:
+        "200": { description: Types, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/DiscountType" } } } } } } }
+    post:
+      tags: [fees]
+      summary: Add a discount type; tenant-wide admins only (fees.setup.manage)
+      description: |
+        percentage needs `percent` (0.01–100, 2 decimals), fixed needs `amount_minor`. rule_config —
+        sibling `{"2": 10, "3": 15}` (% for the 2nd, 3rd … child; no `percent`), category `{"categories": ["staff"]}`,
+        early_payment `{"days_before_due": 7}`. Rule-based types apply automatically at invoicing (1.13).
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/DiscountTypeInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/DiscountType" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/discount-types/{id}:
+    patch:
+      tags: [fees]
+      summary: Update a discount type (fees.setup.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/DiscountTypeInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/DiscountType" } } } } } }
+    delete:
+      tags: [fees]
+      summary: Archive a type without live student discounts (409 discount_type_in_use) (fees.setup.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Archived }
+  /api/v1/student-discounts:
+    get:
+      tags: [fees]
+      summary: Student discounts, newest 200 (fees.discount.create | fees.discount.approve | fees.invoice.view)
+      parameters:
+        - { name: student_id, in: query, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected, revoked] } }
+      responses:
+        "200": { description: Discounts, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/StudentDiscount" } } } } } } }
+    post:
+      tags: [fees]
+      summary: Grant a manual discount (fees.discount.create)
+      description: Approved at once if the type needs no approval or the caller holds fees.discount.approve; otherwise pending. One live (pending/approved) discount per student, type and year (409 discount_exists).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [student_id, discount_type_id, academic_year_id, reason]
+              properties:
+                student_id: { type: string, format: uuid }
+                discount_type_id: { type: string, format: uuid }
+                academic_year_id: { type: string, format: uuid }
+                percent: { type: number, description: Override (percentage types) }
+                amount_minor: { type: integer, format: int64, description: Override (fixed types) }
+                valid_from: { type: string, format: date, description: Defaults to the year start }
+                valid_to: { type: string, format: date }
+                reason: { type: string }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudentDiscount" } } } } } }
+  /api/v1/student-discounts/{id}/{action}:
+    post:
+      tags: [fees]
+      summary: approve | reject (pending) or revoke (pending/approved) (fees.discount.approve)
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [approve, reject, revoke] } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { note: { type: string } } } } } }
+      responses:
+        "200": { description: Decided, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudentDiscount" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1416,6 +1490,51 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    DiscountTypeInput:
+      type: object
+      properties:
+        name: { type: string }
+        code: { type: string }
+        kind: { type: string, enum: [percentage, fixed] }
+        percent: { type: number }
+        amount_minor: { type: integer, format: int64 }
+        applies_to_fee_head_ids: { type: array, items: { type: string, format: uuid }, description: "[] = all heads" }
+        max_amount_minor: { type: integer, format: int64, description: 0 clears the cap }
+        rule: { type: string, enum: [manual, sibling, staff_child, early_payment, category], default: manual }
+        rule_config: { type: object }
+        requires_approval: { type: boolean, default: true }
+        is_active: { type: boolean, default: true }
+    DiscountType:
+      allOf:
+        - $ref: "#/components/schemas/DiscountTypeInput"
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+    StudentDiscount:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        student_id: { type: string, format: uuid }
+        student_name: { type: string }
+        admission_no: { type: string }
+        branch_id: { type: string, format: uuid }
+        discount_type_id: { type: string, format: uuid }
+        discount_name: { type: string }
+        kind: { type: string, enum: [percentage, fixed] }
+        academic_year_id: { type: string, format: uuid }
+        percent: { type: [number, "null"], description: Effective (override or type) }
+        amount_minor: { type: [integer, "null"], format: int64 }
+        valid_from: { type: string, format: date }
+        valid_to: { type: [string, "null"], format: date }
+        reason: { type: string }
+        status: { type: string, enum: [pending, approved, rejected, revoked] }
+        requested_by: { type: [string, "null"], format: uuid }
+        decided_by: { type: [string, "null"], format: uuid }
+        decided_at: { type: [string, "null"], format: date-time }
+        decision_note: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
     FeeHeadInput:
       type: object
       properties:

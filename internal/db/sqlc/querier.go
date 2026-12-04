@@ -38,10 +38,12 @@ type Querier interface {
 	CountSubjectsByIDs(ctx context.Context, arg CountSubjectsByIDsParams) (int32, error)
 	// ── Clone a year's structure ────────────────────────────────────────────
 	CountYearSections(ctx context.Context, arg CountYearSectionsParams) (int32, error)
+	DecideStudentDiscount(ctx context.Context, arg DecideStudentDiscountParams) (int64, error)
 	DeleteCalendarEvent(ctx context.Context, arg DeleteCalendarEventParams) error
 	DeleteClassLevel(ctx context.Context, arg DeleteClassLevelParams) (int64, error)
 	// Removes class subjects that are no longer in the curriculum.
 	DeleteClassSubjectsExcept(ctx context.Context, arg DeleteClassSubjectsExceptParams) error
+	DeleteDiscountType(ctx context.Context, arg DeleteDiscountTypeParams) error
 	DeleteElectiveGroupsExcept(ctx context.Context, arg DeleteElectiveGroupsExceptParams) error
 	DeleteFeeHead(ctx context.Context, arg DeleteFeeHeadParams) error
 	DeleteFeeStructure(ctx context.Context, arg DeleteFeeStructureParams) error
@@ -58,10 +60,12 @@ type Querier interface {
 	DeleteTeacherAssignment(ctx context.Context, arg DeleteTeacherAssignmentParams) error
 	DeleteTerms(ctx context.Context, arg DeleteTermsParams) error
 	DeleteWeeklyOffs(ctx context.Context, arg DeleteWeeklyOffsParams) error
+	DiscountTypeInUse(ctx context.Context, arg DiscountTypeInUseParams) (bool, error)
 	EmailExists(ctx context.Context, email *string) (bool, error)
 	ExpireInviteTokens(ctx context.Context, arg ExpireInviteTokensParams) error
 	FeeHeadInUse(ctx context.Context, arg FeeHeadInUseParams) (bool, error)
 	FeesClassBranch(ctx context.Context, arg FeesClassBranchParams) (uuid.UUID, error)
+	FeesStudent(ctx context.Context, arg FeesStudentParams) (FeesStudentRow, error)
 	FeesTermCount(ctx context.Context, arg FeesTermCountParams) (int32, error)
 	// M07 Fees & Billing.
 	// ── Lookups in other modules' tables (read-only, D022) ─────────────────
@@ -76,6 +80,7 @@ type Querier interface {
 	GetClass(ctx context.Context, arg GetClassParams) (GetClassRow, error)
 	GetDepartment(ctx context.Context, arg GetDepartmentParams) (GetDepartmentRow, error)
 	GetDesignation(ctx context.Context, arg GetDesignationParams) (GetDesignationRow, error)
+	GetDiscountType(ctx context.Context, arg GetDiscountTypeParams) (GetDiscountTypeRow, error)
 	GetEmployee(ctx context.Context, arg GetEmployeeParams) (GetEmployeeRow, error)
 	GetEnrollment(ctx context.Context, arg GetEnrollmentParams) (GetEnrollmentRow, error)
 	GetFeeHead(ctx context.Context, arg GetFeeHeadParams) (GetFeeHeadRow, error)
@@ -131,6 +136,7 @@ type Querier interface {
 	InsertClassLevel(ctx context.Context, arg InsertClassLevelParams) error
 	InsertDepartment(ctx context.Context, arg InsertDepartmentParams) error
 	InsertDesignation(ctx context.Context, arg InsertDesignationParams) error
+	InsertDiscountType(ctx context.Context, arg InsertDiscountTypeParams) error
 	InsertEmployee(ctx context.Context, arg InsertEmployeeParams) error
 	InsertEnrollment(ctx context.Context, arg InsertEnrollmentParams) error
 	InsertFeeHead(ctx context.Context, arg InsertFeeHeadParams) error
@@ -151,6 +157,7 @@ type Querier interface {
 	InsertRoom(ctx context.Context, arg InsertRoomParams) error
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertStudent(ctx context.Context, arg InsertStudentParams) error
+	InsertStudentDiscount(ctx context.Context, arg InsertStudentDiscountParams) error
 	InsertSubject(ctx context.Context, arg InsertSubjectParams) error
 	InsertSubscription(ctx context.Context, arg InsertSubscriptionParams) error
 	InsertTeacherAssignment(ctx context.Context, arg InsertTeacherAssignmentParams) error
@@ -182,6 +189,8 @@ type Querier interface {
 	// ── Departments & designations ──────────────────────────────────────────
 	ListDepartments(ctx context.Context, tenantID uuid.UUID) ([]ListDepartmentsRow, error)
 	ListDesignations(ctx context.Context, tenantID uuid.UUID) ([]ListDesignationsRow, error)
+	// ── Discounts ──────────────────────────────────────────────────────────
+	ListDiscountTypes(ctx context.Context, tenantID uuid.UUID) ([]ListDiscountTypesRow, error)
 	ListElectiveGroups(ctx context.Context, arg ListElectiveGroupsParams) ([]ListElectiveGroupsRow, error)
 	// M06 Staff & HR (basic employees).
 	ListEmployees(ctx context.Context, arg ListEmployeesParams) ([]ListEmployeesRow, error)
@@ -213,6 +222,7 @@ type Querier interface {
 	ListSettings(ctx context.Context, arg ListSettingsParams) ([]ListSettingsRow, error)
 	// Siblings: other students sharing any guardian.
 	ListSiblings(ctx context.Context, arg ListSiblingsParams) ([]ListSiblingsRow, error)
+	ListStudentDiscounts(ctx context.Context, arg ListStudentDiscountsParams) ([]ListStudentDiscountsRow, error)
 	// ── Enrollments ─────────────────────────────────────────────────────────
 	ListStudentEnrollments(ctx context.Context, arg ListStudentEnrollmentsParams) ([]ListStudentEnrollmentsRow, error)
 	// ── Student ↔ guardian links ────────────────────────────────────────────
@@ -269,6 +279,7 @@ type Querier interface {
 	UpdateClassLevel(ctx context.Context, arg UpdateClassLevelParams) (int64, error)
 	UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) error
 	UpdateDesignation(ctx context.Context, arg UpdateDesignationParams) error
+	UpdateDiscountType(ctx context.Context, arg UpdateDiscountTypeParams) error
 	UpdateEmployee(ctx context.Context, arg UpdateEmployeeParams) error
 	UpdateEnrollmentPlacement(ctx context.Context, arg UpdateEnrollmentPlacementParams) error
 	UpdateFeeHead(ctx context.Context, arg UpdateFeeHeadParams) error

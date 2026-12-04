@@ -50,3 +50,28 @@ func TestTimesPerYear(t *testing.T) {
 		}
 	}
 }
+
+func TestRuleConfig(t *testing.T) {
+	b, err := parseRuleConfig("sibling", json.RawMessage(`{"2": 10, "3": 12.5}`))
+	if err != nil || string(b) != `{"2":1000,"3":1250}` {
+		t.Fatalf("sibling: %s %v", b, err)
+	}
+	if got := string(renderRuleConfig("sibling", b)); got != `{"2":10,"3":12.5}` {
+		t.Fatalf("render: %s", got)
+	}
+	for _, bad := range []string{`{}`, `{"1": 10}`, `{"2": 0}`, `{"x": 5}`, `[]`} {
+		if _, err := parseRuleConfig("sibling", json.RawMessage(bad)); err == nil {
+			t.Errorf("sibling accepted %s", bad)
+		}
+	}
+	b, err = parseRuleConfig("category", json.RawMessage(`{"categories": ["Staff Child", " "]}`))
+	if err != nil || string(b) != `{"categories":["staff_child"]}` {
+		t.Fatalf("category: %s %v", b, err)
+	}
+	if _, err := parseRuleConfig("early_payment", json.RawMessage(`{"days_before_due": 90}`)); err == nil {
+		t.Error("early_payment accepted 90")
+	}
+	if b, _ := parseRuleConfig("manual", json.RawMessage(`{"x":1}`)); string(b) != `{}` {
+		t.Errorf("manual: %s", b)
+	}
+}

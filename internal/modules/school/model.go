@@ -130,6 +130,10 @@ var settingsRegistry = []settingDef{
 	{"fees.late_fee_policy", "Late fee after the due date.", map[string]any{
 		"enabled": false, "grace_days": 0, "type": "fixed", "amount_minor": 0}, true, isObject},
 	{"fees.invoice_due_day", "Day of month monthly invoices fall due.", 10, true, intRange(1, 28)},
+	{"fees.discount_stacking", "Several discounts on one invoice line: apply only the best one, or add them up to the cap.",
+		"stack_with_cap", false, oneOf("best_only", "stack_with_cap")},
+	{"fees.discount_cap_percent", "With stacking, total discounts can't exceed this % of a line's gross amount.", 100, false,
+		intRange(0, 100)},
 	{"school.week_start", "First day of the school week.", "monday", false,
 		oneOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")},
 }
