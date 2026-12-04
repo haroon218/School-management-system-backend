@@ -26,6 +26,38 @@ type AcademicYear struct {
 	UpdatedAt time.Time   `json:"updated_at"`
 }
 
+type Announcement struct {
+	ID          uuid.UUID   `json:"id"`
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	BranchID    *uuid.UUID  `json:"branch_id"`
+	Title       string      `json:"title"`
+	Body        string      `json:"body"`
+	Audience    []byte      `json:"audience"`
+	Channels    []string    `json:"channels"`
+	Attachments []uuid.UUID `json:"attachments"`
+	RequiresAck bool        `json:"requires_ack"`
+	PublishAt   *time.Time  `json:"publish_at"`
+	ExpiresAt   *time.Time  `json:"expires_at"`
+	Status      string      `json:"status"`
+	PublishedAt *time.Time  `json:"published_at"`
+	Recipients  int32       `json:"recipients"`
+	CreatedBy   uuid.UUID   `json:"created_by"`
+	UpdatedBy   *uuid.UUID  `json:"updated_by"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
+type AnnouncementRead struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	AnnouncementID uuid.UUID  `json:"announcement_id"`
+	UserID         uuid.UUID  `json:"user_id"`
+	ReadAt         *time.Time `json:"read_at"`
+	AcknowledgedAt *time.Time `json:"acknowledged_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
 type AssessmentType struct {
 	ID            uuid.UUID      `json:"id"`
 	TenantID      uuid.UUID      `json:"tenant_id"`
@@ -672,6 +704,57 @@ type MarkSheet struct {
 	ReturnedReason *string    `json:"returned_reason"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type Notification struct {
+	ID        uuid.UUID  `json:"id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	UserID    uuid.UUID  `json:"user_id"`
+	EventKey  string     `json:"event_key"`
+	Ref       string     `json:"ref"`
+	Title     string     `json:"title"`
+	Body      string     `json:"body"`
+	Link      string     `json:"link"`
+	Data      []byte     `json:"data"`
+	ReadAt    *time.Time `json:"read_at"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+type NotificationDelivery struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	EventKey       string     `json:"event_key"`
+	Ref            string     `json:"ref"`
+	AnnouncementID *uuid.UUID `json:"announcement_id"`
+	Channel        string     `json:"channel"`
+	Recipient      string     `json:"recipient"`
+	RecipientName  string     `json:"recipient_name"`
+	Subject        string     `json:"subject"`
+	Body           string     `json:"body"`
+	Provider       string     `json:"provider"`
+	Status         string     `json:"status"`
+	ProviderRef    *string    `json:"provider_ref"`
+	Error          *string    `json:"error"`
+	Attempts       int32      `json:"attempts"`
+	CostUnits      int32      `json:"cost_units"`
+	SentAt         *time.Time `json:"sent_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type NotificationTemplate struct {
+	ID        uuid.UUID  `json:"id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	EventKey  string     `json:"event_key"`
+	Channel   string     `json:"channel"`
+	Locale    string     `json:"locale"`
+	Subject   string     `json:"subject"`
+	Body      string     `json:"body"`
+	IsActive  bool       `json:"is_active"`
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }
 
 type NumberSequence struct {

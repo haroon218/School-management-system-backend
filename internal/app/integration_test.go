@@ -26,6 +26,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
 	"github.com/haroon218/school-management-system-backend/internal/core/pdf"
+	"github.com/haroon218/school-management-system-backend/internal/core/sms"
 	"github.com/haroon218/school-management-system-backend/internal/core/storage"
 	"github.com/haroon218/school-management-system-backend/internal/testutil/testdb"
 )
@@ -36,6 +37,7 @@ type testAPI struct {
 	db    *testdb.DB
 	mail  *captureMailer
 	store *storage.Memory
+	sms   *sms.Fake
 }
 
 // captureMailer records sent emails so tests can follow links (invites, resets).
@@ -82,10 +84,11 @@ func newTestAPI(t *testing.T) *testAPI {
 		t.Fatal(err)
 	}
 	mail := &captureMailer{}
+	smsFake := &sms.Fake{}
 	q := jobs.New(db.Pool, log)
 	q.PollInterval = 50 * time.Millisecond
 	store := storage.NewMemory()
-	d := deps.Deps{Cfg: cfg, Log: log, DB: db.Pool, Tokens: tokens, Clock: clock.System{}, Mailer: mail, Jobs: q, Storage: store, PDF: pdf.Fake{}}
+	d := deps.Deps{Cfg: cfg, Log: log, DB: db.Pool, Tokens: tokens, Clock: clock.System{}, Mailer: mail, Jobs: q, Storage: store, PDF: pdf.Fake{}, SMS: smsFake}
 	mods, err := modules(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
@@ -98,7 +101,7 @@ func newTestAPI(t *testing.T) *testAPI {
 		defer cancel()
 		_ = q.Stop(ctx)
 	})
-	return &testAPI{t: t, srv: NewRouter(d, mods), db: db, mail: mail, store: store}
+	return &testAPI{t: t, srv: NewRouter(d, mods), db: db, mail: mail, store: store, sms: smsFake}
 }
 
 // do sends a request and decodes {"data": ...} into out (if non-nil). Returns the recorder.

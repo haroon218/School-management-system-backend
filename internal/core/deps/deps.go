@@ -13,6 +13,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
 	"github.com/haroon218/school-management-system-backend/internal/core/pdf"
+	"github.com/haroon218/school-management-system-backend/internal/core/sms"
 	"github.com/haroon218/school-management-system-backend/internal/core/storage"
 )
 
@@ -27,4 +28,5 @@ type Deps struct {
 	Jobs    *jobs.Queue // register workers in New; enqueue with InsertTx
 	Storage storage.Storage
 	PDF     pdf.Renderer // HTML → PDF (Gotenberg); pdf.Disabled when not configured
+	SMS     sms.Sender   // sms.Disabled when no provider is configured
 }

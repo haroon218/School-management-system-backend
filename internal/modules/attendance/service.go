@@ -25,11 +25,24 @@ type Calendar interface {
 	ClosedDays(ctx context.Context, tx pgx.Tx, tenantID, branchID uuid.UUID, from, to time.Time) (map[time.Time]string, error)
 }
 
+// AbsenceAlert is a student marked absent in today's daily register.
+type AbsenceAlert struct {
+	StudentID   uuid.UUID
+	Date        time.Time
+	SectionName string
+}
+
+// Notifier tells guardians about absences (Communication), adapted in internal/app.
+type Notifier interface {
+	StudentsAbsent(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, absences []AbsenceAlert) error
+}
+
 // Service implements M08 (attendance).
 type Service struct {
 	db       *pgxpool.Pool
 	clock    clock.Clock
 	calendar Calendar
+	notify   Notifier
 }
 
 const (
@@ -431,6 +444,18 @@ func (s *Service) Mark(ctx context.Context, p *auth.Principal, sectionID uuid.UU
 		}
 		if err := q.AttUpsertRecords(ctx, arg); err != nil {
 			return err
+		}
+		// Guardians hear about absences in today's daily register (once per day; D038).
+		if s.notify != nil && in.PeriodID == nil && in.Date.Equal(sc.today) {
+			var absent []AbsenceAlert
+			for _, mk := range marks {
+				if mk.status == "absent" && before[mk.id] != "absent" {
+					absent = append(absent, AbsenceAlert{StudentID: mk.id, Date: in.Date, SectionName: sc.row.ClassName + " " + sc.row.Name})
+				}
+			}
+			if err := s.notify.StudentsAbsent(ctx, tx, p.TenantID, absent); err != nil {
+				return err
+			}
 		}
 		if out, _, err = s.dayView(ctx, tx, q, p, sc, in.Date, in.PeriodID); err != nil {
 			return err

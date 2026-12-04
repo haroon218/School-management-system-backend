@@ -24,9 +24,25 @@ import (
 
 // Service implements M10 exams (2.3): setup, exams and date sheets, marks entry and moderation.
 type Service struct {
-	db    *pgxpool.Pool
-	clock clock.Clock
-	pdf   pdf.Renderer
+	db     *pgxpool.Pool
+	clock  clock.Clock
+	pdf    pdf.Renderer
+	notify Notifier
+}
+
+// ResultNotice tells one student's guardians that a result is published.
+type ResultNotice struct {
+	StudentID  uuid.UUID
+	ExamName   string
+	Percentage string
+	Grade      string
+	Outcome    string
+}
+
+// Notifier sends guardian notifications (Communication), adapted in internal/app. ref de-duplicates
+// (one notice per published exam or aggregation).
+type Notifier interface {
+	ResultsPublished(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ref string, notices []ResultNotice) error
 }
 
 var (

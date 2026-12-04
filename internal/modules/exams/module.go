@@ -14,9 +14,9 @@ type Module struct {
 	h       *handler
 }
 
-// New builds the module.
-func New(d deps.Deps) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, pdf: d.PDF}
+// New builds the module. notify tells guardians about published results (may be nil).
+func New(d deps.Deps, notify Notifier) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, pdf: d.PDF, notify: notify}
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 

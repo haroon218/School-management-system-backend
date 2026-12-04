@@ -1,0 +1,272 @@
+package comms
+
+import (
+	"context"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/haroon218/school-management-system-backend/internal/core/audit"
+	"github.com/haroon218/school-management-system-backend/internal/core/auth"
+	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
+)
+
+// Event keys that send notifications.
+const (
+	EventAnnouncement     = "announcement.published"
+	EventAbsent           = "attendance.absent"
+	EventResultsPublished = "exams.results_published"
+)
+
+// Channels a template can be written for. in_app goes to the inbox; the rest go through the outbox.
+const (
+	ChannelInApp = "in_app"
+	ChannelEmail = "email"
+	ChannelSMS   = "sms"
+)
+
+var channels = []string{ChannelInApp, ChannelEmail, ChannelSMS}
+
+// EventDef describes an event for the templates screen.
+type EventDef struct {
+	Key         string   `json:"key"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Variables   []string `json:"variables"`
+}
+
+// Events lists the events with templates, in display order.
+var Events = []EventDef{
+	{EventAnnouncement, "Notice published", "Sent to everyone a notice reaches.",
+		[]string{"school.name", "recipient.name", "announcement.title", "announcement.body", "announcement.excerpt"}},
+	{EventAbsent, "Student absent", "Sent to guardians when a student is marked absent in today's daily register.",
+		[]string{"school.name", "guardian.name", "student.name", "section.name", "date"}},
+	{EventResultsPublished, "Results published", "Sent to guardians when an exam's or a combined result is published.",
+		[]string{"school.name", "guardian.name", "student.name", "exam.name", "result.percentage", "result.grade", "result.outcome"}},
+}
+
+// Template is one event × channel message, either built in or the school's own version.
+type Template struct {
+	EventKey  string `json:"event_key"`
+	Channel   string `json:"channel"`
+	Locale    string `json:"locale"`
+	Subject   string `json:"subject"` // email subject / in-app title; unused for SMS
+	Body      string `json:"body"`
+	IsActive  bool   `json:"is_active"`
+	IsDefault bool   `json:"is_default"` // true when the school hasn't changed it
+}
+
+// defaults are the built-in templates (locale "en").
+var defaults = []Template{
+	{EventKey: EventAnnouncement, Channel: ChannelInApp, Subject: "{{announcement.title}}", Body: "{{announcement.excerpt}}"},
+	{EventKey: EventAnnouncement, Channel: ChannelEmail, Subject: "{{school.name}}: {{announcement.title}}",
+		Body: "Dear {{recipient.name}},\n\n{{announcement.body}}\n\n— {{school.name}}"},
+	{EventKey: EventAnnouncement, Channel: ChannelSMS, Body: "{{school.name}}: {{announcement.title}}. {{announcement.excerpt}}"},
+
+	{EventKey: EventAbsent, Channel: ChannelInApp, Subject: "{{student.name}} is absent today",
+		Body: "{{student.name}} was marked absent in {{section.name}} on {{date}}."},
+	{EventKey: EventAbsent, Channel: ChannelEmail, Subject: "{{student.name}} was absent on {{date}}",
+		Body: "Dear {{guardian.name}},\n\n{{student.name}} was marked absent in {{section.name}} on {{date}}. " +
+			"If you weren't expecting this, please contact the school.\n\n— {{school.name}}"},
+	{EventKey: EventAbsent, Channel: ChannelSMS, Body: "{{school.name}}: {{student.name}} was absent from school on {{date}}."},
+
+	{EventKey: EventResultsPublished, Channel: ChannelInApp, Subject: "{{exam.name}} results are out",
+		Body: "{{student.name}} scored {{result.percentage}}% ({{result.outcome}})."},
+	{EventKey: EventResultsPublished, Channel: ChannelEmail, Subject: "{{exam.name}} results for {{student.name}}",
+		Body: "Dear {{guardian.name}},\n\n{{student.name}}'s {{exam.name}} results are published: {{result.percentage}}%, " +
+			"grade {{result.grade}} ({{result.outcome}}). Sign in to the parent portal to see the report card.\n\n— {{school.name}}"},
+	{EventKey: EventResultsPublished, Channel: ChannelSMS,
+		Body: "{{school.name}}: {{student.name}}'s {{exam.name}} result: {{result.percentage}}% ({{result.outcome}})."},
+}
+
+func init() {
+	for i := range defaults {
+		defaults[i].Locale, defaults[i].IsActive, defaults[i].IsDefault = "en", true, true
+	}
+}
+
+type tplKey struct{ event, channel string }
+
+// templateSet is the defaults overlaid with the school's versions.
+type templateSet map[tplKey]Template
+
+func (s *Service) templates(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (templateSet, error) {
+	set := templateSet{}
+	for _, t := range defaults {
+		set[tplKey{t.EventKey, t.Channel}] = t
+	}
+	rows, err := q.CommTemplates(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if r.Locale != "en" {
+			continue
+		}
+		k := tplKey{r.EventKey, r.Channel}
+		if _, known := set[k]; !known {
+			continue
+		}
+		set[k] = Template{EventKey: r.EventKey, Channel: r.Channel, Locale: r.Locale, Subject: r.Subject, Body: r.Body, IsActive: r.IsActive}
+	}
+	return set, nil
+}
+
+// active returns the template for event × channel when it is switched on.
+func (t templateSet) active(event, channel string) (Template, bool) {
+	tpl, ok := t[tplKey{event, channel}]
+	return tpl, ok && tpl.IsActive
+}
+
+var varRe = regexp.MustCompile(`\{\{\s*([a-z_.]+)\s*\}\}`)
+
+// render replaces {{name}} with vars[name]; unknown names become "".
+func render(tpl string, vars map[string]string) string {
+	return varRe.ReplaceAllStringFunc(tpl, func(m string) string {
+		return vars[varRe.FindStringSubmatch(m)[1]]
+	})
+}
+
+// unknownVars lists the {{names}} in text that the event doesn't offer.
+func unknownVars(event, text string) []string {
+	var known []string
+	for _, e := range Events {
+		if e.Key == event {
+			known = e.Variables
+		}
+	}
+	var out []string
+	for _, m := range varRe.FindAllStringSubmatch(text, -1) {
+		if !slices.Contains(known, m[1]) && !slices.Contains(out, m[1]) {
+			out = append(out, m[1])
+		}
+	}
+	return out
+}
+
+// excerpt is the first ~140 characters of text on one line.
+func excerpt(text string, n int) string {
+	t := strings.Join(strings.Fields(text), " ")
+	r := []rune(t)
+	if len(r) <= n {
+		return t
+	}
+	cut := string(r[:n])
+	if i := strings.LastIndex(cut, " "); i > n/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(cut, " ,.;:") + "…"
+}
+
+// ── Templates API ──
+
+// TemplateList is the templates screen: the events and every channel's template.
+type TemplateList struct {
+	Events    []EventDef `json:"events"`
+	Templates []Template `json:"templates"`
+	// SMSEnabled says whether an SMS provider is configured (SMS templates only send when it is).
+	SMSEnabled bool `json:"sms_enabled"`
+}
+
+// TemplateInput changes one template.
+type TemplateInput struct {
+	EventKey string
+	Channel  string
+	Subject  string
+	Body     string
+	IsActive bool
+}
+
+func (s *Service) templateList(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (TemplateList, error) {
+	set, err := s.templates(ctx, q, tenantID)
+	if err != nil {
+		return TemplateList{}, err
+	}
+	out := TemplateList{Events: Events, Templates: make([]Template, 0, len(defaults)), SMSEnabled: s.sms.Enabled()}
+	for _, d := range defaults {
+		out.Templates = append(out.Templates, set[tplKey{d.EventKey, d.Channel}])
+	}
+	return out, nil
+}
+
+// Templates lists every event's templates (the school's version where it has one).
+func (s *Service) Templates(ctx context.Context, p *auth.Principal) (TemplateList, error) {
+	var out TemplateList
+	err := s.tx(ctx, p, func(ctx context.Context, _ pgx.Tx, q *sqlc.Queries) error {
+		var err error
+		out, err = s.templateList(ctx, q, p.TenantID)
+		return err
+	})
+	return out, err
+}
+
+// SaveTemplate stores the school's version of a template.
+func (s *Service) SaveTemplate(ctx context.Context, p *auth.Principal, in TemplateInput, m audit.Meta) (TemplateList, error) {
+	known := false
+	for _, d := range defaults {
+		known = known || (d.EventKey == in.EventKey && d.Channel == in.Channel)
+	}
+	if !known {
+		return TemplateList{}, errTemplate
+	}
+	in.Subject, in.Body = strings.TrimSpace(in.Subject), strings.TrimSpace(in.Body)
+	var fe []fieldError
+	if in.Body == "" {
+		fe = append(fe, fieldError{"body", "required", "Write the message."})
+	}
+	if in.Channel == ChannelSMS && len([]rune(in.Body)) > 480 {
+		fe = append(fe, fieldError{"body", "too_long", "SMS messages can be at most 480 characters (3 parts)."})
+	}
+	if in.Channel != ChannelSMS && in.Subject == "" {
+		fe = append(fe, fieldError{"subject", "required", "Write a subject."})
+	}
+	for _, f := range []struct{ name, text string }{{"subject", in.Subject}, {"body", in.Body}} {
+		if bad := unknownVars(in.EventKey, f.text); len(bad) > 0 {
+			fe = append(fe, fieldError{f.name, "unknown_variable", "Unknown variable {{" + bad[0] + "}}."})
+		}
+	}
+	if len(fe) > 0 {
+		return TemplateList{}, validation(fe)
+	}
+	if in.Channel == ChannelSMS {
+		in.Subject = ""
+	}
+	var out TemplateList
+	err := s.tx(ctx, p, func(ctx context.Context, tx pgx.Tx, q *sqlc.Queries) error {
+		if err := q.CommUpsertTemplate(ctx, sqlc.CommUpsertTemplateParams{
+			ID: newID(), TenantID: p.TenantID, EventKey: in.EventKey, Channel: in.Channel, Locale: "en",
+			Subject: in.Subject, Body: in.Body, IsActive: in.IsActive, UpdatedBy: &p.UserID,
+		}); err != nil {
+			return err
+		}
+		var err error
+		if out, err = s.templateList(ctx, q, p.TenantID); err != nil {
+			return err
+		}
+		return s.audit(ctx, tx, p, "comms.template.update", "notification_template", nil, nil, nil, in, m)
+	})
+	return out, err
+}
+
+// ResetTemplate goes back to the built-in template.
+func (s *Service) ResetTemplate(ctx context.Context, p *auth.Principal, event, channel string, m audit.Meta) (TemplateList, error) {
+	var out TemplateList
+	err := s.tx(ctx, p, func(ctx context.Context, tx pgx.Tx, q *sqlc.Queries) error {
+		n, err := q.CommDeleteTemplate(ctx, sqlc.CommDeleteTemplateParams{TenantID: p.TenantID, EventKey: event, Channel: channel, Locale: "en"})
+		if err != nil {
+			return err
+		}
+		if out, err = s.templateList(ctx, q, p.TenantID); err != nil {
+			return err
+		}
+		if n == 0 {
+			return nil
+		}
+		return s.audit(ctx, tx, p, "comms.template.reset", "notification_template", nil, nil, nil,
+			map[string]string{"event_key": event, "channel": channel}, m)
+	})
+	return out, err
+}

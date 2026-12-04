@@ -50,6 +50,8 @@ type Config struct {
 
 	// GotenbergURL renders PDFs (report cards); empty disables PDF downloads.
 	GotenbergURL string `env:"GOTENBERG_URL"`
+	// SMSProvider sends SMS notifications: "" (off) or "log" (development). Real providers plug into internal/core/sms.
+	SMSProvider string `env:"SMS_PROVIDER"`
 }
 
 // IsProduction reports whether the app runs in production.

@@ -77,6 +77,46 @@ type Querier interface {
 	ClassSubjectExists(ctx context.Context, arg ClassSubjectExistsParams) (bool, error)
 	ClearDefaultInstallmentPlan(ctx context.Context, arg ClearDefaultInstallmentPlanParams) error
 	ClearPrimaryContact(ctx context.Context, arg ClearPrimaryContactParams) error
+	// Everyone a notice reaches: staff (by "all staff" or role) and guardians of students currently enrolled
+	// in the chosen classes / sections (or all), plus named users. user_id is NULL for guardians without a
+	// portal account (user_id = uuid.Nil); they are still reached by email / SMS.
+	CommAudience(ctx context.Context, arg CommAudienceParams) ([]CommAudienceRow, error)
+	CommDeleteAnnouncement(ctx context.Context, arg CommDeleteAnnouncementParams) (int64, error)
+	CommDeleteTemplate(ctx context.Context, arg CommDeleteTemplateParams) (int64, error)
+	CommDeliveries(ctx context.Context, arg CommDeliveriesParams) ([]CommDeliveriesRow, error)
+	CommDeliveryStats(ctx context.Context, arg CommDeliveryStatsParams) ([]CommDeliveryStatsRow, error)
+	CommFeed(ctx context.Context, arg CommFeedParams) ([]CommFeedRow, error)
+	CommFeedItem(ctx context.Context, arg CommFeedItemParams) (CommFeedItemRow, error)
+	CommFiles(ctx context.Context, arg CommFilesParams) ([]CommFilesRow, error)
+	CommFilesExist(ctx context.Context, arg CommFilesExistParams) (int64, error)
+	CommFinishDelivery(ctx context.Context, arg CommFinishDeliveryParams) error
+	CommGetAnnouncement(ctx context.Context, arg CommGetAnnouncementParams) (CommGetAnnouncementRow, error)
+	CommGetDelivery(ctx context.Context, arg CommGetDeliveryParams) (CommGetDeliveryRow, error)
+	// ── Event recipients ──
+	// Every guardian of the students; user_id = uuid.Nil unless they have an active portal account.
+	CommGuardiansOf(ctx context.Context, arg CommGuardiansOfParams) ([]CommGuardiansOfRow, error)
+	CommInbox(ctx context.Context, arg CommInboxParams) ([]CommInboxRow, error)
+	// ── Announcements ──
+	CommInsertAnnouncement(ctx context.Context, arg CommInsertAnnouncementParams) error
+	// ── Outbox ──
+	CommInsertDeliveries(ctx context.Context, arg CommInsertDeliveriesParams) ([]uuid.UUID, error)
+	// ── In-app inbox ──
+	CommInsertNotifications(ctx context.Context, arg CommInsertNotificationsParams) ([]uuid.UUID, error)
+	CommInsertReads(ctx context.Context, arg CommInsertReadsParams) error
+	CommListAnnouncements(ctx context.Context, arg CommListAnnouncementsParams) ([]CommListAnnouncementsRow, error)
+	CommLockAnnouncement(ctx context.Context, arg CommLockAnnouncementParams) (CommLockAnnouncementRow, error)
+	CommMarkRead(ctx context.Context, arg CommMarkReadParams) error
+	CommReadAllNotifications(ctx context.Context, arg CommReadAllNotificationsParams) (int64, error)
+	CommReadNotification(ctx context.Context, arg CommReadNotificationParams) (int64, error)
+	CommReceipts(ctx context.Context, arg CommReceiptsParams) ([]CommReceiptsRow, error)
+	CommSetAnnouncementStatus(ctx context.Context, arg CommSetAnnouncementStatusParams) error
+	// ── Templates ──
+	CommTemplates(ctx context.Context, tenantID uuid.UUID) ([]CommTemplatesRow, error)
+	// M12 Communication (2.5, D038)
+	CommTenant(ctx context.Context, tenantID uuid.UUID) (CommTenantRow, error)
+	CommUnreadCounts(ctx context.Context, arg CommUnreadCountsParams) (CommUnreadCountsRow, error)
+	CommUpdateAnnouncement(ctx context.Context, arg CommUpdateAnnouncementParams) (int64, error)
+	CommUpsertTemplate(ctx context.Context, arg CommUpsertTemplateParams) error
 	ConsumeAuthToken(ctx context.Context, arg ConsumeAuthTokenParams) (uuid.UUID, error)
 	ConsumeInviteToken(ctx context.Context, tokenHash []byte) (ConsumeInviteTokenRow, error)
 	CountActiveBranches(ctx context.Context, tenantID uuid.UUID) (int32, error)

@@ -87,4 +87,9 @@ var Catalog = []Def{
 	{Code: "exams.results.view", Module: "exams", Description: "View computed results, ranks and analytics"},
 	{Code: "exams.results.manage", Module: "exams", Description: "Compute, publish and lock results; manage weighted aggregations"},
 	{Code: "exams.results.remark", Module: "exams", Description: "Write class-teacher remarks on results (principal remarks need results.manage)"},
+	// M12 Communication (2.5)
+	{Code: "comms.announcement.view", Module: "comms", Description: "View all notices and their read receipts"},
+	{Code: "comms.announcement.manage", Module: "comms", Description: "Create, publish and archive notices"},
+	{Code: "comms.template.manage", Module: "comms", Description: "Edit notification templates"},
+	{Code: "comms.delivery.view", Module: "comms", Description: "View the email/SMS delivery log"},
 }

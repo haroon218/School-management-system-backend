@@ -649,10 +649,31 @@ func (s *Service) ExamResultAction(ctx context.Context, p *auth.Principal, examI
 			return err
 		}
 		x.Status = to
-		return s.examSheet(ctx, q, p, x, uuid.Nil, uuid.Nil, &out)
+		if err := s.examSheet(ctx, q, p, x, uuid.Nil, uuid.Nil, &out); err != nil {
+			return err
+		}
+		if action == "publish" {
+			return s.notifyPublished(ctx, tx, p, "exam:"+examID.String(), out)
+		}
+		return nil
 	})
 	return out, err
 }
+
+// notifyPublished tells guardians about each student's published result.
+func (s *Service) notifyPublished(ctx context.Context, tx pgx.Tx, p *auth.Principal, ref string, sheet ResultSheet) error {
+	if s.notify == nil {
+		return nil
+	}
+	notices := make([]ResultNotice, 0, len(sheet.Results))
+	for _, r := range sheet.Results {
+		notices = append(notices, ResultNotice{StudentID: r.StudentID, ExamName: sheet.Name, Percentage: r.Percentage.String(),
+			Grade: r.Grade, Outcome: outcomeLabel[r.Result]})
+	}
+	return s.notify.ResultsPublished(ctx, tx, p.TenantID, ref, notices)
+}
+
+var outcomeLabel = map[string]string{"pass": "Pass", "fail": "Fail", "compartment": "Compartment", "withheld": "Withheld"}
 
 // nextState applies a results action: compute → computed, publish, unpublish, lock, reopen (exams only).
 func (s *Service) nextState(status, action string, published *time.Time, aggregation bool) (string, *time.Time, error) {
@@ -1271,7 +1292,13 @@ func (s *Service) AggregationAction(ctx context.Context, p *auth.Principal, id u
 		if a, err = s.aggregation(ctx, q, p, id); err != nil {
 			return err
 		}
-		return s.aggSheet(ctx, q, p, a, uuid.Nil, uuid.Nil, &out)
+		if err := s.aggSheet(ctx, q, p, a, uuid.Nil, uuid.Nil, &out); err != nil {
+			return err
+		}
+		if action == "publish" {
+			return s.notifyPublished(ctx, tx, p, "aggregation:"+id.String(), out)
+		}
+		return nil
 	})
 	return out, err
 }

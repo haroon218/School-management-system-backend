@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.15.1
+  version: 0.16.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -2622,6 +2622,158 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, maxLength: 300 } } } } } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MarkSheet" } } } } } }
+  /api/v1/announcements:
+    get:
+      tags: [comms]
+      summary: "Notices, newest first; filters branch_id, status (draft|scheduled|published|archived), q; branch-scoped users see their branches and school-wide notices (comms.announcement.view | .manage)"
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/AnnouncementSummary" } } } } } } }
+    post:
+      tags: [comms]
+      summary: "Create a draft notice. channels ⊆ {email, sms} (in-app always); attachments are ready announcement files (comms.announcement.manage). 422 validation, 403 branch_scope"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AnnouncementInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Announcement" } } } } } }
+  /api/v1/announcements/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      tags: [comms]
+      summary: "A notice with read / acknowledgement counts (comms.announcement.view | .manage)"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Announcement" } } } } } }
+    put:
+      tags: [comms]
+      summary: "Replace a draft or scheduled notice; a scheduled one goes back to draft. 409 not_editable (comms.announcement.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AnnouncementInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Announcement" } } } } } }
+    delete:
+      tags: [comms]
+      summary: "Delete a draft or scheduled notice. 409 not_deletable (comms.announcement.manage)"
+      responses:
+        "204": { description: Deleted }
+  /api/v1/announcements/{id}/publish:
+    post:
+      tags: [comms]
+      summary: "Publish now, or schedule when publish_at is in the future. Publishing snapshots the audience into receipts, writes in-app notifications and queues email/SMS. 422 no_recipients (comms.announcement.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Announcement" } } } } } }
+  /api/v1/announcements/{id}/archive:
+    post:
+      tags: [comms]
+      summary: "Archive a published notice; it leaves everyone's feed. 409 not_published (comms.announcement.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Announcement" } } } } } }
+  /api/v1/announcements/{id}/receipts:
+    get:
+      tags: [comms]
+      summary: "Who received the notice with read / acknowledged times; pending=1 lists only those who haven't read (or acknowledged, when required)"
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: pending, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Receipt" } } } } } } }
+  /api/v1/my/notices:
+    get:
+      tags: [comms]
+      summary: "The caller's published, unexpired notices, newest first; unread=1 for unread only (any signed-in member)"
+      parameters:
+        - { name: unread, in: query, schema: { type: boolean } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/FeedItem" } } } } } } }
+  /api/v1/my/notices/{id}:
+    get:
+      tags: [comms]
+      summary: "Open a notice addressed to the caller (marks it read). 404 if not addressed to them"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/FeedItem" } } } } } }
+  /api/v1/my/notices/{id}/acknowledge:
+    post:
+      tags: [comms]
+      summary: "Acknowledge a notice that asks for it (idempotent). 409 no_ack_needed"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/FeedItem" } } } } } }
+  /api/v1/my/notifications:
+    get:
+      tags: [comms]
+      summary: "The caller's in-app notifications, newest first; unread=1 for unread only"
+      parameters:
+        - { name: unread, in: query, schema: { type: boolean } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Notification" } } } } } } }
+  /api/v1/my/notifications/unread:
+    get:
+      tags: [comms]
+      summary: "Bell badge counts {notifications, notices}"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { notifications: { type: integer }, notices: { type: integer } } } } } } } }
+  /api/v1/my/notifications/read-all:
+    post:
+      tags: [comms]
+      summary: "Mark every notification read → {updated}"
+      responses:
+        "200": { description: OK }
+  /api/v1/my/notifications/{id}/read:
+    post:
+      tags: [comms]
+      summary: "Mark one notification read. 404 if not the caller's"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Read }
+  /api/v1/notification-templates:
+    get:
+      tags: [comms]
+      summary: "Events with their variables, every event × channel template (school version or built-in default) and whether SMS is enabled (comms.template.manage)"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TemplateList" } } } } } }
+    put:
+      tags: [comms]
+      summary: "Save the school's version of a template. Body required; subject required except SMS; SMS ≤ 480 chars; unknown {{variables}} → 422 (comms.template.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [event_key, channel], properties: { event_key: { type: string }, channel: { type: string, enum: [in_app, email, sms] }, subject: { type: string }, body: { type: string }, is_active: { type: boolean } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TemplateList" } } } } } }
+    delete:
+      tags: [comms]
+      summary: "Reset a template to the built-in default (comms.template.manage)"
+      parameters:
+        - { name: event_key, in: query, required: true, schema: { type: string } }
+        - { name: channel, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TemplateList" } } } } } }
+  /api/v1/notification-deliveries:
+    get:
+      tags: [comms]
+      summary: "Email / SMS outbox log, newest first; filters channel, status (queued|sent|failed), event_key, announcement_id, q (comms.delivery.view)"
+      parameters:
+        - { name: channel, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: event_key, in: query, schema: { type: string } }
+        - { name: announcement_id, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Delivery" } } } } } } }
+  /api/v1/notification-deliveries/stats:
+    get:
+      tags: [comms]
+      summary: "Last 30 days by channel and status: [{channel, status, count, units}] (units = SMS parts) (comms.delivery.view)"
+      responses:
+        "200": { description: OK }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -2649,6 +2801,113 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    Audience:
+      type: object
+      properties:
+        all_staff: { type: boolean }
+        all_guardians: { type: boolean }
+        role_ids: { type: array, items: { type: string, format: uuid } }
+        class_ids: { type: array, items: { type: string, format: uuid } }
+        section_ids: { type: array, items: { type: string, format: uuid } }
+        user_ids: { type: array, items: { type: string, format: uuid } }
+    AnnouncementInput:
+      type: object
+      required: [title, body, audience]
+      properties:
+        branch_id: { type: string, format: uuid, nullable: true, description: "null = school-wide" }
+        title: { type: string, maxLength: 200 }
+        body: { type: string, description: plain text }
+        audience: { $ref: "#/components/schemas/Audience" }
+        channels: { type: array, items: { type: string, enum: [email, sms] } }
+        attachments: { type: array, items: { type: string, format: uuid } }
+        requires_ack: { type: boolean }
+        publish_at: { type: string, format: date-time, nullable: true }
+        expires_at: { type: string, format: date-time, nullable: true }
+    Attachment:
+      type: object
+      properties: { id: { type: string, format: uuid }, file_name: { type: string }, mime: { type: string }, size_bytes: { type: integer } }
+    AnnouncementSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid, nullable: true }
+        branch_name: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [draft, scheduled, published, archived] }
+        requires_ack: { type: boolean }
+        channels: { type: array, items: { type: string } }
+        publish_at: { type: string, format: date-time, nullable: true }
+        expires_at: { type: string, format: date-time, nullable: true }
+        published_at: { type: string, format: date-time, nullable: true }
+        recipients: { type: integer }
+        read_count: { type: integer }
+        ack_count: { type: integer }
+        created_by_name: { type: string }
+        created_at: { type: string, format: date-time }
+    Announcement:
+      allOf:
+        - { $ref: "#/components/schemas/AnnouncementSummary" }
+        - type: object
+          properties:
+            body: { type: string }
+            audience: { $ref: "#/components/schemas/Audience" }
+            attachments: { type: array, items: { $ref: "#/components/schemas/Attachment" } }
+            updated_at: { type: string, format: date-time }
+    Receipt:
+      type: object
+      properties:
+        user_id: { type: string, format: uuid }
+        full_name: { type: string }
+        user_type: { type: string }
+        read_at: { type: string, format: date-time, nullable: true }
+        acknowledged_at: { type: string, format: date-time, nullable: true }
+    FeedItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        body: { type: string }
+        attachments: { type: array, items: { $ref: "#/components/schemas/Attachment" } }
+        requires_ack: { type: boolean }
+        published_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, nullable: true }
+        created_by_name: { type: string }
+        read_at: { type: string, format: date-time, nullable: true }
+        acknowledged_at: { type: string, format: date-time, nullable: true }
+    Notification:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        event_key: { type: string, description: "announcement.published | attendance.absent | exams.results_published" }
+        title: { type: string }
+        body: { type: string }
+        link: { type: string }
+        data: { type: object }
+        read_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    TemplateList:
+      type: object
+      properties:
+        events: { type: array, items: { type: object, properties: { key: { type: string }, name: { type: string }, description: { type: string }, variables: { type: array, items: { type: string } } } } }
+        templates: { type: array, items: { type: object, properties: { event_key: { type: string }, channel: { type: string }, locale: { type: string }, subject: { type: string }, body: { type: string }, is_active: { type: boolean }, is_default: { type: boolean } } } }
+        sms_enabled: { type: boolean }
+    Delivery:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        event_key: { type: string }
+        announcement_id: { type: string, format: uuid, nullable: true }
+        channel: { type: string, enum: [email, sms] }
+        recipient: { type: string }
+        recipient_name: { type: string }
+        subject: { type: string }
+        status: { type: string, enum: [queued, sent, failed] }
+        provider: { type: string }
+        error: { type: string, nullable: true }
+        attempts: { type: integer }
+        cost_units: { type: integer }
+        sent_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
     GradingScaleInput:
       type: object
       required: [name, type, bands]

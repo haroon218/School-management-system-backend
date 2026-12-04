@@ -8,6 +8,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/haroon218/school-management-system-backend/internal/modules/attendance"
+	"github.com/haroon218/school-management-system-backend/internal/modules/comms"
+	"github.com/haroon218/school-management-system-backend/internal/modules/exams"
 	"github.com/haroon218/school-management-system-backend/internal/modules/fees"
 	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
@@ -62,4 +64,32 @@ func (a calendarAdapter) ClosedDays(ctx context.Context, tx pgx.Tx, tenantID, br
 var (
 	_ attendance.Calendar = calendarAdapter{}
 	_ timetable.Calendar  = calendarAdapter{}
+)
+
+// notifyAdapter lets Attendance and Exams raise guardian notifications through Communication.
+type notifyAdapter struct{ *comms.Service }
+
+func (a notifyAdapter) StudentsAbsent(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, absences []attendance.AbsenceAlert) error {
+	alerts := make([]comms.GuardianAlert, len(absences))
+	for i, ab := range absences {
+		alerts[i] = comms.GuardianAlert{StudentID: ab.StudentID, Ref: ab.Date.Format(time.DateOnly), Vars: map[string]string{
+			"date": ab.Date.Format("Mon, 2 Jan 2006"), "section.name": ab.SectionName,
+		}}
+	}
+	return a.NotifyGuardians(ctx, tx, tenantID, comms.EventAbsent, alerts)
+}
+
+func (a notifyAdapter) ResultsPublished(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ref string, notices []exams.ResultNotice) error {
+	alerts := make([]comms.GuardianAlert, len(notices))
+	for i, n := range notices {
+		alerts[i] = comms.GuardianAlert{StudentID: n.StudentID, Ref: ref, Vars: map[string]string{
+			"exam.name": n.ExamName, "result.percentage": n.Percentage, "result.grade": n.Grade, "result.outcome": n.Outcome,
+		}}
+	}
+	return a.NotifyGuardians(ctx, tx, tenantID, comms.EventResultsPublished, alerts)
+}
+
+var (
+	_ attendance.Notifier = notifyAdapter{}
+	_ exams.Notifier      = notifyAdapter{}
 )

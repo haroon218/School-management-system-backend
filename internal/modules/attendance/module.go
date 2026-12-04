@@ -14,9 +14,10 @@ type Module struct {
 	h       *handler
 }
 
-// New builds the module. calendar is School Setup's closed-day list, adapted in internal/app.
-func New(d deps.Deps, calendar Calendar) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, calendar: calendar}
+// New builds the module. calendar is School Setup's closed-day list and notify tells guardians about
+// absences (may be nil); both are adapted in internal/app.
+func New(d deps.Deps, calendar Calendar, notify Notifier) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, calendar: calendar, notify: notify}
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 

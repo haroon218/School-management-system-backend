@@ -22,9 +22,11 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
 	"github.com/haroon218/school-management-system-backend/internal/core/pdf"
+	"github.com/haroon218/school-management-system-backend/internal/core/sms"
 	"github.com/haroon218/school-management-system-backend/internal/core/storage"
 	"github.com/haroon218/school-management-system-backend/internal/modules/academics"
 	"github.com/haroon218/school-management-system-backend/internal/modules/attendance"
+	"github.com/haroon218/school-management-system-backend/internal/modules/comms"
 	"github.com/haroon218/school-management-system-backend/internal/modules/exams"
 	"github.com/haroon218/school-management-system-backend/internal/modules/fees"
 	"github.com/haroon218/school-management-system-backend/internal/modules/files"
@@ -87,7 +89,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 
 	d := deps.Deps{
 		Cfg: cfg, Log: log, DB: pool, Tokens: tokens, Clock: clock.System{}, Mailer: mailer.Log{L: log},
-		Jobs: jobs.New(pool, log), Storage: store, PDF: pdf.New(cfg.GotenbergURL),
+		Jobs: jobs.New(pool, log), Storage: store, PDF: pdf.New(cfg.GotenbergURL), SMS: sms.New(cfg.SMSProvider, log),
 	}
 	if _, off := d.PDF.(pdf.Disabled); off {
 		log.Warn("GOTENBERG_URL not set: PDF downloads are disabled")
@@ -137,6 +139,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		return nil, fmt.Errorf("sync permissions: %w", err)
 	}
 	schoolMod := school.New(d)
+	commsMod := comms.New(d)
 	mods := []Module{
 		iamMod,
 		schoolMod,
@@ -144,9 +147,10 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		hr.New(d, numbersAdapter{schoolMod.Service}),
 		students.New(d, numbersAdapter{schoolMod.Service}),
 		fees.New(d, numbersAdapter{schoolMod.Service}),
-		attendance.New(d, calendarAdapter{schoolMod.Service}),
+		attendance.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}),
 		timetable.New(d, calendarAdapter{schoolMod.Service}),
-		exams.New(d),
+		exams.New(d, notifyAdapter{commsMod.Service}),
+		commsMod,
 		reports.New(d),
 		files.New(d),
 		platform.New(d, identityAdapter{iamMod.Service}, setupAdapter{schoolMod.Service}),
