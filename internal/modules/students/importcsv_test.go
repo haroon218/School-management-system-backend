@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
 )
 
 func TestParseCSV(t *testing.T) {
@@ -54,5 +56,21 @@ func TestNormalisers(t *testing.T) {
 	}
 	if f, l := splitName("Ali"); f != "Ali" || l != "" {
 		t.Errorf("splitName single: %q %q", f, l)
+	}
+}
+
+func TestImportMessage(t *testing.T) {
+	cases := []struct {
+		f    apperr.FieldError
+		want string
+	}{
+		{apperr.FieldError{Field: "dob", Code: "datetime", Message: "is invalid (datetime)"}, "Use a real date, like 14/03/2017 (day first) or 2017-03-14."},
+		{apperr.FieldError{Field: "gender", Code: "oneof", Message: "x"}, "Use male, female or other (M/F also work)."},
+		{apperr.FieldError{Field: "first_name", Code: "required", Message: "is required"}, "is required"},
+	}
+	for _, c := range cases {
+		if got := importMessage(c.f); got != c.want {
+			t.Errorf("importMessage(%+v) = %q, want %q", c.f, got, c.want)
+		}
 	}
 }

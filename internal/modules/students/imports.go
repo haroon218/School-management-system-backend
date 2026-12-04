@@ -502,9 +502,22 @@ func rowErrors(line int, ae *apperr.Error) []RowError {
 	}
 	out := make([]RowError, 0, len(ae.Fields))
 	for _, f := range ae.Fields {
-		out = append(out, RowError{Row: line, Field: f.Field, Code: f.Code, Message: f.Message})
+		out = append(out, RowError{Row: line, Field: f.Field, Code: f.Code, Message: importMessage(f)})
 	}
 	return out
+}
+
+// importMessage rewrites generic validator messages into ones that make sense next to a CSV cell.
+func importMessage(f apperr.FieldError) string {
+	switch {
+	case f.Code == "datetime":
+		return "Use a real date, like 14/03/2017 (day first) or 2017-03-14."
+	case f.Field == "gender" && f.Code == "oneof":
+		return "Use male, female or other (M/F also work)."
+	case f.Field == "blood_group" && f.Code == "oneof":
+		return "Use a blood group like A+, O- or AB+."
+	}
+	return f.Message
 }
 
 // request turns a CSV row into an admission request. Guardians are matched by phone: within the file (siblings)
