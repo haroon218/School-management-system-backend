@@ -430,6 +430,123 @@ func (q *Queries) LedgerEntries(ctx context.Context, arg LedgerEntriesParams) ([
 	return items, nil
 }
 
+const listDefaulters = `-- name: ListDefaulters :many
+WITH d AS (
+    SELECT i.student_id, sum(i.balance_minor)::bigint AS overdue_minor, min(i.due_date)::date AS oldest_due_date,
+           count(*)::int AS invoices,
+           (array_agg(i.enrollment_id ORDER BY i.due_date DESC, i.id DESC))[1] AS enrollment_id
+    FROM invoices i
+    WHERE i.tenant_id = $7 AND i.status IN ('issued', 'partially_paid') AND i.balance_minor > 0
+      AND i.due_date < $1::date
+      AND ($8::uuid[] IS NULL OR i.branch_id = ANY($8::uuid[]))
+      AND ($9::uuid IS NULL OR i.branch_id = $9)
+      AND ($10::uuid IS NULL OR i.academic_year_id = $10)
+      AND ($11::uuid IS NULL OR EXISTS (
+           SELECT 1 FROM enrollments e WHERE e.id = i.enrollment_id AND e.class_id = $11::uuid))
+      AND ($12::uuid IS NULL OR EXISTS (
+           SELECT 1 FROM enrollments e WHERE e.id = i.enrollment_id AND e.section_id = $12::uuid))
+    GROUP BY i.student_id
+)
+SELECT s.id, s.full_name, s.admission_no, s.branch_id, d.overdue_minor, d.oldest_due_date, d.invoices,
+       c.name AS class_name, sec.name AS section_name,
+       COALESCE(g.full_name, '')::text AS guardian_name, COALESCE(g.phone, '')::text AS guardian_phone,
+       count(*) OVER ()::bigint AS total
+FROM d
+JOIN students s ON s.id = d.student_id
+LEFT JOIN enrollments e ON e.id = d.enrollment_id
+LEFT JOIN classes c ON c.id = e.class_id
+LEFT JOIN sections sec ON sec.id = e.section_id
+LEFT JOIN LATERAL (
+    SELECT gu.full_name, gu.phone FROM student_guardians sg JOIN guardians gu ON gu.id = sg.guardian_id
+    WHERE sg.student_id = s.id
+    ORDER BY sg.is_fee_payer DESC, sg.is_primary_contact DESC, sg.created_at
+    LIMIT 1
+) g ON true
+WHERE d.oldest_due_date <= $1::date - $2::int
+  AND ($3::text IS NULL OR s.full_name ILIKE '%' || $3 || '%' OR s.admission_no ILIKE $3 || '%')
+  AND ($4::date IS NULL OR (d.oldest_due_date, s.id) > ($4::date, $5::uuid))
+ORDER BY d.oldest_due_date, s.id
+LIMIT $6
+`
+
+type ListDefaultersParams struct {
+	Today          pgtype.Date `json:"today"`
+	MinDays        int32       `json:"min_days"`
+	Q              *string     `json:"q"`
+	CursorDue      pgtype.Date `json:"cursor_due"`
+	CursorID       *uuid.UUID  `json:"cursor_id"`
+	Lim            int32       `json:"lim"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchIds      []uuid.UUID `json:"branch_ids"`
+	BranchID       *uuid.UUID  `json:"branch_id"`
+	AcademicYearID *uuid.UUID  `json:"academic_year_id"`
+	ClassID        *uuid.UUID  `json:"class_id"`
+	SectionID      *uuid.UUID  `json:"section_id"`
+}
+
+type ListDefaultersRow struct {
+	ID            uuid.UUID   `json:"id"`
+	FullName      string      `json:"full_name"`
+	AdmissionNo   string      `json:"admission_no"`
+	BranchID      uuid.UUID   `json:"branch_id"`
+	OverdueMinor  int64       `json:"overdue_minor"`
+	OldestDueDate pgtype.Date `json:"oldest_due_date"`
+	Invoices      int32       `json:"invoices"`
+	ClassName     *string     `json:"class_name"`
+	SectionName   *string     `json:"section_name"`
+	GuardianName  string      `json:"guardian_name"`
+	GuardianPhone string      `json:"guardian_phone"`
+	Total         int64       `json:"total"`
+}
+
+// Students with overdue balances on @today, longest overdue first (keyset on oldest due date, student id).
+// class/section filter the overdue invoices' enrollments; the student's class/section come from the newest of them.
+func (q *Queries) ListDefaulters(ctx context.Context, arg ListDefaultersParams) ([]ListDefaultersRow, error) {
+	rows, err := q.db.Query(ctx, listDefaulters,
+		arg.Today,
+		arg.MinDays,
+		arg.Q,
+		arg.CursorDue,
+		arg.CursorID,
+		arg.Lim,
+		arg.TenantID,
+		arg.BranchIds,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.ClassID,
+		arg.SectionID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDefaultersRow{}
+	for rows.Next() {
+		var i ListDefaultersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FullName,
+			&i.AdmissionNo,
+			&i.BranchID,
+			&i.OverdueMinor,
+			&i.OldestDueDate,
+			&i.Invoices,
+			&i.ClassName,
+			&i.SectionName,
+			&i.GuardianName,
+			&i.GuardianPhone,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listInvoiceFines = `-- name: ListInvoiceFines :many
 SELECT id, kind, amount_minor, reason, created_by, created_at FROM invoice_fines
 WHERE tenant_id = $1 AND invoice_id = $2 ORDER BY created_at, id
@@ -528,15 +645,17 @@ WHERE p.tenant_id = $1
   AND ($2::uuid[] IS NULL OR p.branch_id = ANY($2::uuid[]))
   AND ($3::uuid IS NULL OR p.branch_id = $3)
   AND ($4::uuid IS NULL OR p.student_id = $4)
-  AND ($5::text IS NULL OR p.mode = $5)
-  AND ($6::text IS NULL OR p.status = $6)
-  AND ($7::timestamptz IS NULL OR p.paid_at >= $7)
-  AND ($8::timestamptz IS NULL OR p.paid_at < $8)
-  AND ($9::text IS NULL OR p.receipt_no ILIKE $9 || '%' OR s.full_name ILIKE '%' || $9 || '%'
-       OR s.admission_no ILIKE $9 || '%')
-  AND ($10::timestamptz IS NULL OR (p.paid_at, p.id) < ($10::timestamptz, $11::uuid))
+  AND ($5::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM payment_allocations pa WHERE pa.payment_id = p.id AND pa.invoice_id = $5::uuid))
+  AND ($6::text IS NULL OR p.mode = $6)
+  AND ($7::text IS NULL OR p.status = $7)
+  AND ($8::timestamptz IS NULL OR p.paid_at >= $8)
+  AND ($9::timestamptz IS NULL OR p.paid_at < $9)
+  AND ($10::text IS NULL OR p.receipt_no ILIKE $10 || '%' OR s.full_name ILIKE '%' || $10 || '%'
+       OR s.admission_no ILIKE $10 || '%')
+  AND ($11::timestamptz IS NULL OR (p.paid_at, p.id) < ($11::timestamptz, $12::uuid))
 ORDER BY p.paid_at DESC, p.id DESC
-LIMIT $12
+LIMIT $13
 `
 
 type ListPaymentsParams struct {
@@ -544,6 +663,7 @@ type ListPaymentsParams struct {
 	BranchIds []uuid.UUID `json:"branch_ids"`
 	BranchID  *uuid.UUID  `json:"branch_id"`
 	StudentID *uuid.UUID  `json:"student_id"`
+	InvoiceID *uuid.UUID  `json:"invoice_id"`
 	Mode      *string     `json:"mode"`
 	Status    *string     `json:"status"`
 	FromTs    *time.Time  `json:"from_ts"`
@@ -575,6 +695,7 @@ func (q *Queries) ListPayments(ctx context.Context, arg ListPaymentsParams) ([]L
 		arg.BranchIds,
 		arg.BranchID,
 		arg.StudentID,
+		arg.InvoiceID,
 		arg.Mode,
 		arg.Status,
 		arg.FromTs,

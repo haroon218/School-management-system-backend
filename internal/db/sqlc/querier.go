@@ -224,6 +224,9 @@ type Querier interface {
 	ListClasses(ctx context.Context, arg ListClassesParams) ([]ListClassesRow, error)
 	// Non-working events (holidays, vacations) touching [from, to] for one branch.
 	ListClosuresWithTitle(ctx context.Context, arg ListClosuresWithTitleParams) ([]ListClosuresWithTitleRow, error)
+	// Students with overdue balances on @today, longest overdue first (keyset on oldest due date, student id).
+	// class/section filter the overdue invoices' enrollments; the student's class/section come from the newest of them.
+	ListDefaulters(ctx context.Context, arg ListDefaultersParams) ([]ListDefaultersRow, error)
 	// ── Departments & designations ──────────────────────────────────────────
 	ListDepartments(ctx context.Context, tenantID uuid.UUID) ([]ListDepartmentsRow, error)
 	ListDesignations(ctx context.Context, tenantID uuid.UUID) ([]ListDesignationsRow, error)

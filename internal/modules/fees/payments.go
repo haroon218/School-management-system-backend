@@ -334,15 +334,15 @@ func (s *Service) GetPayment(ctx context.Context, p *auth.Principal, id uuid.UUI
 
 // PaymentFilter narrows the payment list.
 type PaymentFilter struct {
-	BranchID, StudentID *uuid.UUID
-	Mode, Status, Q     string
-	From, To            *time.Time
+	BranchID, StudentID, InvoiceID *uuid.UUID
+	Mode, Status, Q                string
+	From, To                       *time.Time
 }
 
 // ListPayments returns payments, latest first (keyset on paid_at).
 func (s *Service) ListPayments(ctx context.Context, p *auth.Principal, f PaymentFilter, page httpx.PageParams) ([]PaymentSummary, httpx.ListMeta, error) {
 	arg := sqlc.ListPaymentsParams{
-		TenantID: p.TenantID, BranchID: f.BranchID, StudentID: f.StudentID, FromTs: f.From, ToTs: f.To,
+		TenantID: p.TenantID, BranchID: f.BranchID, StudentID: f.StudentID, InvoiceID: f.InvoiceID, FromTs: f.From, ToTs: f.To,
 		Lim: int32(page.Limit + 1), //nolint:gosec // ≤ 101
 	}
 	if len(p.BranchIDs) > 0 {
@@ -650,4 +650,83 @@ func ledger(ctx context.Context, q *sqlc.Queries, p *auth.Principal, sts []Ledge
 		out.Entries = append(out.Entries, e)
 	}
 	return out, nil
+}
+
+// Defaulter is a student with overdue fees.
+type Defaulter struct {
+	StudentID     uuid.UUID `json:"student_id"`
+	FullName      string    `json:"full_name"`
+	AdmissionNo   string    `json:"admission_no"`
+	BranchID      uuid.UUID `json:"branch_id"`
+	ClassName     *string   `json:"class_name"`
+	SectionName   *string   `json:"section_name"`
+	GuardianName  *string   `json:"guardian_name"`
+	GuardianPhone *string   `json:"guardian_phone"`
+	OverdueMinor  int64     `json:"overdue_minor"`
+	OldestDueDate Date      `json:"oldest_due_date"`
+	DaysOverdue   int       `json:"days_overdue"`
+	Invoices      int       `json:"invoices"`
+}
+
+// DefaulterFilter narrows the defaulters list.
+type DefaulterFilter struct {
+	BranchID, AcademicYearID, ClassID, SectionID *uuid.UUID
+	MinDays                                      int
+	Q                                            string
+}
+
+// ListDefaulters returns students with overdue balances today, longest overdue first. meta.total counts all matches
+// on the first page.
+func (s *Service) ListDefaulters(ctx context.Context, p *auth.Principal, f DefaulterFilter, page httpx.PageParams) ([]Defaulter, httpx.ListMeta, error) {
+	today := s.clock.Now().UTC().Truncate(24 * time.Hour)
+	arg := sqlc.ListDefaultersParams{
+		TenantID: p.TenantID, BranchID: f.BranchID, AcademicYearID: f.AcademicYearID, ClassID: f.ClassID,
+		SectionID: f.SectionID, Today: pgDate(today), MinDays: int32(f.MinDays), //nolint:gosec // validated ≤ 3650
+		Lim: int32(page.Limit + 1), //nolint:gosec // ≤ 101
+	}
+	if len(p.BranchIDs) > 0 {
+		arg.BranchIds = p.BranchIDs
+	}
+	if f.Q != "" {
+		arg.Q = &f.Q
+	}
+	if page.Cursor != nil {
+		arg.CursorDue, arg.CursorID = pgDate(page.Cursor.T), &page.Cursor.ID
+	}
+	out := []Defaulter{}
+	var total int64
+	err := s.tx(ctx, p, func(ctx context.Context, _ pgx.Tx, q *sqlc.Queries) error {
+		rows, err := q.ListDefaulters(ctx, arg)
+		for _, r := range rows {
+			total = r.Total
+			out = append(out, Defaulter{
+				StudentID: r.ID, FullName: r.FullName, AdmissionNo: r.AdmissionNo, BranchID: r.BranchID,
+				ClassName: r.ClassName, SectionName: r.SectionName, GuardianName: nonEmpty(r.GuardianName),
+				GuardianPhone: nonEmpty(r.GuardianPhone), OverdueMinor: r.OverdueMinor,
+				OldestDueDate: Date{r.OldestDueDate.Time}, DaysOverdue: int(today.Sub(r.OldestDueDate.Time).Hours() / 24),
+				Invoices: int(r.Invoices),
+			})
+		}
+		return err
+	})
+	if err != nil {
+		return nil, httpx.ListMeta{}, err
+	}
+	meta := httpx.ListMeta{Limit: page.Limit}
+	if page.Cursor == nil {
+		meta.Total = &total
+	}
+	if len(out) > page.Limit {
+		out = out[:page.Limit]
+		last := out[len(out)-1]
+		meta.HasMore, meta.NextCursor = true, httpx.Cursor{T: last.OldestDueDate.Time, ID: last.StudentID}.Encode()
+	}
+	return out, meta, nil
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

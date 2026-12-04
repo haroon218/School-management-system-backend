@@ -85,6 +85,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(payView).Get("/{id}", m.h.getPayment)
 		r.With(auth.Require(httpx.Error, "fees.payment.reverse")).Post("/{id}/reverse", m.h.reversePayment)
 	})
+	r.With(payView).Get("/fee-defaulters", m.h.listDefaulters)
 	r.With(payView).Get("/fee-ledger/students/{id}", m.h.studentLedger)
 	r.With(payView).Get("/fee-ledger/families/{id}", m.h.familyLedger)
 	r.With(manage).Patch("/installment-plans/{id}", m.h.updatePlan)

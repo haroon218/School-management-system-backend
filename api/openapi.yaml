@@ -1655,6 +1655,7 @@ paths:
         - { $ref: "#/components/parameters/Cursor" }
         - { name: branch_id, in: query, schema: { type: string, format: uuid } }
         - { name: student_id, in: query, schema: { type: string, format: uuid } }
+        - { name: invoice_id, in: query, description: Payments allocated to this invoice, schema: { type: string, format: uuid } }
         - { name: mode, in: query, schema: { $ref: "#/components/schemas/PaymentMode" } }
         - { name: status, in: query, schema: { type: string, enum: [completed, reversed] } }
         - { name: from, in: query, schema: { type: string, format: date } }
@@ -1713,6 +1714,46 @@ paths:
         "200": { description: Reversed, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Payment" } } } } } }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/fee-defaulters:
+    get:
+      tags: [fees]
+      summary: Students with overdue fees today, longest overdue first (fees.invoice.view | fees.payment.create)
+      description: Sums each student's unpaid invoices past their due date. class_id/section_id filter by the invoices' enrollments; class/section shown are from the newest overdue invoice. Guardian is the fee payer, else the primary contact. meta.total is set on the first page.
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+        - { name: class_id, in: query, schema: { type: string, format: uuid } }
+        - { name: section_id, in: query, schema: { type: string, format: uuid } }
+        - { name: min_days, in: query, description: Oldest due date at least this many days ago, schema: { type: integer, minimum: 0, maximum: 3650 } }
+        - { name: q, in: query, description: Student name or admission number, schema: { type: string } }
+      responses:
+        "200":
+          description: Defaulters
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        student_id: { type: string, format: uuid }
+                        full_name: { type: string }
+                        admission_no: { type: string }
+                        branch_id: { type: string, format: uuid }
+                        class_name: { type: string, nullable: true }
+                        section_name: { type: string, nullable: true }
+                        guardian_name: { type: string, nullable: true }
+                        guardian_phone: { type: string, nullable: true }
+                        overdue_minor: { type: integer, format: int64 }
+                        oldest_due_date: { type: string, format: date }
+                        days_overdue: { type: integer }
+                        invoices: { type: integer }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
   /api/v1/fee-ledger/students/{id}:
     get:
       tags: [fees]

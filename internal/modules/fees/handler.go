@@ -3,6 +3,7 @@ package fees
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -344,7 +345,7 @@ func (h *handler) listPayments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var err error
-	for key, dst := range map[string]**uuid.UUID{"branch_id": &f.BranchID, "student_id": &f.StudentID} {
+	for key, dst := range map[string]**uuid.UUID{"branch_id": &f.BranchID, "student_id": &f.StudentID, "invoice_id": &f.InvoiceID} {
 		if *dst, err = queryUUID(r, key); err != nil {
 			httpx.Error(w, r, err)
 			return
@@ -394,4 +395,37 @@ func (h *handler) familyLedger(w http.ResponseWriter, r *http.Request) {
 	withID(w, r, "Guardian", http.StatusOK, func(ctx context.Context, p *auth.Principal, id uuid.UUID, _ audit.Meta) (Ledger, error) {
 		return h.svc.FamilyLedger(ctx, p, id)
 	})
+}
+
+func (h *handler) listDefaulters(w http.ResponseWriter, r *http.Request) {
+	qs := r.URL.Query()
+	f := DefaulterFilter{Q: qs.Get("q")}
+	if v := qs.Get("min_days"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 3650 {
+			httpx.Error(w, r, apperr.BadRequest("invalid_min_days", "min_days must be a whole number of days (0–3650)."))
+			return
+		}
+		f.MinDays = n
+	}
+	var err error
+	for key, dst := range map[string]**uuid.UUID{
+		"branch_id": &f.BranchID, "academic_year_id": &f.AcademicYearID, "class_id": &f.ClassID, "section_id": &f.SectionID,
+	} {
+		if *dst, err = queryUUID(r, key); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+	}
+	page, err := httpx.ParsePage(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	items, meta, err := h.svc.ListDefaulters(r.Context(), auth.MustPrincipal(r.Context()), f, page)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.List(w, items, meta)
 }

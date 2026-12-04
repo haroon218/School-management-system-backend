@@ -74,11 +74,12 @@ payments, payment_allocations, student_credits, credit_applications, invoice_fin
 `/users` (list, get, invite, resend/cancel invite, roles, status), `/roles` CRUD, `/permissions`, `/audit-logs` (iam) ·
 school, academics, hr: see `api/openapi.yaml` ·
 `/students` (list/search, admit, 360°, patch, archive, enroll, link/unlink guardians), `/enrollments/{id}`, `/guardians`, `/students/imports` (+ `/{id}`, `/{id}/commit`) (students) ·
-`/fee-heads` (+ `/defaults`), `/fee-structures` (+ `/{id}/lines`, `/{id}/installment-plans`), `/installment-plans/{id}`, `/discount-types`, `/student-discounts` (+ approve/reject/revoke), `/invoice-batches` (+ `/preview`, `/{id}`), `/invoices` (+ `/{id}`, `/preview`, `/{id}/void`, `/late-fees`, `/{id}/waive-fine`), `/payments` (+ `/{id}`, `/{id}/reverse`), `/fee-ledger/students/{id}`, `/fee-ledger/families/{guardian_id}` (fees) ·
+`/fee-heads` (+ `/defaults`), `/fee-structures` (+ `/{id}/lines`, `/{id}/installment-plans`), `/installment-plans/{id}`, `/discount-types`, `/student-discounts` (+ approve/reject/revoke), `/invoice-batches` (+ `/preview`, `/{id}`), `/invoices` (+ `/{id}`, `/preview`, `/{id}/void`, `/late-fees`, `/{id}/waive-fine`), `/payments` (+ `/{id}`, `/{id}/reverse`), `/fee-defaulters`, `/fee-ledger/students/{id}`, `/fee-ledger/families/{guardian_id}` (fees) ·
 `/dashboard/admin`, `/dashboard/accountant` (reports) ·
 `/files/uploads`, `/files/{id}` (+ `/complete`, DELETE) (files)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — `GET /fee-defaulters` (per-student overdue totals, oldest due date, days overdue, class/section, fee-payer phone; filters branch/year/class/section/min_days/q; keyset on oldest due date; meta.total) and `GET /payments?invoice_id=` for the frontend cashier/defaulters (F1.12).
 - 2026-12-04 — `GET /invoices` filters `class_id`, `section_id` (the invoiced enrollment) and `overdue=true` (unpaid/part paid past due) for the F1.11 invoices list.
 - 2026-12-04 — `/me` academic years now carry `start_date` / `end_date` (finance screens list a year's months without needing `school.academic_year.view`).
 - 2026-12-04 — `POST /invoice-batches/preview`: dry run of a batch (same body/validation) → students in scope, invoices, already invoiced, gross/discount/net totals per class, skipped with reasons; for the F1.11 generation wizard. Integration test extended.

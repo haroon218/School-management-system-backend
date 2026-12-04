@@ -51,6 +51,8 @@ WHERE p.tenant_id = @tenant_id
   AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR p.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
   AND (sqlc.narg(branch_id)::uuid IS NULL OR p.branch_id = sqlc.narg(branch_id))
   AND (sqlc.narg(student_id)::uuid IS NULL OR p.student_id = sqlc.narg(student_id))
+  AND (sqlc.narg(invoice_id)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM payment_allocations pa WHERE pa.payment_id = p.id AND pa.invoice_id = sqlc.narg(invoice_id)::uuid))
   AND (sqlc.narg(mode)::text IS NULL OR p.mode = sqlc.narg(mode))
   AND (sqlc.narg(status)::text IS NULL OR p.status = sqlc.narg(status))
   AND (sqlc.narg(from_ts)::timestamptz IS NULL OR p.paid_at >= sqlc.narg(from_ts))
@@ -154,3 +156,43 @@ SELECT s.id, s.full_name, s.admission_no, s.branch_id
 FROM student_guardians sg JOIN students s ON s.id = sg.student_id
 WHERE sg.tenant_id = @tenant_id AND sg.guardian_id = @guardian_id AND s.deleted_at IS NULL
 ORDER BY s.admission_date, s.id;
+
+-- name: ListDefaulters :many
+-- Students with overdue balances on @today, longest overdue first (keyset on oldest due date, student id).
+-- class/section filter the overdue invoices' enrollments; the student's class/section come from the newest of them.
+WITH d AS (
+    SELECT i.student_id, sum(i.balance_minor)::bigint AS overdue_minor, min(i.due_date)::date AS oldest_due_date,
+           count(*)::int AS invoices,
+           (array_agg(i.enrollment_id ORDER BY i.due_date DESC, i.id DESC))[1] AS enrollment_id
+    FROM invoices i
+    WHERE i.tenant_id = @tenant_id AND i.status IN ('issued', 'partially_paid') AND i.balance_minor > 0
+      AND i.due_date < @today::date
+      AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR i.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+      AND (sqlc.narg(branch_id)::uuid IS NULL OR i.branch_id = sqlc.narg(branch_id))
+      AND (sqlc.narg(academic_year_id)::uuid IS NULL OR i.academic_year_id = sqlc.narg(academic_year_id))
+      AND (sqlc.narg(class_id)::uuid IS NULL OR EXISTS (
+           SELECT 1 FROM enrollments e WHERE e.id = i.enrollment_id AND e.class_id = sqlc.narg(class_id)::uuid))
+      AND (sqlc.narg(section_id)::uuid IS NULL OR EXISTS (
+           SELECT 1 FROM enrollments e WHERE e.id = i.enrollment_id AND e.section_id = sqlc.narg(section_id)::uuid))
+    GROUP BY i.student_id
+)
+SELECT s.id, s.full_name, s.admission_no, s.branch_id, d.overdue_minor, d.oldest_due_date, d.invoices,
+       c.name AS class_name, sec.name AS section_name,
+       COALESCE(g.full_name, '')::text AS guardian_name, COALESCE(g.phone, '')::text AS guardian_phone,
+       count(*) OVER ()::bigint AS total
+FROM d
+JOIN students s ON s.id = d.student_id
+LEFT JOIN enrollments e ON e.id = d.enrollment_id
+LEFT JOIN classes c ON c.id = e.class_id
+LEFT JOIN sections sec ON sec.id = e.section_id
+LEFT JOIN LATERAL (
+    SELECT gu.full_name, gu.phone FROM student_guardians sg JOIN guardians gu ON gu.id = sg.guardian_id
+    WHERE sg.student_id = s.id
+    ORDER BY sg.is_fee_payer DESC, sg.is_primary_contact DESC, sg.created_at
+    LIMIT 1
+) g ON true
+WHERE d.oldest_due_date <= sqlc.arg(today)::date - sqlc.arg(min_days)::int
+  AND (sqlc.narg(q)::text IS NULL OR s.full_name ILIKE '%' || sqlc.narg(q) || '%' OR s.admission_no ILIKE sqlc.narg(q) || '%')
+  AND (sqlc.narg(cursor_due)::date IS NULL OR (d.oldest_due_date, s.id) > (sqlc.narg(cursor_due)::date, sqlc.narg(cursor_id)::uuid))
+ORDER BY d.oldest_due_date, s.id
+LIMIT @lim;

@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -218,6 +219,12 @@ func TestPayments(t *testing.T) {
 		t.Fatalf("payments: %+v", list)
 	}
 
+	// Payments of one invoice: p3 paid into ali1.
+	expect(t, a.do("GET", "/payments?invoice_id="+ali1.ID.String(), tok, nil, &list), 200, "list by invoice")
+	if !slices.ContainsFunc(list, func(x paymentDTO) bool { return x.ID == p3.ID }) {
+		t.Fatalf("payments of ali1: %+v", list)
+	}
+
 	// Payments are immutable in the database.
 	err := database.WithTenantTx(context.Background(), a.db.Pool, tenantID, func(ctx context.Context, tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, "UPDATE payments SET amount_minor = 1 WHERE id = $1", p3.ID)
@@ -231,4 +238,53 @@ func TestPayments(t *testing.T) {
 	teacherTok, _ := a.inviteAndAccept(tok, "t@pay.test", roles["teacher"].ID)
 	expect(t, a.do("GET", "/payments", teacherTok, nil, nil), 403, "teacher")
 	expect(t, a.do("GET", "/fee-ledger/students/"+ali.ID.String(), teacherTok, nil, nil), 403, "teacher ledger")
+	expect(t, a.do("GET", "/fee-defaulters", teacherTok, nil, nil), 403, "teacher defaulters")
+
+	// Defaulters match today's overdue invoices, summed per student, with the fee payer's phone and class.
+	// One more month, due on the year's first day, so something is overdue whenever today is past it.
+	if b := a.runBatch(tok, map[string]any{"branch_id": branch, "academic_year_id": year, "kind": "monthly", "month": month(3),
+		"issue_date": start, "due_date": start}); b.Status != "done" {
+		t.Fatalf("batch 3: %+v", b)
+	}
+	var overdue []invoiceDTO
+	expect(t, a.do("GET", "/invoices?overdue=true&limit=100", tok, nil, &overdue), 200, "overdue invoices")
+	want := map[uuid.UUID]int64{}
+	for _, i := range overdue {
+		want[i.StudentID] += i.BalanceMinor
+	}
+	var defs []struct {
+		StudentID     uuid.UUID `json:"student_id"`
+		OverdueMinor  int64     `json:"overdue_minor"`
+		ClassName     *string   `json:"class_name"`
+		GuardianPhone *string   `json:"guardian_phone"`
+		DaysOverdue   int       `json:"days_overdue"`
+	}
+	expect(t, a.do("GET", "/fee-defaulters?class_id="+cls.ID.String(), tok, nil, &defs), 200, "defaulters")
+	if today := time.Now().UTC().Format(time.DateOnly); today > start && len(defs) == 0 {
+		t.Fatalf("no defaulters on %s", today)
+	}
+	if len(defs) != len(want) {
+		t.Fatalf("defaulters: %+v want %v", defs, want)
+	}
+	for i, d := range defs {
+		if want[d.StudentID] != d.OverdueMinor || d.ClassName == nil || *d.ClassName != "Grade 1" ||
+			d.GuardianPhone == nil || *d.GuardianPhone != "+923002222222" || d.DaysOverdue < 1 ||
+			(i > 0 && d.DaysOverdue > defs[i-1].DaysOverdue) {
+			t.Fatalf("defaulter %d: %+v want %d", i, d, want[d.StudentID])
+		}
+	}
+	if len(defs) > 1 {
+		var page []struct {
+			StudentID uuid.UUID `json:"student_id"`
+		}
+		expect(t, a.do("GET", "/fee-defaulters?limit=1", tok, nil, &page), 200, "defaulters page")
+		if len(page) != 1 || page[0].StudentID != defs[0].StudentID {
+			t.Fatalf("defaulters page: %+v", page)
+		}
+	}
+	expect(t, a.do("GET", "/fee-defaulters?min_days=3650", tok, nil, &defs), 200, "defaulters min days")
+	if len(defs) != 0 {
+		t.Fatalf("min_days: %+v", defs)
+	}
+	expect(t, a.do("GET", "/fee-defaulters?min_days=x", tok, nil, nil), 400, "bad min_days")
 }
