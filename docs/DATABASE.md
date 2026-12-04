@@ -205,7 +205,8 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 **exam_classes** — `exam_id`, `class_id`
 **exam_papers** — `exam_id`, `class_id`, `subject_id`, `date date?`, `start_time?`, `end_time?`, `room_id?`, `max_marks numeric(6,2)`, `pass_marks numeric(6,2)`, `components jsonb?` (`[{"code":"theory","max":75},{"code":"practical","max":25}]`), `UQ(exam_id, class_id, subject_id)`
 **paper_invigilators** — `exam_paper_id`, `employee_id`, `room_id?`
-**marks** — `exam_paper_id`, `enrollment_id`, `marks_obtained numeric(6,2)?`, `component_marks jsonb?`, `grade text?` (grade-only subjects), `is_absent bool`, `is_exempt bool`, `remarks?`, `entered_by`, `status text CHECK(draft|submitted|approved)`, `version int`, `UQ(exam_paper_id, enrollment_id)`
+**mark_sheets** — `exam_paper_id`, `section_id`, `status text CHECK(draft|submitted|approved)`, `submitted_by/at`, `approved_by/at`, `returned_reason?`, `UQ(exam_paper_id, section_id)` (workflow per paper × section, D035)
+**marks** — `exam_paper_id`, `enrollment_id`, `marks_obtained numeric(6,2)?`, `component_marks jsonb?`, `grade text?` (grade-only subjects), `is_absent bool`, `is_exempt bool`, `remarks?`, `entered_by`, `version int`, `UQ(exam_paper_id, enrollment_id)`
 **result_aggregations** — `name` (Final Result 2026), `academic_year_id`, `class_ids uuid[]`, `components jsonb` (`[{"exam_id":..,"weight":30}]`)
 **results** — `exam_id?`, `aggregation_id?`, `enrollment_id`, `total_obtained numeric(8,2)`, `total_max numeric(8,2)`, `percentage numeric(5,2)`, `grade text?`, `gpa numeric(3,2)?`, `result text CHECK(pass|fail|compartment|withheld)`, `section_rank int?`, `class_rank int?`, `attendance_percent numeric(5,2)?`, `teacher_remarks?`, `principal_remarks?`, `published_at?`
 **result_subjects** — `result_id`, `subject_id`, `obtained`, `max`, `percentage`, `grade`, `is_pass bool`

@@ -76,4 +76,11 @@ var Catalog = []Def{
 	{Code: "timetable.timetable.view", Module: "timetable", Description: "View bell schedules and section, teacher and room timetables"},
 	{Code: "timetable.timetable.manage", Module: "timetable", Description: "Manage bell schedules; edit and publish timetables"},
 	{Code: "timetable.substitution.manage", Module: "timetable", Description: "Arrange substitute teachers"},
+
+	// M10 Exams
+	{Code: "exams.exam.view", Module: "exams", Description: "View exams, date sheets and marks progress"},
+	{Code: "exams.exam.manage", Module: "exams", Description: "Create exams; edit date sheets, papers and invigilators"},
+	{Code: "exams.setup.manage", Module: "exams", Description: "Manage grading scales and assessment types"},
+	{Code: "exams.marks.enter", Module: "exams", Description: "Enter marks for the sections and subjects you teach"},
+	{Code: "exams.marks.approve", Module: "exams", Description: "Approve, return and correct any mark sheet"},
 }

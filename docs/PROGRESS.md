@@ -4,9 +4,7 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 2 · 2.3 Exams (M10)**: exam types/terms, exam schedules (date sheet per class, rooms, invigilators), marks entry
-per subject (and components), grading scales, locking/moderation. Read `docs/product/MODULES.md ## M10` +
-`docs/DATABASE.md ## M10`. Frontend is building F2.2 (timetable UI + lesson registers) against 2.2/2.2b.
+**Phase 2 · 2.4 Results & report cards (M10)**: result computation job (totals, percentage, grade/GPA, pass/fail, section/class rank with ties, weighted aggregates across exams), report-card PDFs via Gotenberg, publication to parents, promotion rules. Read `docs/product/MODULES.md ## M10` + `docs/DATABASE.md ## M10` (results, result_subjects, result_aggregations, co_scholastic_grades). Frontend: F2.2 done; F2.3 exams UI can build against 2.3.
 
 ## Status by phase
 
@@ -49,7 +47,7 @@ per subject (and components), grading scales, locking/moderation. Read `docs/pro
 | 2.1 | Student attendance (daily; per period after 2.2), registers, summaries; staff attendance basic | M08 | ✅ |
 | 2.2 | Timetable: periods, slots, teacher/room clash checks, section & teacher views | M09 | ✅ |
 | 2.2b | Per-period attendance on the timetable (`attendance.mode=period`) | M08 | ✅ |
-| 2.3 | Exams: exam types, schedules, marks entry (per subject/component), grading | M10 | ⬜ |
+| 2.3 | Exams: exam types, schedules, marks entry (per subject/component), grading | M10 | ✅ |
 | 2.4 | Results & report cards (PDF via Gotenberg job), promotion rules | M10 | ⬜ |
 | 2.5 | Communication: notices, SMS/email/push outbox, templates, parent notifications | M12 | ⬜ |
 | 2.6 | Admissions pipeline: enquiry → application → test → offer → admit | M05 | ⬜ |

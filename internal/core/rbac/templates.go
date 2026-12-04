@@ -64,16 +64,19 @@ func RoleTemplates() []RoleTemplate {
 			tenantPermissions("school.subscription.manage")},
 		{RoleBranchAdmin, "Branch Admin", "Day-to-day administration of a branch.", append(
 			withPrefix("students.", "academics.", "attendance.", "timetable.", "hr.employee.view", "school.branch.view", "school.academic_year.view", "school.calendar."),
+			"exams.exam.view", "exams.exam.manage", "exams.marks.enter", "exams.marks.approve",
 			"fees.invoice.view", "reports.dashboard.view", "iam.user.view")},
 		{RoleAccountant, "Accountant", "Fees, payments and finance reports.", append(
 			withPrefix("fees."), "students.student.view", "academics.structure.view", "reports.dashboard.view")},
 		{RoleHRManager, "HR Manager", "Staff records and HR.", append(
 			withPrefix("hr.", "attendance.staff."), "reports.dashboard.view")},
 		{RoleTeacher, "Teacher", "Teaches assigned sections and subjects.", []Permission{
-			"students.student.view", "academics.structure.view", "attendance.student.view", "attendance.section.update", "timetable.timetable.view"}},
+			"students.student.view", "academics.structure.view", "attendance.student.view", "attendance.section.update", "timetable.timetable.view",
+			"exams.exam.view", "exams.marks.enter"}},
 		{RoleClassTeacher, "Class Teacher", "Teacher responsible for a section.", []Permission{
 			"students.student.view", "students.student.update", "academics.structure.view",
-			"attendance.student.view", "attendance.section.update", "timetable.timetable.view"}},
+			"attendance.student.view", "attendance.section.update", "timetable.timetable.view",
+			"exams.exam.view", "exams.marks.enter"}},
 		{RoleParent, "Parent", "Guardian portal access (own children only).", nil},
 		{RoleStudent, "Student", "Student portal access (own records only).", nil},
 		{RoleReceptionist, "Receptionist", "Front office: enquiries, visitors, basic student lookup.", []Permission{

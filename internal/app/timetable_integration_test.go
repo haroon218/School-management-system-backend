@@ -144,7 +144,9 @@ func TestTimetable(t *testing.T) {
 		Sections    []struct{ ID uuid.UUID }
 		Staff       []struct{ Teaches bool }
 		Rooms       []struct{ Code string }
-		Assignments []struct{ EmployeeID uuid.UUID `json:"employee_id"` }
+		Assignments []struct {
+			EmployeeID uuid.UUID `json:"employee_id"`
+		}
 	}
 	expect(t, a.do("GET", "/timetable/lookups?branch_id="+b+"&academic_year_id="+year.String(), teacherTok, nil, &look), 200, "lookups")
 	if len(look.Sections) != 2 || len(look.Staff) != 3 || len(look.Rooms) != 1 || len(look.Assignments) != 1 || look.Assignments[0].EmployeeID != t3 {

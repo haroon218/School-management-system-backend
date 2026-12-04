@@ -1,0 +1,60 @@
+package exams
+
+import (
+	"github.com/go-chi/chi/v5"
+
+	"github.com/haroon218/school-management-system-backend/internal/core/auth"
+	"github.com/haroon218/school-management-system-backend/internal/core/deps"
+	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
+)
+
+// Module wires the Exams module (M10, 2.3).
+type Module struct {
+	Service *Service
+	h       *handler
+}
+
+// New builds the module.
+func New(d deps.Deps) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock}
+	return &Module{Service: svc, h: &handler{svc: svc}}
+}
+
+// PublicRoutes: none.
+func (m *Module) PublicRoutes(chi.Router) {}
+
+// Routes mounts /exams.
+func (m *Module) Routes(r chi.Router) {
+	view := auth.Require(httpx.Error, permView, permManage)
+	manage := auth.Require(httpx.Error, permManage)
+	setupView := auth.Require(httpx.Error, permView, permManage, permSetup)
+	setup := auth.Require(httpx.Error, permSetup)
+	marks := auth.Require(httpx.Error, permEnter, permApprove, permManage)
+	enter := auth.Require(httpx.Error, permEnter, permApprove)
+	approve := auth.Require(httpx.Error, permApprove)
+	r.Route("/exams", func(r chi.Router) {
+		r.With(view).Get("/lookups", m.h.lookups)
+		r.With(setupView).Get("/grading-scales", m.h.scales)
+		r.With(setup).Post("/grading-scales", m.h.createScale)
+		r.With(setup).Put("/grading-scales/{id}", m.h.updateScale)
+		r.With(setup).Delete("/grading-scales/{id}", m.h.deleteScale)
+		r.With(setupView).Get("/assessment-types", m.h.types)
+		r.With(setup).Post("/assessment-types", m.h.createType)
+		r.With(setup).Put("/assessment-types/{id}", m.h.updateType)
+		r.With(setup).Delete("/assessment-types/{id}", m.h.deleteType)
+		r.With(marks).Get("/mark-sheets", m.h.sheets)
+		r.With(marks).Get("/papers/{id}/sections/{sectionId}", m.h.sheet)
+		r.With(enter).Put("/papers/{id}/sections/{sectionId}", m.h.saveMarks)
+		r.With(enter).Post("/papers/{id}/sections/{sectionId}/submit", m.h.submit)
+		r.With(approve).Post("/papers/{id}/sections/{sectionId}/approve", m.h.approve)
+		r.With(approve).Post("/papers/{id}/sections/{sectionId}/return", m.h.returnSheet)
+		r.With(view).Get("/", m.h.list)
+		r.With(manage).Post("/", m.h.create)
+		r.With(view).Get("/{id}", m.h.get)
+		r.With(manage).Put("/{id}", m.h.update)
+		r.With(manage).Delete("/{id}", m.h.delete)
+		r.With(manage).Post("/{id}/status", m.h.setStatus)
+		r.With(manage).Put("/{id}/papers", m.h.savePapers)
+		r.With(approve).Post("/{id}/approve-all", m.h.approveAll)
+	})
+}

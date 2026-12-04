@@ -1,0 +1,363 @@
+-- M10 exams (2.3). Marks and percentages travel as hundredths (bigint) so Go never does float maths;
+-- -1 / uuid.Nil / '' are "no value" sentinels where sqlc would otherwise mistype a nullable expression.
+
+-- ── Setup: grading scales and assessment types ──────────────────────────
+
+-- name: ExSetupCounts :one
+SELECT (SELECT count(*) FROM grading_scales g WHERE g.tenant_id = @tenant_id)::int AS scales,
+       (SELECT count(*) FROM assessment_types a WHERE a.tenant_id = @tenant_id)::int AS types;
+
+-- name: ExScales :many
+SELECT g.id, g.name, g.type, g.is_default, g.updated_at,
+       EXISTS (SELECT 1 FROM exams x WHERE x.grading_scale_id = g.id)::bool AS in_use
+FROM grading_scales g
+WHERE g.tenant_id = @tenant_id
+ORDER BY g.is_default DESC, g.name;
+
+-- name: ExBands :many
+SELECT b.id, b.grading_scale_id, (b.min_percent * 100)::bigint AS min_x100, (b.max_percent * 100)::bigint AS max_x100,
+       b.grade, COALESCE((b.grade_point * 100)::bigint, -1)::bigint AS point_x100,
+       COALESCE(b.remark, '')::text AS remark, b.is_fail
+FROM grading_scale_bands b
+WHERE b.tenant_id = @tenant_id AND b.grading_scale_id = ANY(@scale_ids::uuid[])
+ORDER BY b.grading_scale_id, b.min_percent DESC;
+
+-- name: ExInsertScale :exec
+INSERT INTO grading_scales (id, tenant_id, name, type, is_default, created_by, updated_by)
+VALUES (@id, @tenant_id, @name, @type, @is_default, @user_id, @user_id);
+
+-- name: ExUpdateScale :execrows
+UPDATE grading_scales SET name = @name, type = @type, is_default = @is_default, updated_by = @user_id
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ExClearDefaultScale :exec
+UPDATE grading_scales SET is_default = false WHERE tenant_id = @tenant_id AND is_default AND id <> @keep_id;
+
+-- name: ExDefaultScale :one
+SELECT id FROM grading_scales WHERE tenant_id = @tenant_id AND is_default;
+
+-- name: ExDeleteScale :execrows
+DELETE FROM grading_scales WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ExDeleteBands :exec
+DELETE FROM grading_scale_bands WHERE tenant_id = @tenant_id AND grading_scale_id = @grading_scale_id;
+
+-- name: ExInsertBands :exec
+INSERT INTO grading_scale_bands (id, tenant_id, grading_scale_id, min_percent, max_percent, grade, grade_point, remark, is_fail)
+SELECT u.id, @tenant_id, @grading_scale_id, u.min_x100::numeric / 100, u.max_x100::numeric / 100, u.grade,
+       NULLIF(u.point_x100, -1)::numeric / 100, NULLIF(u.remark, ''), u.is_fail
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@min_x100::bigint[]) AS min_x100, unnest(@max_x100::bigint[]) AS max_x100, unnest(@grades::text[]) AS grade, unnest(@point_x100::bigint[]) AS point_x100, unnest(@remarks::text[]) AS remark, unnest(@is_fail::bool[]) AS is_fail) AS u;
+
+-- name: ExAssessmentTypes :many
+SELECT a.id, a.name, a.code, COALESCE((a.default_weight * 100)::bigint, -1)::bigint AS weight_x100, a.updated_at,
+       EXISTS (SELECT 1 FROM exams x WHERE x.assessment_type_id = a.id)::bool AS in_use
+FROM assessment_types a
+WHERE a.tenant_id = @tenant_id
+ORDER BY a.name;
+
+-- name: ExInsertAssessmentType :exec
+INSERT INTO assessment_types (id, tenant_id, name, code, default_weight)
+VALUES (@id, @tenant_id, @name, @code, NULLIF(@weight_x100::bigint, -1)::numeric / 100);
+
+-- name: ExUpdateAssessmentType :execrows
+UPDATE assessment_types SET name = @name, code = @code, default_weight = NULLIF(@weight_x100::bigint, -1)::numeric / 100
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ExDeleteAssessmentType :execrows
+DELETE FROM assessment_types WHERE tenant_id = @tenant_id AND id = @id;
+
+-- ── Lookups ─────────────────────────────────────────────────────────────
+
+-- name: ExSections :many
+SELECT s.id, s.name, c.id AS class_id, c.name AS class_name
+FROM sections s JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
+WHERE s.tenant_id = @tenant_id AND c.branch_id = @branch_id AND s.academic_year_id = @academic_year_id
+ORDER BY c.sort, c.name, s.name;
+
+-- name: ExClassSubjects :many
+SELECT cs.class_id, cs.subject_id, sj.name, sj.code, sj.assessment_mode,
+       COALESCE((cs.max_marks * 100)::bigint, 10000)::bigint AS max_x100,
+       COALESCE((cs.pass_marks * 100)::bigint, -1)::bigint AS pass_x100
+FROM class_subjects cs JOIN subjects sj ON sj.id = cs.subject_id AND sj.deleted_at IS NULL
+JOIN classes c ON c.id = cs.class_id AND c.deleted_at IS NULL
+WHERE cs.tenant_id = @tenant_id AND c.branch_id = @branch_id AND cs.academic_year_id = @academic_year_id
+ORDER BY c.sort, cs.sort, sj.name;
+
+-- name: ExTerms :many
+SELECT id, name, sequence, start_date, end_date FROM terms
+WHERE tenant_id = @tenant_id AND academic_year_id = @academic_year_id ORDER BY sequence;
+
+-- name: ExStaff :many
+SELECT e.id, e.full_name, e.employee_code
+FROM employees e
+WHERE e.tenant_id = @tenant_id AND e.branch_id = @branch_id AND e.deleted_at IS NULL AND e.status IN ('active', 'on_leave')
+ORDER BY e.full_name;
+
+-- name: ExRooms :many
+SELECT id, name, code, capacity FROM rooms
+WHERE tenant_id = @tenant_id AND branch_id = @branch_id AND deleted_at IS NULL ORDER BY code;
+
+-- name: ExYear :one
+SELECT y.id, y.branch_id, y.status, y.start_date, y.end_date FROM academic_years y
+WHERE y.tenant_id = @tenant_id AND y.id = @id;
+
+-- ── Exams ───────────────────────────────────────────────────────────────
+
+-- name: ExList :many
+SELECT x.id, x.name, x.status, x.start_date, x.end_date, x.term_id, COALESCE(t.name, '')::text AS term_name,
+       x.assessment_type_id, a.name AS assessment_type_name, a.code AS assessment_type_code,
+       x.grading_scale_id, g.name AS grading_scale_name, x.block_defaulters, x.updated_at,
+       (SELECT count(*) FROM exam_classes ec WHERE ec.exam_id = x.id)::int AS classes,
+       (SELECT count(*) FROM exam_papers ep WHERE ep.exam_id = x.id)::int AS papers
+FROM exams x
+JOIN assessment_types a ON a.id = x.assessment_type_id
+JOIN grading_scales g ON g.id = x.grading_scale_id
+LEFT JOIN terms t ON t.id = x.term_id
+WHERE x.tenant_id = @tenant_id AND x.branch_id = @branch_id AND x.academic_year_id = @academic_year_id
+  AND (@status::text = '' OR x.status = @status::text)
+ORDER BY x.start_date NULLS LAST, x.name;
+
+-- name: ExGet :one
+SELECT x.id, x.branch_id, x.academic_year_id, x.name, x.status, x.start_date, x.end_date, x.term_id,
+       COALESCE(t.name, '')::text AS term_name, x.assessment_type_id, a.name AS assessment_type_name,
+       a.code AS assessment_type_code, x.grading_scale_id, g.name AS grading_scale_name, x.block_defaulters,
+       x.updated_at, y.status AS year_status, y.name AS year_name
+FROM exams x
+JOIN assessment_types a ON a.id = x.assessment_type_id
+JOIN grading_scales g ON g.id = x.grading_scale_id
+JOIN academic_years y ON y.id = x.academic_year_id
+LEFT JOIN terms t ON t.id = x.term_id
+WHERE x.tenant_id = @tenant_id AND x.id = @id;
+
+-- name: ExInsert :exec
+INSERT INTO exams (id, tenant_id, branch_id, academic_year_id, term_id, assessment_type_id, name, start_date, end_date,
+                   grading_scale_id, block_defaulters, created_by, updated_by)
+VALUES (@id, @tenant_id, @branch_id, @academic_year_id, sqlc.narg(term_id), @assessment_type_id, @name,
+        sqlc.narg(start_date), sqlc.narg(end_date), @grading_scale_id, @block_defaulters, @user_id, @user_id);
+
+-- name: ExUpdate :exec
+UPDATE exams SET term_id = sqlc.narg(term_id), assessment_type_id = @assessment_type_id, name = @name,
+       start_date = sqlc.narg(start_date), end_date = sqlc.narg(end_date), grading_scale_id = @grading_scale_id,
+       block_defaulters = @block_defaulters, updated_by = @user_id
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ExSetStatus :exec
+UPDATE exams SET status = @status, updated_by = @user_id WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ExTouch :exec
+UPDATE exams SET updated_by = @user_id, updated_at = now() WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ExDelete :exec
+DELETE FROM exams WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ExHasMarks :one
+SELECT EXISTS (SELECT 1 FROM marks m JOIN exam_papers p ON p.id = m.exam_paper_id
+               WHERE p.tenant_id = @tenant_id AND p.exam_id = @exam_id)::bool;
+
+-- name: ExClasses :many
+SELECT ec.class_id, c.name AS class_name
+FROM exam_classes ec JOIN classes c ON c.id = ec.class_id
+WHERE ec.tenant_id = @tenant_id AND ec.exam_id = @exam_id
+ORDER BY c.sort, c.name;
+
+-- name: ExInsertClasses :exec
+INSERT INTO exam_classes (id, tenant_id, exam_id, class_id)
+SELECT u.id, @tenant_id, @exam_id, u.class_id FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@class_ids::uuid[]) AS class_id) AS u
+ON CONFLICT (exam_id, class_id) DO NOTHING;
+
+-- name: ExRemovedClassesWithMarks :many
+SELECT DISTINCT p.class_id FROM exam_papers p JOIN marks m ON m.exam_paper_id = p.id
+WHERE p.tenant_id = @tenant_id AND p.exam_id = @exam_id AND NOT (p.class_id = ANY(@keep::uuid[]));
+
+-- name: ExDeleteClasses :exec
+WITH gone AS (
+    DELETE FROM exam_classes ec WHERE ec.tenant_id = @tenant_id AND ec.exam_id = @exam_id
+      AND NOT (ec.class_id = ANY(@keep::uuid[]))
+)
+DELETE FROM exam_papers p WHERE p.tenant_id = @tenant_id AND p.exam_id = @exam_id AND NOT (p.class_id = ANY(@keep::uuid[]));
+
+-- name: ExPapers :many
+SELECT p.id, p.class_id, c.name AS class_name, p.subject_id, sj.name AS subject_name, sj.code AS subject_code,
+       sj.assessment_mode, p.date, COALESCE(to_char(p.start_time, 'HH24:MI'), '')::text AS start_time,
+       COALESCE(to_char(p.end_time, 'HH24:MI'), '')::text AS end_time, p.room_id, COALESCE(r.name, '')::text AS room_name,
+       (p.max_marks * 100)::bigint AS max_x100, (p.pass_marks * 100)::bigint AS pass_x100,
+       COALESCE(p.components, '[]'::jsonb)::jsonb AS components,
+       EXISTS (SELECT 1 FROM marks m WHERE m.exam_paper_id = p.id)::bool AS has_marks
+FROM exam_papers p
+JOIN classes c ON c.id = p.class_id
+JOIN subjects sj ON sj.id = p.subject_id
+LEFT JOIN rooms r ON r.id = p.room_id
+WHERE p.tenant_id = @tenant_id AND p.exam_id = @exam_id
+ORDER BY c.sort, c.name, p.date NULLS LAST, p.start_time NULLS LAST, sj.name;
+
+-- name: ExInvigilators :many
+SELECT pi.exam_paper_id, pi.employee_id, e.full_name, pi.room_id
+FROM paper_invigilators pi JOIN exam_papers p ON p.id = pi.exam_paper_id JOIN employees e ON e.id = pi.employee_id
+WHERE p.tenant_id = @tenant_id AND p.exam_id = @exam_id
+ORDER BY e.full_name;
+
+-- name: ExUpsertPapers :exec
+INSERT INTO exam_papers (id, tenant_id, exam_id, class_id, subject_id, date, start_time, end_time, room_id,
+                         max_marks, pass_marks, components)
+SELECT u.id, @tenant_id, @exam_id, u.class_id, u.subject_id, NULLIF(u.date, '')::date, NULLIF(u.start_time, '')::time,
+       NULLIF(u.end_time, '')::time, NULLIF(u.room_id, '00000000-0000-0000-0000-000000000000'::uuid),
+       u.max_x100::numeric / 100, u.pass_x100::numeric / 100, NULLIF(u.components, '')::jsonb
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@class_ids::uuid[]) AS class_id, unnest(@subject_ids::uuid[]) AS subject_id, unnest(@dates::text[]) AS date, unnest(@start_times::text[]) AS start_time, unnest(@end_times::text[]) AS end_time, unnest(@room_ids::uuid[]) AS room_id, unnest(@max_x100::bigint[]) AS max_x100, unnest(@pass_x100::bigint[]) AS pass_x100, unnest(@components::text[]) AS components) AS u
+ON CONFLICT (exam_id, class_id, subject_id) DO UPDATE SET
+    date = EXCLUDED.date, start_time = EXCLUDED.start_time, end_time = EXCLUDED.end_time, room_id = EXCLUDED.room_id,
+    max_marks = EXCLUDED.max_marks, pass_marks = EXCLUDED.pass_marks, components = EXCLUDED.components, updated_at = now();
+
+-- name: ExDeletePapersExcept :exec
+DELETE FROM exam_papers p WHERE p.tenant_id = @tenant_id AND p.exam_id = @exam_id
+  AND NOT ((p.class_id, p.subject_id) IN (SELECT unnest(@class_ids::uuid[]), unnest(@subject_ids::uuid[])));
+
+-- name: ExDeleteInvigilators :exec
+DELETE FROM paper_invigilators pi USING exam_papers p
+WHERE pi.exam_paper_id = p.id AND p.tenant_id = @tenant_id AND p.exam_id = @exam_id;
+
+-- name: ExInsertInvigilators :exec
+INSERT INTO paper_invigilators (id, tenant_id, exam_paper_id, employee_id, room_id)
+SELECT u.id, @tenant_id, p.id, u.employee_id, NULLIF(u.room_id, '00000000-0000-0000-0000-000000000000'::uuid)
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@class_ids::uuid[]) AS class_id, unnest(@subject_ids::uuid[]) AS subject_id, unnest(@employee_ids::uuid[]) AS employee_id, unnest(@room_ids::uuid[]) AS room_id) AS u
+JOIN exam_papers p ON p.exam_id = @exam_id AND p.class_id = u.class_id AND p.subject_id = u.subject_id;
+
+-- name: ExOtherInvigilations :many
+-- Invigilation duties of these staff on these dates in other exams (for double-booking checks).
+SELECT pi.employee_id, e.full_name, p.date, to_char(p.start_time, 'HH24:MI')::text AS start_time,
+       to_char(p.end_time, 'HH24:MI')::text AS end_time, x.name AS exam_name, c.name AS class_name, sj.name AS subject_name
+FROM paper_invigilators pi
+JOIN exam_papers p ON p.id = pi.exam_paper_id
+JOIN exams x ON x.id = p.exam_id
+JOIN classes c ON c.id = p.class_id
+JOIN subjects sj ON sj.id = p.subject_id
+JOIN employees e ON e.id = pi.employee_id
+WHERE pi.tenant_id = @tenant_id AND pi.employee_id = ANY(@employee_ids::uuid[]) AND p.exam_id <> @exam_id
+  AND p.date = ANY(@dates::date[]) AND p.start_time IS NOT NULL AND p.end_time IS NOT NULL;
+
+-- name: ExStaffByIDs :many
+SELECT id FROM employees WHERE tenant_id = @tenant_id AND branch_id = @branch_id AND deleted_at IS NULL
+  AND id = ANY(@ids::uuid[]);
+
+-- name: ExRoomsByIDs :many
+SELECT id FROM rooms WHERE tenant_id = @tenant_id AND branch_id = @branch_id AND deleted_at IS NULL
+  AND id = ANY(@ids::uuid[]);
+
+-- name: ExClassesByIDs :many
+SELECT id FROM classes WHERE tenant_id = @tenant_id AND branch_id = @branch_id AND deleted_at IS NULL
+  AND id = ANY(@ids::uuid[]);
+
+-- ── Marks ───────────────────────────────────────────────────────────────
+
+-- name: ExPaper :one
+SELECT p.id, p.exam_id, p.class_id, c.name AS class_name, p.subject_id, sj.name AS subject_name, sj.assessment_mode,
+       p.date, (p.max_marks * 100)::bigint AS max_x100, (p.pass_marks * 100)::bigint AS pass_x100,
+       COALESCE(p.components, '[]'::jsonb)::jsonb AS components,
+       x.name AS exam_name, x.status AS exam_status, x.branch_id, x.academic_year_id, x.grading_scale_id,
+       y.status AS year_status
+FROM exam_papers p
+JOIN exams x ON x.id = p.exam_id
+JOIN classes c ON c.id = p.class_id
+JOIN subjects sj ON sj.id = p.subject_id
+JOIN academic_years y ON y.id = x.academic_year_id
+WHERE p.tenant_id = @tenant_id AND p.id = @id;
+
+-- name: ExSection :one
+SELECT s.id, s.name, s.class_id, s.academic_year_id FROM sections s WHERE s.tenant_id = @tenant_id AND s.id = @id;
+
+-- name: ExSheet :one
+SELECT ms.id, ms.status, ms.submitted_at, ms.approved_at, COALESCE(ms.returned_reason, '')::text AS returned_reason,
+       COALESCE((SELECT u.full_name FROM users u WHERE u.id = ms.submitted_by), '')::text AS submitted_by_name,
+       COALESCE((SELECT u.full_name FROM users u WHERE u.id = ms.approved_by), '')::text AS approved_by_name
+FROM mark_sheets ms
+WHERE ms.tenant_id = @tenant_id AND ms.exam_paper_id = @exam_paper_id AND ms.section_id = @section_id;
+
+-- name: ExUpsertSheet :exec
+INSERT INTO mark_sheets (id, tenant_id, exam_paper_id, section_id, status, submitted_by, submitted_at, approved_by,
+                         approved_at, returned_reason)
+VALUES (@id, @tenant_id, @exam_paper_id, @section_id, @status, sqlc.narg(submitted_by), sqlc.narg(submitted_at),
+        sqlc.narg(approved_by), sqlc.narg(approved_at), sqlc.narg(returned_reason))
+ON CONFLICT (exam_paper_id, section_id) DO UPDATE SET
+    status = EXCLUDED.status, submitted_by = EXCLUDED.submitted_by, submitted_at = EXCLUDED.submitted_at,
+    approved_by = EXCLUDED.approved_by, approved_at = EXCLUDED.approved_at, returned_reason = EXCLUDED.returned_reason,
+    updated_at = now();
+
+-- name: ExRoster :many
+-- A section's students who sit a paper: current enrollments (electives only for those who chose them), plus
+-- anyone who already has a mark.
+SELECT en.id AS enrollment_id, st.id AS student_id, st.full_name, st.admission_no, COALESCE(en.roll_no, '')::text AS roll_no,
+       en.status AS enrollment_status,
+       COALESCE(m.id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS mark_id,
+       COALESCE((m.marks_obtained * 100)::bigint, -1)::bigint AS marks_x100,
+       COALESCE(m.component_marks, 'null'::jsonb)::jsonb AS component_marks,
+       COALESCE(m.grade, '')::text AS grade, COALESCE(m.is_absent, false)::bool AS is_absent,
+       COALESCE(m.is_exempt, false)::bool AS is_exempt, COALESCE(m.remarks, '')::text AS remarks,
+       COALESCE(m.version, 0)::int AS version
+FROM enrollments en
+JOIN students st ON st.id = en.student_id AND st.deleted_at IS NULL
+JOIN exam_papers p ON p.id = @exam_paper_id
+LEFT JOIN class_subjects cs ON cs.class_id = p.class_id AND cs.academic_year_id = en.academic_year_id AND cs.subject_id = p.subject_id
+LEFT JOIN marks m ON m.exam_paper_id = p.id AND m.enrollment_id = en.id
+WHERE en.tenant_id = @tenant_id AND en.section_id = @section_id::uuid AND en.academic_year_id = @academic_year_id
+  AND (m.id IS NOT NULL OR (en.status NOT IN ('transferred', 'left')
+       AND (cs.id IS NULL OR (NOT cs.is_optional AND cs.elective_group_id IS NULL)
+            OR EXISTS (SELECT 1 FROM student_electives se WHERE se.enrollment_id = en.id AND se.class_subject_id = cs.id))))
+ORDER BY en.roll_no IS NULL, lpad(en.roll_no, 12, '0'), st.full_name;
+
+-- name: ExUpsertMarks :exec
+INSERT INTO marks (id, tenant_id, exam_paper_id, enrollment_id, marks_obtained, component_marks, grade, is_absent,
+                   is_exempt, remarks, entered_by)
+SELECT u.id, @tenant_id, @exam_paper_id, u.enrollment_id, NULLIF(u.marks_x100, -1)::numeric / 100,
+       NULLIF(u.component_marks, '')::jsonb, NULLIF(u.grade, ''), u.is_absent, u.is_exempt, NULLIF(u.remarks, ''), @user_id
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@enrollment_ids::uuid[]) AS enrollment_id, unnest(@marks_x100::bigint[]) AS marks_x100, unnest(@component_marks::text[]) AS component_marks, unnest(@grades::text[]) AS grade, unnest(@is_absent::bool[]) AS is_absent, unnest(@is_exempt::bool[]) AS is_exempt, unnest(@remarks::text[]) AS remarks) AS u
+ON CONFLICT (exam_paper_id, enrollment_id) DO UPDATE SET
+    marks_obtained = EXCLUDED.marks_obtained, component_marks = EXCLUDED.component_marks, grade = EXCLUDED.grade,
+    is_absent = EXCLUDED.is_absent, is_exempt = EXCLUDED.is_exempt, remarks = EXCLUDED.remarks,
+    entered_by = EXCLUDED.entered_by, version = marks.version + 1, updated_at = now()
+WHERE (marks.marks_obtained, marks.component_marks, marks.grade, marks.is_absent, marks.is_exempt, marks.remarks)
+      IS DISTINCT FROM
+      (EXCLUDED.marks_obtained, EXCLUDED.component_marks, EXCLUDED.grade, EXCLUDED.is_absent, EXCLUDED.is_exempt, EXCLUDED.remarks);
+
+-- name: ExDeleteMarks :exec
+DELETE FROM marks WHERE tenant_id = @tenant_id AND exam_paper_id = @exam_paper_id AND enrollment_id = ANY(@enrollment_ids::uuid[]);
+
+-- name: ExTeaches :one
+-- Whether the user is a subject teacher (primary or assistant) of the section for the subject.
+SELECT EXISTS (SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+               WHERE ta.tenant_id = @tenant_id AND ta.section_id = @section_id AND ta.subject_id = @subject_id
+                 AND e.user_id = @user_id AND e.deleted_at IS NULL)::bool;
+
+-- name: ExSheets :many
+-- Mark sheet progress per paper × section. exam_id = uuid.Nil → every exam of the year in the branch;
+-- user_id = uuid.Nil → every section, else only sections the user teaches the subject in.
+SELECT x.id AS exam_id, x.name AS exam_name, x.status AS exam_status, p.id AS paper_id, p.class_id, c.name AS class_name,
+       p.subject_id, sj.name AS subject_name, p.date, s.id AS section_id, s.name AS section_name,
+       COALESCE(ms.status, 'draft')::text AS status,
+       COALESCE((SELECT e.full_name FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+                 WHERE ta.section_id = s.id AND ta.subject_id = p.subject_id ORDER BY ta.role = 'primary' DESC LIMIT 1), '')::text AS teacher_name,
+       (SELECT count(*) FROM enrollments en
+        LEFT JOIN class_subjects cs ON cs.class_id = p.class_id AND cs.academic_year_id = en.academic_year_id AND cs.subject_id = p.subject_id
+        WHERE en.section_id = s.id AND en.academic_year_id = x.academic_year_id AND en.status NOT IN ('transferred', 'left')
+          AND (cs.id IS NULL OR (NOT cs.is_optional AND cs.elective_group_id IS NULL)
+               OR EXISTS (SELECT 1 FROM student_electives se WHERE se.enrollment_id = en.id AND se.class_subject_id = cs.id)))::int AS students,
+       (SELECT count(*) FROM marks m JOIN enrollments en ON en.id = m.enrollment_id
+        WHERE m.exam_paper_id = p.id AND en.section_id = s.id)::int AS entered
+FROM exam_papers p
+JOIN exams x ON x.id = p.exam_id
+JOIN classes c ON c.id = p.class_id
+JOIN subjects sj ON sj.id = p.subject_id
+JOIN sections s ON s.class_id = p.class_id AND s.academic_year_id = x.academic_year_id
+LEFT JOIN mark_sheets ms ON ms.exam_paper_id = p.id AND ms.section_id = s.id
+WHERE p.tenant_id = @tenant_id AND x.branch_id = @branch_id AND x.academic_year_id = @academic_year_id
+  AND (@exam_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR x.id = @exam_id::uuid)
+  AND (@user_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR EXISTS (
+        SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+        WHERE ta.section_id = s.id AND ta.subject_id = p.subject_id AND e.user_id = @user_id::uuid AND e.deleted_at IS NULL))
+ORDER BY x.start_date NULLS LAST, x.name, c.sort, c.name, p.date NULLS LAST, sj.name, s.name;
+
+-- name: ExSubmittedSheets :many
+SELECT ms.id FROM mark_sheets ms JOIN exam_papers p ON p.id = ms.exam_paper_id
+WHERE ms.tenant_id = @tenant_id AND p.exam_id = @exam_id AND ms.status = 'submitted';
+
+-- name: ExApproveSheets :exec
+UPDATE mark_sheets SET status = 'approved', approved_by = @user_id, approved_at = now(), returned_reason = NULL
+WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]);

@@ -26,6 +26,16 @@ type AcademicYear struct {
 	UpdatedAt time.Time   `json:"updated_at"`
 }
 
+type AssessmentType struct {
+	ID            uuid.UUID      `json:"id"`
+	TenantID      uuid.UUID      `json:"tenant_id"`
+	Name          string         `json:"name"`
+	Code          string         `json:"code"`
+	DefaultWeight pgtype.Numeric `json:"default_weight"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
+}
+
 type AttendanceDaySession struct {
 	ID             uuid.UUID   `json:"id"`
 	TenantID       uuid.UUID   `json:"tenant_id"`
@@ -325,6 +335,51 @@ type Enrollment struct {
 	UpdatedAt      time.Time   `json:"updated_at"`
 }
 
+type Exam struct {
+	ID               uuid.UUID   `json:"id"`
+	TenantID         uuid.UUID   `json:"tenant_id"`
+	BranchID         uuid.UUID   `json:"branch_id"`
+	AcademicYearID   uuid.UUID   `json:"academic_year_id"`
+	TermID           *uuid.UUID  `json:"term_id"`
+	AssessmentTypeID uuid.UUID   `json:"assessment_type_id"`
+	Name             string      `json:"name"`
+	StartDate        pgtype.Date `json:"start_date"`
+	EndDate          pgtype.Date `json:"end_date"`
+	Status           string      `json:"status"`
+	GradingScaleID   uuid.UUID   `json:"grading_scale_id"`
+	BlockDefaulters  bool        `json:"block_defaulters"`
+	CreatedBy        *uuid.UUID  `json:"created_by"`
+	UpdatedBy        *uuid.UUID  `json:"updated_by"`
+	CreatedAt        time.Time   `json:"created_at"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+}
+
+type ExamClass struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	ExamID    uuid.UUID `json:"exam_id"`
+	ClassID   uuid.UUID `json:"class_id"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type ExamPaper struct {
+	ID         uuid.UUID      `json:"id"`
+	TenantID   uuid.UUID      `json:"tenant_id"`
+	ExamID     uuid.UUID      `json:"exam_id"`
+	ClassID    uuid.UUID      `json:"class_id"`
+	SubjectID  uuid.UUID      `json:"subject_id"`
+	Date       pgtype.Date    `json:"date"`
+	StartTime  pgtype.Time    `json:"start_time"`
+	EndTime    pgtype.Time    `json:"end_time"`
+	RoomID     *uuid.UUID     `json:"room_id"`
+	MaxMarks   pgtype.Numeric `json:"max_marks"`
+	PassMarks  pgtype.Numeric `json:"pass_marks"`
+	Components []byte         `json:"components"`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
+}
+
 type FeatureFlag struct {
 	ID        uuid.UUID  `json:"id"`
 	Key       string     `json:"key"`
@@ -395,6 +450,32 @@ type File struct {
 	UpdatedAt  time.Time  `json:"updated_at"`
 	DeletedAt  *time.Time `json:"deleted_at"`
 	Status     string     `json:"status"`
+}
+
+type GradingScale struct {
+	ID        uuid.UUID  `json:"id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	Name      string     `json:"name"`
+	Type      string     `json:"type"`
+	IsDefault bool       `json:"is_default"`
+	CreatedBy *uuid.UUID `json:"created_by"`
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+type GradingScaleBand struct {
+	ID             uuid.UUID      `json:"id"`
+	TenantID       uuid.UUID      `json:"tenant_id"`
+	GradingScaleID uuid.UUID      `json:"grading_scale_id"`
+	MinPercent     pgtype.Numeric `json:"min_percent"`
+	MaxPercent     pgtype.Numeric `json:"max_percent"`
+	Grade          string         `json:"grade"`
+	GradePoint     pgtype.Numeric `json:"grade_point"`
+	Remark         *string        `json:"remark"`
+	IsFail         bool           `json:"is_fail"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
 }
 
 type Guardian struct {
@@ -547,6 +628,38 @@ type InvoiceLine struct {
 	UpdatedAt         time.Time `json:"updated_at"`
 }
 
+type Mark struct {
+	ID             uuid.UUID      `json:"id"`
+	TenantID       uuid.UUID      `json:"tenant_id"`
+	ExamPaperID    uuid.UUID      `json:"exam_paper_id"`
+	EnrollmentID   uuid.UUID      `json:"enrollment_id"`
+	MarksObtained  pgtype.Numeric `json:"marks_obtained"`
+	ComponentMarks []byte         `json:"component_marks"`
+	Grade          *string        `json:"grade"`
+	IsAbsent       bool           `json:"is_absent"`
+	IsExempt       bool           `json:"is_exempt"`
+	Remarks        *string        `json:"remarks"`
+	EnteredBy      *uuid.UUID     `json:"entered_by"`
+	Version        int32          `json:"version"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+}
+
+type MarkSheet struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	ExamPaperID    uuid.UUID  `json:"exam_paper_id"`
+	SectionID      uuid.UUID  `json:"section_id"`
+	Status         string     `json:"status"`
+	SubmittedBy    *uuid.UUID `json:"submitted_by"`
+	SubmittedAt    *time.Time `json:"submitted_at"`
+	ApprovedBy     *uuid.UUID `json:"approved_by"`
+	ApprovedAt     *time.Time `json:"approved_at"`
+	ReturnedReason *string    `json:"returned_reason"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
 type NumberSequence struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`
@@ -558,6 +671,16 @@ type NumberSequence struct {
 	Padding        int16      `json:"padding"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type PaperInvigilator struct {
+	ID          uuid.UUID  `json:"id"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
+	ExamPaperID uuid.UUID  `json:"exam_paper_id"`
+	EmployeeID  uuid.UUID  `json:"employee_id"`
+	RoomID      *uuid.UUID `json:"room_id"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 type Payment struct {

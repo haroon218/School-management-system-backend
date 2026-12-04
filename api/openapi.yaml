@@ -2236,6 +2236,192 @@ paths:
       summary: Cancel cover
       responses:
         "200": { description: Day, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SubstitutionDay" } } } } } }
+  /api/v1/exams/lookups:
+    get:
+      tags: [exams]
+      summary: "Pickers for the exam screens — terms, classes (sections, subjects with default max/pass marks), staff, rooms, grading scales and assessment types; seeds the standard scale and types on first use (exams.exam.view | .manage)"
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Lookups }
+  /api/v1/exams/grading-scales:
+    get:
+      tags: [exams]
+      summary: "Grading scales with bands, highest first (exams.exam.view | .manage | exams.setup.manage)"
+      responses:
+        "200": { description: Scales, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/GradingScale" } } } } } } }
+    post:
+      tags: [exams]
+      summary: "Create a grading scale; bands must cover 0–100 % without gaps or overlaps, GPA scales need grade points, one must pass (exams.setup.manage). 409 name_taken"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/GradingScaleInput" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/GradingScale" } } } } } }
+  /api/v1/exams/grading-scales/{id}:
+    put:
+      tags: [exams]
+      summary: "Replace a grading scale (exams.setup.manage). 409 scale_default when un-defaulting the default"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/GradingScaleInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/GradingScale" } } } } } }
+    delete:
+      tags: [exams]
+      summary: "Delete a scale no exam uses (exams.setup.manage). 409 scale_in_use | scale_default"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted }
+  /api/v1/exams/assessment-types:
+    get:
+      tags: [exams]
+      summary: "Assessment types (exams.exam.view | .manage | exams.setup.manage)"
+      responses:
+        "200": { description: Types }
+    post:
+      tags: [exams]
+      summary: "Create an assessment type {name, code (term|midterm|final|monthly_test|class_test|quiz|practical|project|assignment), default_weight?} (exams.setup.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        "201": { description: Created }
+  /api/v1/exams/assessment-types/{id}:
+    put:
+      tags: [exams]
+      summary: "Update an assessment type (exams.setup.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        "200": { description: Updated }
+    delete:
+      tags: [exams]
+      summary: "Delete a type no exam uses (exams.setup.manage). 409 type_in_use"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted }
+  /api/v1/exams:
+    get:
+      tags: [exams]
+      summary: "A branch's exams for a year (exams.exam.view | .manage)"
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string } }
+      responses:
+        "200": { description: Exams }
+    post:
+      tags: [exams]
+      summary: "Create a draft exam {branch_id, academic_year_id, term_id?, assessment_type_id, name, start_date?, end_date?, grading_scale_id? (default scale), block_defaulters, class_ids, with_papers (a paper per class subject with its default marks)} (exams.exam.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ExamDetail" } } } } } }
+  /api/v1/exams/{id}:
+    get:
+      tags: [exams]
+      summary: "An exam with classes, date sheet (papers, invigilators), mark-sheet progress per paper × section (teachers see their own) and allowed status transitions (exams.exam.view | .manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ExamDetail" } } } } } }
+    put:
+      tags: [exams]
+      summary: "Update an exam; removing a class drops its papers (409 class_has_marks if they have marks) (exams.exam.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ExamDetail" } } } } } }
+    delete:
+      tags: [exams]
+      summary: "Delete an exam without marks (exams.exam.manage). 409 exam_has_marks"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted }
+  /api/v1/exams/{id}/status:
+    post:
+      tags: [exams]
+      summary: "Move draft → scheduled → ongoing → marks_entry (and back). Leaving draft needs dated papers (409 no_papers | date_sheet_incomplete); back to draft needs no marks (exams.exam.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { status: { type: string, enum: [draft, scheduled, ongoing, marks_entry] } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ExamDetail" } } } } } }
+  /api/v1/exams/{id}/papers:
+    put:
+      tags: [exams]
+      summary: "Replace the date sheet: papers {class_id, subject_id, date?, start_time?, end_time?, room_id?, max_marks, pass_marks, components?[{code,name,max}] summing to max_marks, invigilators[{employee_id, room_id?}]}. 422 on class clashes, invigilators in two rooms at once (also across exams), dates outside the exam, or changing the max/components of a paper with marks (exams.exam.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ExamDetail" } } } } } }
+  /api/v1/exams/{id}/approve-all:
+    post:
+      tags: [exams]
+      summary: "Approve every submitted mark sheet of the exam (exams.marks.approve)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ExamDetail" } } } } } }
+  /api/v1/exams/mark-sheets:
+    get:
+      tags: [exams]
+      summary: "Mark sheets (paper × section) with progress: all for approvers/managers unless mine=true, else the user's own subjects and sections (exams.marks.enter | .approve | exams.exam.manage)"
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: mine, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: Sheets }
+  /api/v1/exams/papers/{id}/sections/{sectionId}:
+    get:
+      tags: [exams]
+      summary: "A paper's mark sheet for a section: roster (electives only for students who chose them), entries with percentage, indicative grade and pass, summary, workflow state and edit_block. Subject teachers of the section, approvers and managers only (403 not_your_section)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MarkSheet" } } } } } }
+    put:
+      tags: [exams]
+      summary: "Save entries {records[{enrollment_id, marks_obtained? | component_marks? | grade? (graded subjects), is_absent, is_exempt, remarks}], submit?}; blank entries clear. Teachers edit drafts, approvers drafts and submitted sheets. 409 marks_closed | sheet_submitted | sheet_approved | academic_year_closed (exams.marks.enter | .approve)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MarkSheet" } } } } } }
+  /api/v1/exams/papers/{id}/sections/{sectionId}/submit:
+    post:
+      tags: [exams]
+      summary: "Submit a complete draft sheet (409 marks_incomplete) (exams.marks.enter | .approve)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MarkSheet" } } } } } }
+  /api/v1/exams/papers/{id}/sections/{sectionId}/approve:
+    post:
+      tags: [exams]
+      summary: "Approve a submitted sheet; approved sheets are locked (exams.marks.approve)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MarkSheet" } } } } } }
+  /api/v1/exams/papers/{id}/sections/{sectionId}/return:
+    post:
+      tags: [exams]
+      summary: "Return a submitted or approved sheet to draft with a reason (exams.marks.approve)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, maxLength: 300 } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MarkSheet" } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -2263,6 +2449,34 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    GradingScaleInput:
+      type: object
+      required: [name, type, bands]
+      properties:
+        name: { type: string }
+        type: { type: string, enum: [grade, gpa] }
+        is_default: { type: boolean }
+        bands: { type: array, items: { $ref: "#/components/schemas/GradeBand" } }
+    GradeBand:
+      type: object
+      properties:
+        min_percent: { type: number, description: "Inclusive; two decimals" }
+        max_percent: { type: number }
+        grade: { type: string }
+        grade_point: { type: number, nullable: true }
+        remark: { type: string }
+        is_fail: { type: boolean }
+    GradingScale:
+      allOf:
+        - $ref: "#/components/schemas/GradingScaleInput"
+        - type: object
+          properties: { id: { type: string, format: uuid }, in_use: { type: boolean }, updated_at: { type: string, format: date-time } }
+    ExamDetail:
+      type: object
+      description: Exam summary fields plus class_list, paper_list (with invigilators and has_marks), sheets (progress per paper × section) and transitions. Marks are JSON numbers with at most two decimals.
+    MarkSheet:
+      type: object
+      description: exam, paper (max/pass marks, components, assessment_mode), section, status (draft|submitted|approved), editable, edit_block, can_submit, can_approve, grades (exam scale bands), students[] and summary (entered, absent, exempt, passed, failed, average, highest, lowest).
     Period:
       type: object
       properties:

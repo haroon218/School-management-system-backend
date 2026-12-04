@@ -104,6 +104,71 @@ type Querier interface {
 	DeleteWeeklyOffs(ctx context.Context, arg DeleteWeeklyOffsParams) error
 	DiscountTypeInUse(ctx context.Context, arg DiscountTypeInUseParams) (bool, error)
 	EmailExists(ctx context.Context, email *string) (bool, error)
+	ExApproveSheets(ctx context.Context, arg ExApproveSheetsParams) error
+	ExAssessmentTypes(ctx context.Context, tenantID uuid.UUID) ([]ExAssessmentTypesRow, error)
+	ExBands(ctx context.Context, arg ExBandsParams) ([]ExBandsRow, error)
+	ExClassSubjects(ctx context.Context, arg ExClassSubjectsParams) ([]ExClassSubjectsRow, error)
+	ExClasses(ctx context.Context, arg ExClassesParams) ([]ExClassesRow, error)
+	ExClassesByIDs(ctx context.Context, arg ExClassesByIDsParams) ([]uuid.UUID, error)
+	ExClearDefaultScale(ctx context.Context, arg ExClearDefaultScaleParams) error
+	ExDefaultScale(ctx context.Context, tenantID uuid.UUID) (uuid.UUID, error)
+	ExDelete(ctx context.Context, arg ExDeleteParams) error
+	ExDeleteAssessmentType(ctx context.Context, arg ExDeleteAssessmentTypeParams) (int64, error)
+	ExDeleteBands(ctx context.Context, arg ExDeleteBandsParams) error
+	ExDeleteClasses(ctx context.Context, arg ExDeleteClassesParams) error
+	ExDeleteInvigilators(ctx context.Context, arg ExDeleteInvigilatorsParams) error
+	ExDeleteMarks(ctx context.Context, arg ExDeleteMarksParams) error
+	ExDeletePapersExcept(ctx context.Context, arg ExDeletePapersExceptParams) error
+	ExDeleteScale(ctx context.Context, arg ExDeleteScaleParams) (int64, error)
+	ExGet(ctx context.Context, arg ExGetParams) (ExGetRow, error)
+	ExHasMarks(ctx context.Context, arg ExHasMarksParams) (bool, error)
+	ExInsert(ctx context.Context, arg ExInsertParams) error
+	ExInsertAssessmentType(ctx context.Context, arg ExInsertAssessmentTypeParams) error
+	ExInsertBands(ctx context.Context, arg ExInsertBandsParams) error
+	ExInsertClasses(ctx context.Context, arg ExInsertClassesParams) error
+	ExInsertInvigilators(ctx context.Context, arg ExInsertInvigilatorsParams) error
+	ExInsertScale(ctx context.Context, arg ExInsertScaleParams) error
+	ExInvigilators(ctx context.Context, arg ExInvigilatorsParams) ([]ExInvigilatorsRow, error)
+	// ── Exams ───────────────────────────────────────────────────────────────
+	ExList(ctx context.Context, arg ExListParams) ([]ExListRow, error)
+	// Invigilation duties of these staff on these dates in other exams (for double-booking checks).
+	ExOtherInvigilations(ctx context.Context, arg ExOtherInvigilationsParams) ([]ExOtherInvigilationsRow, error)
+	// ── Marks ───────────────────────────────────────────────────────────────
+	ExPaper(ctx context.Context, arg ExPaperParams) (ExPaperRow, error)
+	ExPapers(ctx context.Context, arg ExPapersParams) ([]ExPapersRow, error)
+	ExRemovedClassesWithMarks(ctx context.Context, arg ExRemovedClassesWithMarksParams) ([]uuid.UUID, error)
+	ExRooms(ctx context.Context, arg ExRoomsParams) ([]ExRoomsRow, error)
+	ExRoomsByIDs(ctx context.Context, arg ExRoomsByIDsParams) ([]uuid.UUID, error)
+	// A section's students who sit a paper: current enrollments (electives only for those who chose them), plus
+	// anyone who already has a mark.
+	ExRoster(ctx context.Context, arg ExRosterParams) ([]ExRosterRow, error)
+	ExScales(ctx context.Context, tenantID uuid.UUID) ([]ExScalesRow, error)
+	ExSection(ctx context.Context, arg ExSectionParams) (ExSectionRow, error)
+	// ── Lookups ─────────────────────────────────────────────────────────────
+	ExSections(ctx context.Context, arg ExSectionsParams) ([]ExSectionsRow, error)
+	ExSetStatus(ctx context.Context, arg ExSetStatusParams) error
+	// M10 exams (2.3). Marks and percentages travel as hundredths (bigint) so Go never does float maths;
+	// -1 / uuid.Nil / '' are "no value" sentinels where sqlc would otherwise mistype a nullable expression.
+	// ── Setup: grading scales and assessment types ──────────────────────────
+	ExSetupCounts(ctx context.Context, tenantID uuid.UUID) (ExSetupCountsRow, error)
+	ExSheet(ctx context.Context, arg ExSheetParams) (ExSheetRow, error)
+	// Mark sheet progress per paper × section. exam_id = uuid.Nil → every exam of the year in the branch;
+	// user_id = uuid.Nil → every section, else only sections the user teaches the subject in.
+	ExSheets(ctx context.Context, arg ExSheetsParams) ([]ExSheetsRow, error)
+	ExStaff(ctx context.Context, arg ExStaffParams) ([]ExStaffRow, error)
+	ExStaffByIDs(ctx context.Context, arg ExStaffByIDsParams) ([]uuid.UUID, error)
+	ExSubmittedSheets(ctx context.Context, arg ExSubmittedSheetsParams) ([]uuid.UUID, error)
+	// Whether the user is a subject teacher (primary or assistant) of the section for the subject.
+	ExTeaches(ctx context.Context, arg ExTeachesParams) (bool, error)
+	ExTerms(ctx context.Context, arg ExTermsParams) ([]ExTermsRow, error)
+	ExTouch(ctx context.Context, arg ExTouchParams) error
+	ExUpdate(ctx context.Context, arg ExUpdateParams) error
+	ExUpdateAssessmentType(ctx context.Context, arg ExUpdateAssessmentTypeParams) (int64, error)
+	ExUpdateScale(ctx context.Context, arg ExUpdateScaleParams) (int64, error)
+	ExUpsertMarks(ctx context.Context, arg ExUpsertMarksParams) error
+	ExUpsertPapers(ctx context.Context, arg ExUpsertPapersParams) error
+	ExUpsertSheet(ctx context.Context, arg ExUpsertSheetParams) error
+	ExYear(ctx context.Context, arg ExYearParams) (ExYearRow, error)
 	ExpireInviteTokens(ctx context.Context, arg ExpireInviteTokensParams) error
 	FamilyStudents(ctx context.Context, arg FamilyStudentsParams) ([]FamilyStudentsRow, error)
 	FeeHeadInUse(ctx context.Context, arg FeeHeadInUseParams) (bool, error)
