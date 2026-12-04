@@ -197,6 +197,31 @@ func (h *handler) receipts(w http.ResponseWriter, r *http.Request) {
 	reply(w, r, http.StatusOK, out, err)
 }
 
+func (h *handler) lookups(w http.ResponseWriter, r *http.Request) {
+	branch, err := optQueryID(r, "branch_id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.Lookups(r.Context(), auth.MustPrincipal(r.Context()), branch)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+type audienceCountRequest struct {
+	BranchID *string         `json:"branch_id" validate:"omitempty,uuid"`
+	Audience audienceRequest `json:"audience"`
+}
+
+func (h *handler) countAudience(w http.ResponseWriter, r *http.Request) {
+	var req audienceCountRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	in := announcementRequest{BranchID: req.BranchID, Audience: req.Audience}.input()
+	out, err := h.svc.CountAudience(r.Context(), auth.MustPrincipal(r.Context()), in.BranchID, in.Audience)
+	reply(w, r, http.StatusOK, out, err)
+}
+
 // ── My notices & inbox ──
 
 func (h *handler) feed(w http.ResponseWriter, r *http.Request) {

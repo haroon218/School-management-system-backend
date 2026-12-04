@@ -250,3 +250,16 @@ JOIN guardians g ON g.id = sg.guardian_id AND g.deleted_at IS NULL
 LEFT JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
 WHERE sg.tenant_id = @tenant_id AND sg.student_id = ANY(@student_ids::uuid[])
 ORDER BY sg.student_id, sg.is_primary_contact DESC, g.full_name;
+
+-- name: CommLookupRoles :many
+SELECT id, name, code FROM roles WHERE tenant_id = @tenant_id AND code NOT IN ('parent', 'student') ORDER BY is_system DESC, name;
+
+-- name: CommLookupSections :many
+-- Sections of the active year (of one branch, or every branch when branch_id is NULL).
+SELECT s.id, s.name, c.id AS class_id, c.name AS class_name, b.name AS branch_name
+FROM sections s
+JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
+JOIN branches b ON b.id = c.branch_id
+JOIN academic_years y ON y.id = s.academic_year_id AND y.status = 'active'
+WHERE s.tenant_id = @tenant_id AND (sqlc.narg(branch_id)::uuid IS NULL OR c.branch_id = sqlc.narg(branch_id))
+ORDER BY b.name, c.sort, c.name, s.name;

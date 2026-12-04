@@ -1015,6 +1015,86 @@ func (q *Queries) CommLockAnnouncement(ctx context.Context, arg CommLockAnnounce
 	return i, err
 }
 
+const commLookupRoles = `-- name: CommLookupRoles :many
+SELECT id, name, code FROM roles WHERE tenant_id = $1 AND code NOT IN ('parent', 'student') ORDER BY is_system DESC, name
+`
+
+type CommLookupRolesRow struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Code string    `json:"code"`
+}
+
+func (q *Queries) CommLookupRoles(ctx context.Context, tenantID uuid.UUID) ([]CommLookupRolesRow, error) {
+	rows, err := q.db.Query(ctx, commLookupRoles, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CommLookupRolesRow{}
+	for rows.Next() {
+		var i CommLookupRolesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const commLookupSections = `-- name: CommLookupSections :many
+SELECT s.id, s.name, c.id AS class_id, c.name AS class_name, b.name AS branch_name
+FROM sections s
+JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
+JOIN branches b ON b.id = c.branch_id
+JOIN academic_years y ON y.id = s.academic_year_id AND y.status = 'active'
+WHERE s.tenant_id = $1 AND ($2::uuid IS NULL OR c.branch_id = $2)
+ORDER BY b.name, c.sort, c.name, s.name
+`
+
+type CommLookupSectionsParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	BranchID *uuid.UUID `json:"branch_id"`
+}
+
+type CommLookupSectionsRow struct {
+	ID         uuid.UUID `json:"id"`
+	Name       string    `json:"name"`
+	ClassID    uuid.UUID `json:"class_id"`
+	ClassName  string    `json:"class_name"`
+	BranchName string    `json:"branch_name"`
+}
+
+// Sections of the active year (of one branch, or every branch when branch_id is NULL).
+func (q *Queries) CommLookupSections(ctx context.Context, arg CommLookupSectionsParams) ([]CommLookupSectionsRow, error) {
+	rows, err := q.db.Query(ctx, commLookupSections, arg.TenantID, arg.BranchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CommLookupSectionsRow{}
+	for rows.Next() {
+		var i CommLookupSectionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.ClassID,
+			&i.ClassName,
+			&i.BranchName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const commMarkRead = `-- name: CommMarkRead :exec
 UPDATE announcement_reads SET read_at = COALESCE(read_at, $1),
     acknowledged_at = CASE WHEN $2::bool THEN COALESCE(acknowledged_at, $1) ELSE acknowledged_at END

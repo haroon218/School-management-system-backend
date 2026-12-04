@@ -105,6 +105,28 @@ func TestCommunication(t *testing.T) {
 		t.Fatalf("draft: %+v", n)
 	}
 	path := "/announcements/" + n.ID.String()
+	var lk struct {
+		Roles      []struct{ Code string }
+		Sections   []struct{ ID uuid.UUID }
+		SMSEnabled bool `json:"sms_enabled"`
+	}
+	expect(t, a.do("GET", "/announcements/lookups?branch_id="+branch.String(), tok, nil, &lk), 200, "lookups")
+	if len(lk.Sections) != 2 || !lk.SMSEnabled || len(lk.Roles) == 0 {
+		t.Fatalf("lookups: %+v", lk)
+	}
+	for _, r := range lk.Roles {
+		if r.Code == "parent" || r.Code == "student" {
+			t.Fatalf("lookup roles: %+v", lk.Roles)
+		}
+	}
+	var cnt struct {
+		People, Email, SMS int
+		InApp              int `json:"in_app"`
+	}
+	expect(t, a.do("POST", "/announcements/audience-count", tok, map[string]any{"branch_id": branch, "audience": notice["audience"]}, &cnt), 200, "count")
+	if cnt.People != 3 || cnt.InApp != 2 || cnt.Email != 3 || cnt.SMS != 1 {
+		t.Fatalf("count: %+v", cnt)
+	}
 	expect(t, a.do("POST", path+"/publish", tok, nil, &n), 200, "publish")
 	// Owner + teacher + Ali's guardian (Sara's section isn't in the audience).
 	if n.Status != "published" || n.Recipients != 3 {

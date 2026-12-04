@@ -105,6 +105,9 @@ type Querier interface {
 	CommInsertReads(ctx context.Context, arg CommInsertReadsParams) error
 	CommListAnnouncements(ctx context.Context, arg CommListAnnouncementsParams) ([]CommListAnnouncementsRow, error)
 	CommLockAnnouncement(ctx context.Context, arg CommLockAnnouncementParams) (CommLockAnnouncementRow, error)
+	CommLookupRoles(ctx context.Context, tenantID uuid.UUID) ([]CommLookupRolesRow, error)
+	// Sections of the active year (of one branch, or every branch when branch_id is NULL).
+	CommLookupSections(ctx context.Context, arg CommLookupSectionsParams) ([]CommLookupSectionsRow, error)
 	CommMarkRead(ctx context.Context, arg CommMarkReadParams) error
 	CommReadAllNotifications(ctx context.Context, arg CommReadAllNotificationsParams) (int64, error)
 	CommReadNotification(ctx context.Context, arg CommReadNotificationParams) (int64, error)

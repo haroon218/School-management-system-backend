@@ -34,6 +34,8 @@ func (m *Module) Routes(r chi.Router) {
 	r.Route("/announcements", func(r chi.Router) {
 		r.With(view).Get("/", m.h.list)
 		r.With(manage).Post("/", m.h.create)
+		r.With(manage).Get("/lookups", m.h.lookups)
+		r.With(manage).Post("/audience-count", m.h.countAudience)
 		r.With(view).Get("/{id}", m.h.get)
 		r.With(manage).Put("/{id}", m.h.update)
 		r.With(manage).Delete("/{id}", m.h.delete)
