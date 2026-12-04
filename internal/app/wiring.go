@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/haroon218/school-management-system-backend/internal/modules/fees"
 	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
 	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
@@ -42,3 +43,4 @@ func (a numbersAdapter) NextNumber(ctx context.Context, tx pgx.Tx, tenantID uuid
 
 var _ hr.Numbers = numbersAdapter{}
 var _ students.Numbers = numbersAdapter{}
+var _ fees.Numbers = numbersAdapter{}

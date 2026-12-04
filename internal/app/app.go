@@ -122,7 +122,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		academics.New(d),
 		hr.New(d, numbersAdapter{schoolMod.Service}),
 		students.New(d, numbersAdapter{schoolMod.Service}),
-		fees.New(d),
+		fees.New(d, numbersAdapter{schoolMod.Service}),
 		platform.New(d, identityAdapter{iamMod.Service}, setupAdapter{schoolMod.Service}),
 	}
 	// Workers are registered by the constructors above; the River client is built once they all are.

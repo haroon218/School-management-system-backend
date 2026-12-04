@@ -42,6 +42,127 @@ func (q *Queries) ActiveFeeHeadIDs(ctx context.Context, arg ActiveFeeHeadIDsPara
 	return items, nil
 }
 
+const batchTotals = `-- name: BatchTotals :one
+SELECT count(*)::int AS invoices, COALESCE(sum(net_minor), 0)::bigint AS net_minor
+FROM invoices WHERE tenant_id = $1 AND batch_id = $2 AND status <> 'void'
+`
+
+type BatchTotalsParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	BatchID  *uuid.UUID `json:"batch_id"`
+}
+
+type BatchTotalsRow struct {
+	Invoices int32 `json:"invoices"`
+	NetMinor int64 `json:"net_minor"`
+}
+
+func (q *Queries) BatchTotals(ctx context.Context, arg BatchTotalsParams) (BatchTotalsRow, error) {
+	row := q.db.QueryRow(ctx, batchTotals, arg.TenantID, arg.BatchID)
+	var i BatchTotalsRow
+	err := row.Scan(&i.Invoices, &i.NetMinor)
+	return i, err
+}
+
+const billableEnrollments = `-- name: BillableEnrollments :many
+SELECT e.id, e.student_id, e.class_id, e.section_id, s.category, s.full_name, s.admission_no
+FROM enrollments e JOIN students s ON s.id = e.student_id
+WHERE e.tenant_id = $1 AND e.academic_year_id = $2 AND e.status = 'active'
+  AND s.branch_id = $3 AND s.status = 'active' AND s.deleted_at IS NULL
+  AND ($4::uuid[] IS NULL OR e.class_id = ANY($4::uuid[]))
+  AND ($5::uuid[] IS NULL OR e.section_id = ANY($5::uuid[]))
+  AND ($6::uuid IS NULL OR e.student_id = $6)
+ORDER BY e.class_id, e.section_id, s.full_name, s.id
+`
+
+type BillableEnrollmentsParams struct {
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	ClassIds       []uuid.UUID `json:"class_ids"`
+	SectionIds     []uuid.UUID `json:"section_ids"`
+	StudentID      *uuid.UUID  `json:"student_id"`
+}
+
+type BillableEnrollmentsRow struct {
+	ID          uuid.UUID  `json:"id"`
+	StudentID   uuid.UUID  `json:"student_id"`
+	ClassID     uuid.UUID  `json:"class_id"`
+	SectionID   *uuid.UUID `json:"section_id"`
+	Category    *string    `json:"category"`
+	FullName    string     `json:"full_name"`
+	AdmissionNo string     `json:"admission_no"`
+}
+
+func (q *Queries) BillableEnrollments(ctx context.Context, arg BillableEnrollmentsParams) ([]BillableEnrollmentsRow, error) {
+	rows, err := q.db.Query(ctx, billableEnrollments,
+		arg.TenantID,
+		arg.AcademicYearID,
+		arg.BranchID,
+		arg.ClassIds,
+		arg.SectionIds,
+		arg.StudentID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BillableEnrollmentsRow{}
+	for rows.Next() {
+		var i BillableEnrollmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StudentID,
+			&i.ClassID,
+			&i.SectionID,
+			&i.Category,
+			&i.FullName,
+			&i.AdmissionNo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const billedHeads = `-- name: BilledHeads :many
+SELECT DISTINCT l.fee_head_id
+FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
+WHERE i.tenant_id = $1 AND i.student_id = $2 AND i.status <> 'void'
+  AND ($3::uuid IS NULL OR i.academic_year_id = $3)
+`
+
+type BilledHeadsParams struct {
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	StudentID      uuid.UUID  `json:"student_id"`
+	AcademicYearID *uuid.UUID `json:"academic_year_id"`
+}
+
+// Fee heads already billed to a student (in a year, or ever when the year is NULL) on live invoices.
+func (q *Queries) BilledHeads(ctx context.Context, arg BilledHeadsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, billedHeads, arg.TenantID, arg.StudentID, arg.AcademicYearID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var fee_head_id uuid.UUID
+		if err := rows.Scan(&fee_head_id); err != nil {
+			return nil, err
+		}
+		items = append(items, fee_head_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clearDefaultInstallmentPlan = `-- name: ClearDefaultInstallmentPlan :exec
 UPDATE installment_plans SET is_default = false
 WHERE tenant_id = $1 AND fee_structure_id = $2 AND is_default AND id <> $3
@@ -88,6 +209,22 @@ func (q *Queries) DecideStudentDiscount(ctx context.Context, arg DecideStudentDi
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const defaultInstallmentPlan = `-- name: DefaultInstallmentPlan :one
+SELECT installments FROM installment_plans WHERE tenant_id = $1 AND fee_structure_id = $2 AND is_default
+`
+
+type DefaultInstallmentPlanParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	FeeStructureID uuid.UUID `json:"fee_structure_id"`
+}
+
+func (q *Queries) DefaultInstallmentPlan(ctx context.Context, arg DefaultInstallmentPlanParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, defaultInstallmentPlan, arg.TenantID, arg.FeeStructureID)
+	var installments []byte
+	err := row.Scan(&installments)
+	return installments, err
 }
 
 const deleteDiscountType = `-- name: DeleteDiscountType :exec
@@ -212,6 +349,28 @@ func (q *Queries) FeesClassBranch(ctx context.Context, arg FeesClassBranchParams
 	return branch_id, err
 }
 
+const feesSetting = `-- name: FeesSetting :one
+
+SELECT value FROM settings
+WHERE tenant_id = $1 AND key = $2 AND (branch_id = $3 OR branch_id IS NULL)
+ORDER BY branch_id NULLS LAST LIMIT 1
+`
+
+type FeesSettingParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	Key      string     `json:"key"`
+	BranchID *uuid.UUID `json:"branch_id"`
+}
+
+// ── Invoicing inputs ───────────────────────────────────────────────────
+// A setting's value for a branch (branch override first, then tenant-wide).
+func (q *Queries) FeesSetting(ctx context.Context, arg FeesSettingParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, feesSetting, arg.TenantID, arg.Key, arg.BranchID)
+	var value []byte
+	err := row.Scan(&value)
+	return value, err
+}
+
 const feesStudent = `-- name: FeesStudent :one
 SELECT branch_id, status, full_name, admission_no FROM students WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
 `
@@ -256,6 +415,35 @@ func (q *Queries) FeesTermCount(ctx context.Context, arg FeesTermCountParams) (i
 	return column_1, err
 }
 
+const feesTermStarts = `-- name: FeesTermStarts :many
+SELECT start_date FROM terms WHERE tenant_id = $1 AND academic_year_id = $2 ORDER BY start_date
+`
+
+type FeesTermStartsParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+}
+
+func (q *Queries) FeesTermStarts(ctx context.Context, arg FeesTermStartsParams) ([]pgtype.Date, error) {
+	rows, err := q.db.Query(ctx, feesTermStarts, arg.TenantID, arg.AcademicYearID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.Date{}
+	for rows.Next() {
+		var start_date pgtype.Date
+		if err := rows.Scan(&start_date); err != nil {
+			return nil, err
+		}
+		items = append(items, start_date)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const feesYear = `-- name: FeesYear :one
 
 
@@ -286,6 +474,38 @@ func (q *Queries) FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow
 		&i.EndDate,
 	)
 	return i, err
+}
+
+const finishInvoiceBatch = `-- name: FinishInvoiceBatch :exec
+UPDATE invoice_batches
+SET status = $1, total_invoices = $2, total_net_minor = $3, skipped = $4,
+    error = $5, finished_at = $6
+WHERE tenant_id = $7 AND id = $8
+`
+
+type FinishInvoiceBatchParams struct {
+	Status        string     `json:"status"`
+	TotalInvoices int32      `json:"total_invoices"`
+	TotalNetMinor int64      `json:"total_net_minor"`
+	Skipped       []byte     `json:"skipped"`
+	Error         *string    `json:"error"`
+	FinishedAt    *time.Time `json:"finished_at"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	ID            uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) FinishInvoiceBatch(ctx context.Context, arg FinishInvoiceBatchParams) error {
+	_, err := q.db.Exec(ctx, finishInvoiceBatch,
+		arg.Status,
+		arg.TotalInvoices,
+		arg.TotalNetMinor,
+		arg.Skipped,
+		arg.Error,
+		arg.FinishedAt,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
 }
 
 const getDiscountType = `-- name: GetDiscountType :one
@@ -457,6 +677,137 @@ func (q *Queries) GetInstallmentPlan(ctx context.Context, arg GetInstallmentPlan
 	return i, err
 }
 
+const getInvoice = `-- name: GetInvoice :one
+SELECT i.id, i.branch_id, i.academic_year_id, i.student_id, s.full_name AS student_name, s.admission_no, i.enrollment_id,
+       i.fee_structure_id, i.batch_id, i.number, i.period_label, i.issue_date, i.due_date, i.gross_minor, i.discount_minor,
+       i.fine_minor, i.net_minor, i.paid_minor, i.balance_minor, i.status, i.voided_reason, i.voided_by, i.voided_at,
+       i.created_at
+FROM invoices i JOIN students s ON s.id = i.student_id
+WHERE i.tenant_id = $1 AND i.id = $2
+`
+
+type GetInvoiceParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type GetInvoiceRow struct {
+	ID             uuid.UUID   `json:"id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	StudentName    string      `json:"student_name"`
+	AdmissionNo    string      `json:"admission_no"`
+	EnrollmentID   uuid.UUID   `json:"enrollment_id"`
+	FeeStructureID *uuid.UUID  `json:"fee_structure_id"`
+	BatchID        *uuid.UUID  `json:"batch_id"`
+	Number         string      `json:"number"`
+	PeriodLabel    string      `json:"period_label"`
+	IssueDate      pgtype.Date `json:"issue_date"`
+	DueDate        pgtype.Date `json:"due_date"`
+	GrossMinor     int64       `json:"gross_minor"`
+	DiscountMinor  int64       `json:"discount_minor"`
+	FineMinor      int64       `json:"fine_minor"`
+	NetMinor       int64       `json:"net_minor"`
+	PaidMinor      int64       `json:"paid_minor"`
+	BalanceMinor   *int64      `json:"balance_minor"`
+	Status         string      `json:"status"`
+	VoidedReason   *string     `json:"voided_reason"`
+	VoidedBy       *uuid.UUID  `json:"voided_by"`
+	VoidedAt       *time.Time  `json:"voided_at"`
+	CreatedAt      time.Time   `json:"created_at"`
+}
+
+func (q *Queries) GetInvoice(ctx context.Context, arg GetInvoiceParams) (GetInvoiceRow, error) {
+	row := q.db.QueryRow(ctx, getInvoice, arg.TenantID, arg.ID)
+	var i GetInvoiceRow
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.AcademicYearID,
+		&i.StudentID,
+		&i.StudentName,
+		&i.AdmissionNo,
+		&i.EnrollmentID,
+		&i.FeeStructureID,
+		&i.BatchID,
+		&i.Number,
+		&i.PeriodLabel,
+		&i.IssueDate,
+		&i.DueDate,
+		&i.GrossMinor,
+		&i.DiscountMinor,
+		&i.FineMinor,
+		&i.NetMinor,
+		&i.PaidMinor,
+		&i.BalanceMinor,
+		&i.Status,
+		&i.VoidedReason,
+		&i.VoidedBy,
+		&i.VoidedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getInvoiceBatch = `-- name: GetInvoiceBatch :one
+SELECT id, branch_id, academic_year_id, kind, period_label, month, installment_seq, issue_date, due_date, scope, status,
+       total_invoices, total_net_minor, skipped, error, created_by, created_at, finished_at
+FROM invoice_batches WHERE tenant_id = $1 AND id = $2
+`
+
+type GetInvoiceBatchParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type GetInvoiceBatchRow struct {
+	ID             uuid.UUID   `json:"id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	Kind           string      `json:"kind"`
+	PeriodLabel    string      `json:"period_label"`
+	Month          pgtype.Date `json:"month"`
+	InstallmentSeq *int16      `json:"installment_seq"`
+	IssueDate      pgtype.Date `json:"issue_date"`
+	DueDate        pgtype.Date `json:"due_date"`
+	Scope          []byte      `json:"scope"`
+	Status         string      `json:"status"`
+	TotalInvoices  int32       `json:"total_invoices"`
+	TotalNetMinor  int64       `json:"total_net_minor"`
+	Skipped        []byte      `json:"skipped"`
+	Error          *string     `json:"error"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	FinishedAt     *time.Time  `json:"finished_at"`
+}
+
+func (q *Queries) GetInvoiceBatch(ctx context.Context, arg GetInvoiceBatchParams) (GetInvoiceBatchRow, error) {
+	row := q.db.QueryRow(ctx, getInvoiceBatch, arg.TenantID, arg.ID)
+	var i GetInvoiceBatchRow
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.AcademicYearID,
+		&i.Kind,
+		&i.PeriodLabel,
+		&i.Month,
+		&i.InstallmentSeq,
+		&i.IssueDate,
+		&i.DueDate,
+		&i.Scope,
+		&i.Status,
+		&i.TotalInvoices,
+		&i.TotalNetMinor,
+		&i.Skipped,
+		&i.Error,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.FinishedAt,
+	)
+	return i, err
+}
+
 const insertDiscountType = `-- name: InsertDiscountType :exec
 INSERT INTO discount_types (id, tenant_id, name, code, kind, percent_hundredths, amount_minor, applies_to_fee_head_ids,
                             max_amount_minor, rule, rule_config, requires_approval, is_active, created_by)
@@ -595,6 +946,133 @@ func (q *Queries) InsertInstallmentPlan(ctx context.Context, arg InsertInstallme
 	return err
 }
 
+const insertInvoice = `-- name: InsertInvoice :exec
+INSERT INTO invoices (id, tenant_id, branch_id, academic_year_id, student_id, enrollment_id, fee_structure_id, batch_id,
+                      number, period_label, issue_date, due_date, gross_minor, discount_minor, fine_minor, net_minor,
+                      status, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, $11, $12, $13, $14, 0, $15, 'issued', $16)
+`
+
+type InsertInvoiceParams struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	EnrollmentID   uuid.UUID   `json:"enrollment_id"`
+	FeeStructureID *uuid.UUID  `json:"fee_structure_id"`
+	BatchID        *uuid.UUID  `json:"batch_id"`
+	Number         string      `json:"number"`
+	PeriodLabel    string      `json:"period_label"`
+	IssueDate      pgtype.Date `json:"issue_date"`
+	DueDate        pgtype.Date `json:"due_date"`
+	GrossMinor     int64       `json:"gross_minor"`
+	DiscountMinor  int64       `json:"discount_minor"`
+	NetMinor       int64       `json:"net_minor"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+}
+
+func (q *Queries) InsertInvoice(ctx context.Context, arg InsertInvoiceParams) error {
+	_, err := q.db.Exec(ctx, insertInvoice,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.StudentID,
+		arg.EnrollmentID,
+		arg.FeeStructureID,
+		arg.BatchID,
+		arg.Number,
+		arg.PeriodLabel,
+		arg.IssueDate,
+		arg.DueDate,
+		arg.GrossMinor,
+		arg.DiscountMinor,
+		arg.NetMinor,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const insertInvoiceBatch = `-- name: InsertInvoiceBatch :exec
+
+INSERT INTO invoice_batches (id, tenant_id, branch_id, academic_year_id, kind, period_label, month, installment_seq,
+                             issue_date, due_date, scope, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, $11, $12)
+`
+
+type InsertInvoiceBatchParams struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	Kind           string      `json:"kind"`
+	PeriodLabel    string      `json:"period_label"`
+	Month          pgtype.Date `json:"month"`
+	InstallmentSeq *int16      `json:"installment_seq"`
+	IssueDate      pgtype.Date `json:"issue_date"`
+	DueDate        pgtype.Date `json:"due_date"`
+	Scope          []byte      `json:"scope"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+}
+
+// ── Batches ────────────────────────────────────────────────────────────
+func (q *Queries) InsertInvoiceBatch(ctx context.Context, arg InsertInvoiceBatchParams) error {
+	_, err := q.db.Exec(ctx, insertInvoiceBatch,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.Kind,
+		arg.PeriodLabel,
+		arg.Month,
+		arg.InstallmentSeq,
+		arg.IssueDate,
+		arg.DueDate,
+		arg.Scope,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const insertInvoiceLine = `-- name: InsertInvoiceLine :exec
+INSERT INTO invoice_lines (id, tenant_id, invoice_id, fee_head_id, description, gross_minor, discount_minor, net_minor,
+                           discount_breakdown, sort)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10)
+`
+
+type InsertInvoiceLineParams struct {
+	ID                uuid.UUID `json:"id"`
+	TenantID          uuid.UUID `json:"tenant_id"`
+	InvoiceID         uuid.UUID `json:"invoice_id"`
+	FeeHeadID         uuid.UUID `json:"fee_head_id"`
+	Description       string    `json:"description"`
+	GrossMinor        int64     `json:"gross_minor"`
+	DiscountMinor     int64     `json:"discount_minor"`
+	NetMinor          int64     `json:"net_minor"`
+	DiscountBreakdown []byte    `json:"discount_breakdown"`
+	Sort              int32     `json:"sort"`
+}
+
+func (q *Queries) InsertInvoiceLine(ctx context.Context, arg InsertInvoiceLineParams) error {
+	_, err := q.db.Exec(ctx, insertInvoiceLine,
+		arg.ID,
+		arg.TenantID,
+		arg.InvoiceID,
+		arg.FeeHeadID,
+		arg.Description,
+		arg.GrossMinor,
+		arg.DiscountMinor,
+		arg.NetMinor,
+		arg.DiscountBreakdown,
+		arg.Sort,
+	)
+	return err
+}
+
 const insertStudentDiscount = `-- name: InsertStudentDiscount :exec
 INSERT INTO student_discounts (id, tenant_id, student_id, discount_type_id, academic_year_id, percent_hundredths, amount_minor,
                                valid_from, valid_to, reason, status, requested_by, decided_by, decided_at)
@@ -637,6 +1115,27 @@ func (q *Queries) InsertStudentDiscount(ctx context.Context, arg InsertStudentDi
 		arg.DecidedAt,
 	)
 	return err
+}
+
+const isStaffChild = `-- name: IsStaffChild :one
+SELECT EXISTS (
+    SELECT 1 FROM student_guardians sg
+    JOIN guardians g ON g.id = sg.guardian_id
+    JOIN employees emp ON emp.user_id = g.user_id AND emp.tenant_id = g.tenant_id
+    WHERE sg.tenant_id = $1 AND sg.student_id = $2 AND g.user_id IS NOT NULL
+      AND emp.status IN ('active','on_leave') AND emp.deleted_at IS NULL)
+`
+
+type IsStaffChildParams struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	StudentID uuid.UUID `json:"student_id"`
+}
+
+func (q *Queries) IsStaffChild(ctx context.Context, arg IsStaffChildParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isStaffChild, arg.TenantID, arg.StudentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const listDiscountTypes = `-- name: ListDiscountTypes :many
@@ -933,6 +1432,242 @@ func (q *Queries) ListInstallmentPlans(ctx context.Context, arg ListInstallmentP
 	return items, nil
 }
 
+const listInvoiceBatches = `-- name: ListInvoiceBatches :many
+SELECT id, branch_id, academic_year_id, kind, period_label, month, installment_seq, issue_date, due_date, scope, status,
+       total_invoices, total_net_minor, skipped, error, created_by, created_at, finished_at
+FROM invoice_batches
+WHERE tenant_id = $1
+  AND ($2::uuid[] IS NULL OR branch_id = ANY($2::uuid[]))
+ORDER BY created_at DESC LIMIT 50
+`
+
+type ListInvoiceBatchesParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+}
+
+type ListInvoiceBatchesRow struct {
+	ID             uuid.UUID   `json:"id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	Kind           string      `json:"kind"`
+	PeriodLabel    string      `json:"period_label"`
+	Month          pgtype.Date `json:"month"`
+	InstallmentSeq *int16      `json:"installment_seq"`
+	IssueDate      pgtype.Date `json:"issue_date"`
+	DueDate        pgtype.Date `json:"due_date"`
+	Scope          []byte      `json:"scope"`
+	Status         string      `json:"status"`
+	TotalInvoices  int32       `json:"total_invoices"`
+	TotalNetMinor  int64       `json:"total_net_minor"`
+	Skipped        []byte      `json:"skipped"`
+	Error          *string     `json:"error"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	FinishedAt     *time.Time  `json:"finished_at"`
+}
+
+func (q *Queries) ListInvoiceBatches(ctx context.Context, arg ListInvoiceBatchesParams) ([]ListInvoiceBatchesRow, error) {
+	rows, err := q.db.Query(ctx, listInvoiceBatches, arg.TenantID, arg.BranchIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInvoiceBatchesRow{}
+	for rows.Next() {
+		var i ListInvoiceBatchesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.AcademicYearID,
+			&i.Kind,
+			&i.PeriodLabel,
+			&i.Month,
+			&i.InstallmentSeq,
+			&i.IssueDate,
+			&i.DueDate,
+			&i.Scope,
+			&i.Status,
+			&i.TotalInvoices,
+			&i.TotalNetMinor,
+			&i.Skipped,
+			&i.Error,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInvoiceLines = `-- name: ListInvoiceLines :many
+SELECT l.id, l.fee_head_id, h.code AS fee_head_code, l.description, l.gross_minor, l.discount_minor, l.net_minor,
+       l.discount_breakdown
+FROM invoice_lines l JOIN fee_heads h ON h.id = l.fee_head_id
+WHERE l.tenant_id = $1 AND l.invoice_id = $2 ORDER BY l.sort
+`
+
+type ListInvoiceLinesParams struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	InvoiceID uuid.UUID `json:"invoice_id"`
+}
+
+type ListInvoiceLinesRow struct {
+	ID                uuid.UUID `json:"id"`
+	FeeHeadID         uuid.UUID `json:"fee_head_id"`
+	FeeHeadCode       string    `json:"fee_head_code"`
+	Description       string    `json:"description"`
+	GrossMinor        int64     `json:"gross_minor"`
+	DiscountMinor     int64     `json:"discount_minor"`
+	NetMinor          int64     `json:"net_minor"`
+	DiscountBreakdown []byte    `json:"discount_breakdown"`
+}
+
+func (q *Queries) ListInvoiceLines(ctx context.Context, arg ListInvoiceLinesParams) ([]ListInvoiceLinesRow, error) {
+	rows, err := q.db.Query(ctx, listInvoiceLines, arg.TenantID, arg.InvoiceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInvoiceLinesRow{}
+	for rows.Next() {
+		var i ListInvoiceLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FeeHeadID,
+			&i.FeeHeadCode,
+			&i.Description,
+			&i.GrossMinor,
+			&i.DiscountMinor,
+			&i.NetMinor,
+			&i.DiscountBreakdown,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInvoices = `-- name: ListInvoices :many
+SELECT i.id, i.branch_id, i.academic_year_id, i.student_id, s.full_name AS student_name, s.admission_no, i.batch_id,
+       i.number, i.period_label, i.issue_date, i.due_date, i.gross_minor, i.discount_minor, i.fine_minor, i.net_minor,
+       i.paid_minor, i.balance_minor, i.status, i.created_at
+FROM invoices i JOIN students s ON s.id = i.student_id
+WHERE i.tenant_id = $1
+  AND ($2::uuid[] IS NULL OR i.branch_id = ANY($2::uuid[]))
+  AND ($3::uuid IS NULL OR i.branch_id = $3)
+  AND ($4::uuid IS NULL OR i.student_id = $4)
+  AND ($5::uuid IS NULL OR i.batch_id = $5)
+  AND ($6::uuid IS NULL OR i.academic_year_id = $6)
+  AND ($7::text IS NULL OR i.period_label = $7)
+  AND ($8::text IS NULL OR i.status = $8)
+  AND ($9::text IS NULL OR i.number ILIKE $9 || '%' OR s.full_name ILIKE '%' || $9 || '%'
+       OR s.admission_no ILIKE $9 || '%')
+  AND ($10::timestamptz IS NULL OR (i.created_at, i.id) < ($10::timestamptz, $11::uuid))
+ORDER BY i.created_at DESC, i.id DESC
+LIMIT $12
+`
+
+type ListInvoicesParams struct {
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchIds      []uuid.UUID `json:"branch_ids"`
+	BranchID       *uuid.UUID  `json:"branch_id"`
+	StudentID      *uuid.UUID  `json:"student_id"`
+	BatchID        *uuid.UUID  `json:"batch_id"`
+	AcademicYearID *uuid.UUID  `json:"academic_year_id"`
+	PeriodLabel    *string     `json:"period_label"`
+	Status         *string     `json:"status"`
+	Q              *string     `json:"q"`
+	CursorTs       *time.Time  `json:"cursor_ts"`
+	CursorID       *uuid.UUID  `json:"cursor_id"`
+	Lim            int32       `json:"lim"`
+}
+
+type ListInvoicesRow struct {
+	ID             uuid.UUID   `json:"id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	StudentName    string      `json:"student_name"`
+	AdmissionNo    string      `json:"admission_no"`
+	BatchID        *uuid.UUID  `json:"batch_id"`
+	Number         string      `json:"number"`
+	PeriodLabel    string      `json:"period_label"`
+	IssueDate      pgtype.Date `json:"issue_date"`
+	DueDate        pgtype.Date `json:"due_date"`
+	GrossMinor     int64       `json:"gross_minor"`
+	DiscountMinor  int64       `json:"discount_minor"`
+	FineMinor      int64       `json:"fine_minor"`
+	NetMinor       int64       `json:"net_minor"`
+	PaidMinor      int64       `json:"paid_minor"`
+	BalanceMinor   *int64      `json:"balance_minor"`
+	Status         string      `json:"status"`
+	CreatedAt      time.Time   `json:"created_at"`
+}
+
+func (q *Queries) ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]ListInvoicesRow, error) {
+	rows, err := q.db.Query(ctx, listInvoices,
+		arg.TenantID,
+		arg.BranchIds,
+		arg.BranchID,
+		arg.StudentID,
+		arg.BatchID,
+		arg.AcademicYearID,
+		arg.PeriodLabel,
+		arg.Status,
+		arg.Q,
+		arg.CursorTs,
+		arg.CursorID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListInvoicesRow{}
+	for rows.Next() {
+		var i ListInvoicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.AcademicYearID,
+			&i.StudentID,
+			&i.StudentName,
+			&i.AdmissionNo,
+			&i.BatchID,
+			&i.Number,
+			&i.PeriodLabel,
+			&i.IssueDate,
+			&i.DueDate,
+			&i.GrossMinor,
+			&i.DiscountMinor,
+			&i.FineMinor,
+			&i.NetMinor,
+			&i.PaidMinor,
+			&i.BalanceMinor,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listStudentDiscounts = `-- name: ListStudentDiscounts :many
 SELECT sd.id, sd.student_id, s.full_name AS student_name, s.admission_no, s.branch_id, sd.discount_type_id,
        dt.name AS discount_name, dt.kind, sd.academic_year_id, sd.percent_hundredths, sd.amount_minor,
@@ -1025,6 +1760,220 @@ func (q *Queries) ListStudentDiscounts(ctx context.Context, arg ListStudentDisco
 			&i.DecidedAt,
 			&i.DecisionNote,
 			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveInvoiceExists = `-- name: LiveInvoiceExists :one
+
+SELECT EXISTS (SELECT 1 FROM invoices WHERE tenant_id = $1 AND student_id = $2
+               AND academic_year_id = $3 AND period_label = $4 AND status <> 'void')
+`
+
+type LiveInvoiceExistsParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	StudentID      uuid.UUID `json:"student_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+	PeriodLabel    string    `json:"period_label"`
+}
+
+// ── Invoices ───────────────────────────────────────────────────────────
+func (q *Queries) LiveInvoiceExists(ctx context.Context, arg LiveInvoiceExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, liveInvoiceExists,
+		arg.TenantID,
+		arg.StudentID,
+		arg.AcademicYearID,
+		arg.PeriodLabel,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const ruleDiscountTypes = `-- name: RuleDiscountTypes :many
+SELECT id, name, kind, percent_hundredths, amount_minor, applies_to_fee_head_ids, max_amount_minor, rule, rule_config
+FROM discount_types
+WHERE tenant_id = $1 AND rule IN ('sibling','staff_child','category') AND is_active AND deleted_at IS NULL
+ORDER BY name
+`
+
+type RuleDiscountTypesRow struct {
+	ID                  uuid.UUID   `json:"id"`
+	Name                string      `json:"name"`
+	Kind                string      `json:"kind"`
+	PercentHundredths   *int32      `json:"percent_hundredths"`
+	AmountMinor         *int64      `json:"amount_minor"`
+	AppliesToFeeHeadIds []uuid.UUID `json:"applies_to_fee_head_ids"`
+	MaxAmountMinor      *int64      `json:"max_amount_minor"`
+	Rule                string      `json:"rule"`
+	RuleConfig          []byte      `json:"rule_config"`
+}
+
+func (q *Queries) RuleDiscountTypes(ctx context.Context, tenantID uuid.UUID) ([]RuleDiscountTypesRow, error) {
+	rows, err := q.db.Query(ctx, ruleDiscountTypes, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RuleDiscountTypesRow{}
+	for rows.Next() {
+		var i RuleDiscountTypesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.PercentHundredths,
+			&i.AmountMinor,
+			&i.AppliesToFeeHeadIds,
+			&i.MaxAmountMinor,
+			&i.Rule,
+			&i.RuleConfig,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const siblingOrder = `-- name: SiblingOrder :many
+SELECT s.id FROM students s
+WHERE s.tenant_id = $1 AND s.deleted_at IS NULL AND s.status = 'active'
+  AND EXISTS (SELECT 1 FROM student_guardians sg
+              WHERE sg.student_id = s.id
+                AND sg.guardian_id IN (SELECT g.guardian_id FROM student_guardians g WHERE g.student_id = $2))
+ORDER BY s.admission_date, s.id
+`
+
+type SiblingOrderParams struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	StudentID uuid.UUID `json:"student_id"`
+}
+
+// The student and their active siblings (sharing any guardian), eldest admission first.
+func (q *Queries) SiblingOrder(ctx context.Context, arg SiblingOrderParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, siblingOrder, arg.TenantID, arg.StudentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const startInvoiceBatch = `-- name: StartInvoiceBatch :execrows
+UPDATE invoice_batches SET status = 'running' WHERE tenant_id = $1 AND id = $2 AND status IN ('queued','running')
+`
+
+type StartInvoiceBatchParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) StartInvoiceBatch(ctx context.Context, arg StartInvoiceBatchParams) (int64, error) {
+	result, err := q.db.Exec(ctx, startInvoiceBatch, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const structureFor = `-- name: StructureFor :one
+SELECT id FROM fee_structures
+WHERE tenant_id = $1 AND academic_year_id = $2 AND class_id = $3 AND is_active
+  AND (student_category IS NULL OR student_category = $4)
+ORDER BY student_category NULLS LAST LIMIT 1
+`
+
+type StructureForParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+	ClassID        uuid.UUID `json:"class_id"`
+	Category       *string   `json:"category"`
+}
+
+// The student's category structure if there is one, else the class default.
+func (q *Queries) StructureFor(ctx context.Context, arg StructureForParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, structureFor,
+		arg.TenantID,
+		arg.AcademicYearID,
+		arg.ClassID,
+		arg.Category,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const studentGrantedDiscounts = `-- name: StudentGrantedDiscounts :many
+SELECT dt.id, dt.name, dt.kind, COALESCE(sd.percent_hundredths, dt.percent_hundredths) AS percent_hundredths,
+       COALESCE(sd.amount_minor, dt.amount_minor) AS amount_minor, dt.applies_to_fee_head_ids, dt.max_amount_minor
+FROM student_discounts sd JOIN discount_types dt ON dt.id = sd.discount_type_id
+WHERE sd.tenant_id = $1 AND sd.student_id = $2 AND sd.academic_year_id = $3
+  AND sd.status = 'approved' AND sd.valid_from <= $4 AND (sd.valid_to IS NULL OR sd.valid_to >= $4)
+  AND dt.is_active
+ORDER BY sd.created_at
+`
+
+type StudentGrantedDiscountsParams struct {
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	OnDate         pgtype.Date `json:"on_date"`
+}
+
+type StudentGrantedDiscountsRow struct {
+	ID                  uuid.UUID   `json:"id"`
+	Name                string      `json:"name"`
+	Kind                string      `json:"kind"`
+	PercentHundredths   *int32      `json:"percent_hundredths"`
+	AmountMinor         *int64      `json:"amount_minor"`
+	AppliesToFeeHeadIds []uuid.UUID `json:"applies_to_fee_head_ids"`
+	MaxAmountMinor      *int64      `json:"max_amount_minor"`
+}
+
+func (q *Queries) StudentGrantedDiscounts(ctx context.Context, arg StudentGrantedDiscountsParams) ([]StudentGrantedDiscountsRow, error) {
+	rows, err := q.db.Query(ctx, studentGrantedDiscounts,
+		arg.TenantID,
+		arg.StudentID,
+		arg.AcademicYearID,
+		arg.OnDate,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StudentGrantedDiscountsRow{}
+	for rows.Next() {
+		var i StudentGrantedDiscountsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.PercentHundredths,
+			&i.AmountMinor,
+			&i.AppliesToFeeHeadIds,
+			&i.MaxAmountMinor,
 		); err != nil {
 			return nil, err
 		}
@@ -1203,4 +2152,32 @@ func (q *Queries) UpsertFeeStructureLine(ctx context.Context, arg UpsertFeeStruc
 		arg.Sort,
 	)
 	return err
+}
+
+const voidInvoice = `-- name: VoidInvoice :execrows
+UPDATE invoices SET status = 'void', voided_reason = $1, voided_by = $2, voided_at = $3,
+                    version = version + 1
+WHERE tenant_id = $4 AND id = $5 AND status IN ('issued','overdue') AND paid_minor = 0
+`
+
+type VoidInvoiceParams struct {
+	Reason   *string    `json:"reason"`
+	VoidedBy *uuid.UUID `json:"voided_by"`
+	VoidedAt *time.Time `json:"voided_at"`
+	TenantID uuid.UUID  `json:"tenant_id"`
+	ID       uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, voidInvoice,
+		arg.Reason,
+		arg.VoidedBy,
+		arg.VoidedAt,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

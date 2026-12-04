@@ -232,3 +232,68 @@ func (h *handler) decide(action string) http.HandlerFunc {
 		})
 	}
 }
+
+// ── Invoices ─────────────────────────────────────────────────────────────
+
+func (h *handler) createBatch(w http.ResponseWriter, r *http.Request) {
+	body(w, r, http.StatusAccepted, h.svc.CreateBatch)
+}
+
+func (h *handler) listBatches(w http.ResponseWriter, r *http.Request) {
+	respond(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, _ audit.Meta) ([]Batch, error) {
+		return h.svc.ListBatches(ctx, p)
+	})
+}
+
+func (h *handler) getBatch(w http.ResponseWriter, r *http.Request) {
+	withID(w, r, "Invoice batch", http.StatusOK, func(ctx context.Context, p *auth.Principal, id uuid.UUID, _ audit.Meta) (Batch, error) {
+		return h.svc.GetBatch(ctx, p, id)
+	})
+}
+
+var invoiceStatuses = []string{"issued", "partially_paid", "paid", "void"}
+
+func (h *handler) listInvoices(w http.ResponseWriter, r *http.Request) {
+	qs := r.URL.Query()
+	f := InvoiceFilter{PeriodLabel: qs.Get("period"), Status: qs.Get("status"), Q: qs.Get("q")}
+	if f.Status != "" && !containsStr(invoiceStatuses, f.Status) {
+		httpx.Error(w, r, apperr.BadRequest("invalid_status", "status must be issued, partially_paid, paid or void."))
+		return
+	}
+	var err error
+	for key, dst := range map[string]**uuid.UUID{
+		"branch_id": &f.BranchID, "student_id": &f.StudentID, "batch_id": &f.BatchID, "academic_year_id": &f.AcademicYearID,
+	} {
+		if *dst, err = queryUUID(r, key); err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+	}
+	page, err := httpx.ParsePage(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	items, meta, err := h.svc.ListInvoices(r.Context(), auth.MustPrincipal(r.Context()), f, page)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.List(w, items, meta)
+}
+
+func (h *handler) getInvoice(w http.ResponseWriter, r *http.Request) {
+	withID(w, r, "Invoice", http.StatusOK, func(ctx context.Context, p *auth.Principal, id uuid.UUID, _ audit.Meta) (Invoice, error) {
+		return h.svc.GetInvoice(ctx, p, id)
+	})
+}
+
+func (h *handler) previewInvoice(w http.ResponseWriter, r *http.Request) {
+	body(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, in previewRequest, _ audit.Meta) (Preview, error) {
+		return h.svc.PreviewInvoice(ctx, p, in)
+	})
+}
+
+func (h *handler) voidInvoice(w http.ResponseWriter, r *http.Request) {
+	withIDBody(w, r, "Invoice", http.StatusOK, h.svc.VoidInvoice)
+}

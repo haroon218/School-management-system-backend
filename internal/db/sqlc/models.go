@@ -398,6 +398,73 @@ type InstallmentPlan struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
+type Invoice struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	EnrollmentID   uuid.UUID   `json:"enrollment_id"`
+	FeeStructureID *uuid.UUID  `json:"fee_structure_id"`
+	BatchID        *uuid.UUID  `json:"batch_id"`
+	Number         string      `json:"number"`
+	PeriodLabel    string      `json:"period_label"`
+	IssueDate      pgtype.Date `json:"issue_date"`
+	DueDate        pgtype.Date `json:"due_date"`
+	GrossMinor     int64       `json:"gross_minor"`
+	DiscountMinor  int64       `json:"discount_minor"`
+	FineMinor      int64       `json:"fine_minor"`
+	NetMinor       int64       `json:"net_minor"`
+	PaidMinor      int64       `json:"paid_minor"`
+	BalanceMinor   *int64      `json:"balance_minor"`
+	Status         string      `json:"status"`
+	VoidedReason   *string     `json:"voided_reason"`
+	VoidedBy       *uuid.UUID  `json:"voided_by"`
+	VoidedAt       *time.Time  `json:"voided_at"`
+	Version        int32       `json:"version"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
+type InvoiceBatch struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	Kind           string      `json:"kind"`
+	PeriodLabel    string      `json:"period_label"`
+	Month          pgtype.Date `json:"month"`
+	InstallmentSeq *int16      `json:"installment_seq"`
+	IssueDate      pgtype.Date `json:"issue_date"`
+	DueDate        pgtype.Date `json:"due_date"`
+	Scope          []byte      `json:"scope"`
+	Status         string      `json:"status"`
+	TotalInvoices  int32       `json:"total_invoices"`
+	TotalNetMinor  int64       `json:"total_net_minor"`
+	Skipped        []byte      `json:"skipped"`
+	Error          *string     `json:"error"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+	FinishedAt     *time.Time  `json:"finished_at"`
+}
+
+type InvoiceLine struct {
+	ID                uuid.UUID `json:"id"`
+	TenantID          uuid.UUID `json:"tenant_id"`
+	InvoiceID         uuid.UUID `json:"invoice_id"`
+	FeeHeadID         uuid.UUID `json:"fee_head_id"`
+	Description       string    `json:"description"`
+	GrossMinor        int64     `json:"gross_minor"`
+	DiscountMinor     int64     `json:"discount_minor"`
+	NetMinor          int64     `json:"net_minor"`
+	DiscountBreakdown []byte    `json:"discount_breakdown"`
+	Sort              int32     `json:"sort"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
 type NumberSequence struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`

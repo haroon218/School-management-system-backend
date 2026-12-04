@@ -13,13 +13,16 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
+	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
 )
 
 // Service implements M07.
 type Service struct {
-	db    *pgxpool.Pool
-	clock clock.Clock
+	db      *pgxpool.Pool
+	clock   clock.Clock
+	numbers Numbers
+	jobs    *jobs.Queue
 }
 
 var (

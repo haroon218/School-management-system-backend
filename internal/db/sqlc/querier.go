@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
@@ -21,6 +22,10 @@ type Querier interface {
 	ActivateInvitedMembership(ctx context.Context, arg ActivateInvitedMembershipParams) (uuid.UUID, error)
 	ActiveFeeHeadIDs(ctx context.Context, arg ActiveFeeHeadIDsParams) ([]uuid.UUID, error)
 	ArchiveStudent(ctx context.Context, arg ArchiveStudentParams) error
+	BatchTotals(ctx context.Context, arg BatchTotalsParams) (BatchTotalsRow, error)
+	BillableEnrollments(ctx context.Context, arg BillableEnrollmentsParams) ([]BillableEnrollmentsRow, error)
+	// Fee heads already billed to a student (in a year, or ever when the year is NULL) on live invoices.
+	BilledHeads(ctx context.Context, arg BilledHeadsParams) ([]uuid.UUID, error)
 	ClassSubjectExists(ctx context.Context, arg ClassSubjectExistsParams) (bool, error)
 	ClearDefaultInstallmentPlan(ctx context.Context, arg ClearDefaultInstallmentPlanParams) error
 	ClearPrimaryContact(ctx context.Context, arg ClearPrimaryContactParams) error
@@ -39,6 +44,7 @@ type Querier interface {
 	// ── Clone a year's structure ────────────────────────────────────────────
 	CountYearSections(ctx context.Context, arg CountYearSectionsParams) (int32, error)
 	DecideStudentDiscount(ctx context.Context, arg DecideStudentDiscountParams) (int64, error)
+	DefaultInstallmentPlan(ctx context.Context, arg DefaultInstallmentPlanParams) ([]byte, error)
 	DeleteCalendarEvent(ctx context.Context, arg DeleteCalendarEventParams) error
 	DeleteClassLevel(ctx context.Context, arg DeleteClassLevelParams) (int64, error)
 	// Removes class subjects that are no longer in the curriculum.
@@ -65,12 +71,17 @@ type Querier interface {
 	ExpireInviteTokens(ctx context.Context, arg ExpireInviteTokensParams) error
 	FeeHeadInUse(ctx context.Context, arg FeeHeadInUseParams) (bool, error)
 	FeesClassBranch(ctx context.Context, arg FeesClassBranchParams) (uuid.UUID, error)
+	// ── Invoicing inputs ───────────────────────────────────────────────────
+	// A setting's value for a branch (branch override first, then tenant-wide).
+	FeesSetting(ctx context.Context, arg FeesSettingParams) ([]byte, error)
 	FeesStudent(ctx context.Context, arg FeesStudentParams) (FeesStudentRow, error)
 	FeesTermCount(ctx context.Context, arg FeesTermCountParams) (int32, error)
+	FeesTermStarts(ctx context.Context, arg FeesTermStartsParams) ([]pgtype.Date, error)
 	// M07 Fees & Billing.
 	// ── Lookups in other modules' tables (read-only, D022) ─────────────────
 	FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow, error)
 	FinishImportStep(ctx context.Context, arg FinishImportStepParams) error
+	FinishInvoiceBatch(ctx context.Context, arg FinishInvoiceBatchParams) error
 	GetAcademicYear(ctx context.Context, arg GetAcademicYearParams) (GetAcademicYearRow, error)
 	GetActiveAcademicYear(ctx context.Context, arg GetActiveAcademicYearParams) (GetActiveAcademicYearRow, error)
 	GetActiveMembership(ctx context.Context, arg GetActiveMembershipParams) (GetActiveMembershipRow, error)
@@ -92,6 +103,8 @@ type Querier interface {
 	GetInstallmentPlan(ctx context.Context, arg GetInstallmentPlanParams) (GetInstallmentPlanRow, error)
 	// ── Invites (auth_tokens, purpose = invite, meta.tenant_id) ─────────────
 	GetInviteToken(ctx context.Context, tokenHash []byte) (GetInviteTokenRow, error)
+	GetInvoice(ctx context.Context, arg GetInvoiceParams) (GetInvoiceRow, error)
+	GetInvoiceBatch(ctx context.Context, arg GetInvoiceBatchParams) (GetInvoiceBatchRow, error)
 	GetMember(ctx context.Context, arg GetMemberParams) (GetMemberRow, error)
 	GetMembershipByUser(ctx context.Context, arg GetMembershipByUserParams) (GetMembershipByUserRow, error)
 	GetNumberSequence(ctx context.Context, arg GetNumberSequenceParams) (GetNumberSequenceRow, error)
@@ -147,6 +160,10 @@ type Querier interface {
 	InsertImport(ctx context.Context, arg InsertImportParams) error
 	InsertInstallmentPlan(ctx context.Context, arg InsertInstallmentPlanParams) error
 	InsertInvitedMembership(ctx context.Context, arg InsertInvitedMembershipParams) error
+	InsertInvoice(ctx context.Context, arg InsertInvoiceParams) error
+	// ── Batches ────────────────────────────────────────────────────────────
+	InsertInvoiceBatch(ctx context.Context, arg InsertInvoiceBatchParams) error
+	InsertInvoiceLine(ctx context.Context, arg InsertInvoiceLineParams) error
 	InsertMembership(ctx context.Context, arg InsertMembershipParams) error
 	// ── Number sequences ────────────────────────────────────────────────────
 	InsertNumberSequence(ctx context.Context, arg InsertNumberSequenceParams) error
@@ -167,6 +184,7 @@ type Querier interface {
 	InsertUserRole(ctx context.Context, arg InsertUserRoleParams) error
 	InsertWeeklyOff(ctx context.Context, arg InsertWeeklyOffParams) error
 	IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
+	IsStaffChild(ctx context.Context, arg IsStaffChildParams) (bool, error)
 	ListAcademicYears(ctx context.Context, arg ListAcademicYearsParams) ([]ListAcademicYearsRow, error)
 	ListAcademicYearsSummary(ctx context.Context, tenantID uuid.UUID) ([]ListAcademicYearsSummaryRow, error)
 	// ── Audit log ───────────────────────────────────────────────────────────
@@ -205,6 +223,9 @@ type Querier interface {
 	ListImports(ctx context.Context, arg ListImportsParams) ([]ListImportsRow, error)
 	// ── Installment plans ──────────────────────────────────────────────────
 	ListInstallmentPlans(ctx context.Context, arg ListInstallmentPlansParams) ([]ListInstallmentPlansRow, error)
+	ListInvoiceBatches(ctx context.Context, arg ListInvoiceBatchesParams) ([]ListInvoiceBatchesRow, error)
+	ListInvoiceLines(ctx context.Context, arg ListInvoiceLinesParams) ([]ListInvoiceLinesRow, error)
+	ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]ListInvoicesRow, error)
 	ListMemberRoles(ctx context.Context, arg ListMemberRolesParams) ([]ListMemberRolesRow, error)
 	// M01 administration: users (memberships), invites, roles, audit log. All tenant-scoped (RLS).
 	// ── Members ─────────────────────────────────────────────────────────────
@@ -242,6 +263,8 @@ type Querier interface {
 	ListYearElectiveGroups(ctx context.Context, arg ListYearElectiveGroupsParams) ([]ListYearElectiveGroupsRow, error)
 	// Source rows for "clone from last year" (IDs are minted in Go, so the copy loops in the service).
 	ListYearSections(ctx context.Context, arg ListYearSectionsParams) ([]ListYearSectionsRow, error)
+	// ── Invoices ───────────────────────────────────────────────────────────
+	LiveInvoiceExists(ctx context.Context, arg LiveInvoiceExistsParams) (bool, error)
 	// Moves an import from one status to the next; 0 rows means it wasn't in `from` (a concurrent or stale request).
 	MoveImportStatus(ctx context.Context, arg MoveImportStatusParams) (int64, error)
 	// Takes the next number atomically. The most specific sequence wins: (branch, year) > (branch) > (tenant).
@@ -253,11 +276,14 @@ type Querier interface {
 	RevokeRefreshToken(ctx context.Context, arg RevokeRefreshTokenParams) (int64, error)
 	RevokeUserRefreshTokens(ctx context.Context, userID uuid.UUID) error
 	RevokeUserTenantRefreshTokens(ctx context.Context, arg RevokeUserTenantRefreshTokensParams) error
+	RuleDiscountTypes(ctx context.Context, tenantID uuid.UUID) ([]RuleDiscountTypesRow, error)
 	// ── Guardians ───────────────────────────────────────────────────────────
 	SearchGuardians(ctx context.Context, arg SearchGuardiansParams) ([]SearchGuardiansRow, error)
 	SetAcademicYearStatus(ctx context.Context, arg SetAcademicYearStatusParams) error
 	SetEmployeeStatus(ctx context.Context, arg SetEmployeeStatusParams) error
 	SetSectionClassTeacher(ctx context.Context, arg SetSectionClassTeacherParams) error
+	// The student and their active siblings (sharing any guardian), eldest admission first.
+	SiblingOrder(ctx context.Context, arg SiblingOrderParams) ([]uuid.UUID, error)
 	SlugExists(ctx context.Context, slug string) (bool, error)
 	SoftDeleteBuilding(ctx context.Context, arg SoftDeleteBuildingParams) error
 	SoftDeleteClass(ctx context.Context, arg SoftDeleteClassParams) error
@@ -265,6 +291,10 @@ type Querier interface {
 	SoftDeleteDesignation(ctx context.Context, arg SoftDeleteDesignationParams) error
 	SoftDeleteRoom(ctx context.Context, arg SoftDeleteRoomParams) error
 	SoftDeleteSubject(ctx context.Context, arg SoftDeleteSubjectParams) error
+	StartInvoiceBatch(ctx context.Context, arg StartInvoiceBatchParams) (int64, error)
+	// The student's category structure if there is one, else the class default.
+	StructureFor(ctx context.Context, arg StructureForParams) (uuid.UUID, error)
+	StudentGrantedDiscounts(ctx context.Context, arg StudentGrantedDiscountsParams) ([]StudentGrantedDiscountsRow, error)
 	StudentsBranchExists(ctx context.Context, arg StudentsBranchExistsParams) (bool, error)
 	StudentsClassBranch(ctx context.Context, arg StudentsClassBranchParams) (uuid.UUID, error)
 	StudentsHouseBranch(ctx context.Context, arg StudentsHouseBranchParams) (uuid.UUID, error)
@@ -302,6 +332,7 @@ type Querier interface {
 	UpsertPermissions(ctx context.Context, arg UpsertPermissionsParams) error
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
 	UpsertStudentGuardian(ctx context.Context, arg UpsertStudentGuardianParams) error
+	VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

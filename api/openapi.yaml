@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.11.0
+  version: 0.12.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1463,6 +1463,118 @@ paths:
       responses:
         "200": { description: Decided, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudentDiscount" } } } } } }
         "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/invoice-batches:
+    get:
+      tags: [fees]
+      summary: Latest 50 invoice batches (fees.invoice.view)
+      responses:
+        "200": { description: Batches, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/InvoiceBatch" } } } } } } }
+    post:
+      tags: [fees]
+      summary: Queue invoice generation for a period (fees.invoice.create)
+      description: Runs as a background job; poll GET /invoice-batches/{id}. Idempotent per student and period (already invoiced students are skipped).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/InvoicePeriod"
+                - type: object
+                  required: [branch_id, academic_year_id]
+                  properties:
+                    branch_id: { type: string, format: uuid }
+                    academic_year_id: { type: string, format: uuid }
+                    class_ids: { type: array, items: { type: string, format: uuid } }
+                    section_ids: { type: array, items: { type: string, format: uuid } }
+      responses:
+        "202": { description: Queued, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InvoiceBatch" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/invoice-batches/{id}:
+    get:
+      tags: [fees]
+      summary: Batch status, totals and skipped students (fees.invoice.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Batch, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InvoiceBatch" } } } } } }
+  /api/v1/invoices:
+    get:
+      tags: [fees]
+      summary: Invoices, newest first (fees.invoice.view)
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: student_id, in: query, schema: { type: string, format: uuid } }
+        - { name: batch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+        - { name: period, in: query, schema: { type: string, example: "2026-04" } }
+        - { name: status, in: query, schema: { type: string, enum: [issued, partially_paid, paid, void] } }
+        - { name: q, in: query, description: Invoice number, student name or admission number, schema: { type: string } }
+      responses:
+        "200":
+          description: Invoices
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/InvoiceSummary" } }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+  /api/v1/invoices/preview:
+    post:
+      tags: [fees]
+      summary: Compute a student's invoice for a period without issuing it (fees.invoice.view)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/InvoicePeriod"
+                - type: object
+                  required: [student_id, academic_year_id]
+                  properties:
+                    student_id: { type: string, format: uuid }
+                    academic_year_id: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Preview (skip_reason set when nothing would be billed)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      student_id: { type: string, format: uuid }
+                      fee_structure_id: { type: string, format: uuid, nullable: true }
+                      period_label: { type: string }
+                      issue_date: { type: string, format: date, nullable: true }
+                      due_date: { type: string, format: date, nullable: true }
+                      gross_minor: { type: integer, format: int64 }
+                      discount_minor: { type: integer, format: int64 }
+                      net_minor: { type: integer, format: int64 }
+                      lines: { type: array, items: { $ref: "#/components/schemas/InvoiceLine" } }
+                      skip_reason: { type: string }
+  /api/v1/invoices/{id}:
+    get:
+      tags: [fees]
+      summary: Invoice with lines (fees.invoice.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Invoice, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Invoice" } } } } } }
+  /api/v1/invoices/{id}/void:
+    post:
+      tags: [fees]
+      summary: Void an unpaid invoice (fees.invoice.void)
+      description: 422 invoice_has_payments if anything was paid or it is already void. The period can then be billed again.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string } } } } } }
+      responses:
+        "200": { description: Voided, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Invoice" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1490,6 +1602,84 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    InvoicePeriod:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, enum: [monthly, installment] }
+        month: { type: string, example: "2026-04", description: Required for monthly }
+        installment_seq: { type: integer, minimum: 1, description: Required for installment }
+        issue_date: { type: string, format: date, description: Defaults to today }
+        due_date: { type: string, format: date, description: "Monthly: overrides fees.invoice_due_day" }
+    InvoiceBatch:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid }
+        kind: { type: string, enum: [monthly, installment] }
+        period_label: { type: string, example: "2026-04 or I1" }
+        issue_date: { type: string, format: date }
+        scope: { type: object, properties: { class_ids: { type: array, items: { type: string, format: uuid } }, section_ids: { type: array, items: { type: string, format: uuid } } } }
+        status: { type: string, enum: [queued, running, done, failed] }
+        total_invoices: { type: integer }
+        total_net_minor: { type: integer, format: int64 }
+        skipped:
+          type: array
+          items:
+            type: object
+            properties:
+              student_id: { type: string, format: uuid }
+              student_name: { type: string }
+              reason: { type: string, enum: [no_fee_structure, billed_monthly, billed_by_installment, nothing_due, no_such_installment] }
+        error: { type: string, nullable: true }
+        created_by: { type: string, format: uuid, nullable: true }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time, nullable: true }
+    InvoiceSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid }
+        student_id: { type: string, format: uuid }
+        student_name: { type: string }
+        admission_no: { type: string }
+        batch_id: { type: string, format: uuid, nullable: true }
+        number: { type: string, example: INV-00001 }
+        period_label: { type: string }
+        issue_date: { type: string, format: date }
+        due_date: { type: string, format: date }
+        gross_minor: { type: integer, format: int64 }
+        discount_minor: { type: integer, format: int64 }
+        fine_minor: { type: integer, format: int64 }
+        net_minor: { type: integer, format: int64 }
+        paid_minor: { type: integer, format: int64 }
+        balance_minor: { type: integer, format: int64 }
+        status: { type: string, enum: [issued, partially_paid, paid, void] }
+        created_at: { type: string, format: date-time }
+    InvoiceLine:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        fee_head_id: { type: string, format: uuid }
+        fee_head_code: { type: string }
+        description: { type: string }
+        gross_minor: { type: integer, format: int64 }
+        discount_minor: { type: integer, format: int64 }
+        net_minor: { type: integer, format: int64 }
+        discount_breakdown: { type: array, items: { type: object, properties: { discount_type_id: { type: string, format: uuid }, name: { type: string }, amount_minor: { type: integer, format: int64 } } } }
+    Invoice:
+      allOf:
+        - $ref: "#/components/schemas/InvoiceSummary"
+        - type: object
+          properties:
+            enrollment_id: { type: string, format: uuid }
+            fee_structure_id: { type: string, format: uuid, nullable: true }
+            voided_reason: { type: string, nullable: true }
+            voided_by: { type: string, format: uuid, nullable: true }
+            voided_at: { type: string, format: date-time, nullable: true }
+            lines: { type: array, items: { $ref: "#/components/schemas/InvoiceLine" } }
     DiscountTypeInput:
       type: object
       properties:

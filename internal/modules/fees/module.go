@@ -6,6 +6,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/deps"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
+	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 )
 
 // Module wires the Fees & Billing module.
@@ -15,15 +16,17 @@ type Module struct {
 }
 
 // New builds the module.
-func New(d deps.Deps) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock}
+func New(d deps.Deps, numbers Numbers) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, jobs: d.Jobs}
+	jobs.Register(d.Jobs, &batchWorker{svc: svc})
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 
 // PublicRoutes: none.
 func (m *Module) PublicRoutes(chi.Router) {}
 
-// Routes mounts /fee-heads, /fee-structures, /installment-plans, /discount-types and /student-discounts.
+// Routes mounts /fee-heads, /fee-structures, /installment-plans, /discount-types, /student-discounts,
+// /invoice-batches and /invoices.
 func (m *Module) Routes(r chi.Router) {
 	view := auth.Require(httpx.Error, "fees.setup.view")
 	manage := auth.Require(httpx.Error, "fees.setup.manage")
@@ -58,6 +61,19 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(approve).Post("/{id}/approve", m.h.decide("approve"))
 		r.With(approve).Post("/{id}/reject", m.h.decide("reject"))
 		r.With(approve).Post("/{id}/revoke", m.h.decide("revoke"))
+	})
+	invView := auth.Require(httpx.Error, "fees.invoice.view")
+	invCreate := auth.Require(httpx.Error, "fees.invoice.create")
+	r.Route("/invoice-batches", func(r chi.Router) {
+		r.With(invView).Get("/", m.h.listBatches)
+		r.With(invCreate).Post("/", m.h.createBatch)
+		r.With(invView).Get("/{id}", m.h.getBatch)
+	})
+	r.Route("/invoices", func(r chi.Router) {
+		r.With(invView).Get("/", m.h.listInvoices)
+		r.With(invView).Post("/preview", m.h.previewInvoice)
+		r.With(invView).Get("/{id}", m.h.getInvoice)
+		r.With(auth.Require(httpx.Error, "fees.invoice.void")).Post("/{id}/void", m.h.voidInvoice)
 	})
 	r.With(manage).Patch("/installment-plans/{id}", m.h.updatePlan)
 	r.With(manage).Delete("/installment-plans/{id}", m.h.deletePlan)
