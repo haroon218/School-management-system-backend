@@ -414,6 +414,26 @@ type Querier interface {
 	OverdueInvoicesForUpdate(ctx context.Context, arg OverdueInvoicesForUpdateParams) ([]OverdueInvoicesForUpdateRow, error)
 	PaymentByIdempotencyKey(ctx context.Context, arg PaymentByIdempotencyKeyParams) (uuid.UUID, error)
 	PaymentCreditForUpdate(ctx context.Context, arg PaymentCreditForUpdateParams) (PaymentCreditForUpdateRow, error)
+	// term_id = uuid.Nil → the whole-year grades (term_id IS NULL).
+	RcCoGrades(ctx context.Context, arg RcCoGradesParams) ([]RcCoGradesRow, error)
+	// Subject percentages of the component exams, for an aggregation report card's per-exam columns.
+	RcComponentSubjects(ctx context.Context, arg RcComponentSubjectsParams) ([]RcComponentSubjectsRow, error)
+	RcDeleteCoGrades(ctx context.Context, arg RcDeleteCoGradesParams) error
+	RcExamNames(ctx context.Context, arg RcExamNamesParams) ([]RcExamNamesRow, error)
+	// School, branch and year for a report card header.
+	RcHeader(ctx context.Context, arg RcHeaderParams) (RcHeaderRow, error)
+	RcInsertCoGrades(ctx context.Context, arg RcInsertCoGradesParams) error
+	// Classes of a branch in promotion order, for promotion suggestions.
+	RcNextClass(ctx context.Context, arg RcNextClassParams) ([]RcNextClassRow, error)
+	// M10 report cards and co-scholastic grades (2.4 part 2).
+	RcSection(ctx context.Context, arg RcSectionParams) (RcSectionRow, error)
+	RcSectionStudents(ctx context.Context, arg RcSectionStudentsParams) ([]RcSectionStudentsRow, error)
+	RcSetting(ctx context.Context, arg RcSettingParams) ([]byte, error)
+	// The exam or aggregation behind results: names, term and component exams.
+	RcSourceInfo(ctx context.Context, arg RcSourceInfoParams) (RcSourceInfoRow, error)
+	// Student details for report cards.
+	RcStudents(ctx context.Context, arg RcStudentsParams) ([]RcStudentsRow, error)
+	RcTermOf(ctx context.Context, arg RcTermOfParams) (RcTermOfRow, error)
 	RecordLoginFailure(ctx context.Context, arg RecordLoginFailureParams) error
 	RecordLoginSuccess(ctx context.Context, id uuid.UUID) error
 	// Unpaid balances by days past due on the given day.
@@ -482,6 +502,7 @@ type Querier interface {
 	StartInvoiceBatch(ctx context.Context, arg StartInvoiceBatchParams) (int64, error)
 	// The student's category structure if there is one, else the class default.
 	StructureFor(ctx context.Context, arg StructureForParams) (uuid.UUID, error)
+	StuTenantTimezone(ctx context.Context, tenantID uuid.UUID) (string, error)
 	StudentCreditBalance(ctx context.Context, arg StudentCreditBalanceParams) (int64, error)
 	StudentGrantedDiscounts(ctx context.Context, arg StudentGrantedDiscountsParams) ([]StudentGrantedDiscountsRow, error)
 	StudentsBranchExists(ctx context.Context, arg StudentsBranchExistsParams) (bool, error)

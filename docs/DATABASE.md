@@ -210,7 +210,7 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 **result_aggregations** — `branch_id`, `academic_year_id`, `name` (Final Result 2026), `class_ids uuid[]`, `components jsonb` (`[{"exam_id":..,"weight":30}]`), `grading_scale_id`, `status text CHECK(draft|computed|published|locked)`, `computed_at?`, `published_at?`
 **results** — `exam_id?` XOR `aggregation_id?`, `enrollment_id`, `class_id`, `section_id?` (snapshot), `failed_subjects int`, `total_obtained numeric(8,2)`, `total_max numeric(8,2)`, `percentage numeric(5,2)`, `grade text?`, `gpa numeric(3,2)?`, `result text CHECK(pass|fail|compartment|withheld)`, `section_rank int?`, `class_rank int?`, `attendance_percent numeric(5,2)?`, `teacher_remarks?`, `principal_remarks?`, `published_at?`
 **result_subjects** — `result_id`, `subject_id`, `mode` (marks|grade), `status` (sat|absent|exempt|missing), `obtained?`, `max?`, `pass_marks?`, `percentage?`, `grade?`, `grade_point?`, `is_pass bool` (D036); `exams` also gains `computed_at?`, `published_at?`
-**co_scholastic_grades** — `enrollment_id`, `term_id`, `area text` (Discipline, Art …), `grade`
+**co_scholastic_grades** — `enrollment_id`, `term_id?` (NULL = whole year), `area text` (from the `exams.co_scholastic` setting), `grade`, `entered_by`, `UQ NULLS NOT DISTINCT (enrollment_id, term_id, area)` (D037)
 
 ---
 

@@ -18,6 +18,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
+	"github.com/haroon218/school-management-system-backend/internal/core/pdf"
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
 )
 
@@ -25,6 +26,7 @@ import (
 type Service struct {
 	db    *pgxpool.Pool
 	clock clock.Clock
+	pdf   pdf.Renderer
 }
 
 var (

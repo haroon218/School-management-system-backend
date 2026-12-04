@@ -117,7 +117,7 @@ func (s *Service) Enroll(ctx context.Context, p *auth.Principal, studentID uuid.
 		if st.Status != "active" {
 			return apperr.Rule("student_inactive", "Only active students can be enrolled.")
 		}
-		pl, err := preparePlacement(in, s.clock.Now().UTC().Truncate(24*time.Hour))
+		pl, err := preparePlacement(in, s.localToday(ctx, q, p.TenantID))
 		if err != nil {
 			return err
 		}

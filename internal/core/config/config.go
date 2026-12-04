@@ -47,6 +47,9 @@ type Config struct {
 	S3AccessKey string `env:"S3_ACCESS_KEY"`
 	S3SecretKey string `env:"S3_SECRET_KEY"`
 	S3UseSSL    bool   `env:"S3_USE_SSL" envDefault:"true"`
+
+	// GotenbergURL renders PDFs (report cards); empty disables PDF downloads.
+	GotenbergURL string `env:"GOTENBERG_URL"`
 }
 
 // IsProduction reports whether the app runs in production.

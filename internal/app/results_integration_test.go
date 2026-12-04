@@ -4,6 +4,7 @@ package app
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -295,5 +296,67 @@ func TestResults(t *testing.T) {
 	if agg.Status != "draft" || !rs.Stale {
 		t.Fatalf("edited: %+v %+v", agg, rs)
 	}
+
+	// Promotion suggestions need computed results; Grade 2 is the last class here, so passes graduate.
+	expect(t, a.do("GET", "/exams/aggregations/"+aid+"/promotion", tok, nil, nil), 409, "stale aggregation")
+	expect(t, a.do("POST", "/exams/aggregations/"+aid+"/compute", tok, nil, nil), 200, "recompute aggregation")
+	var promo []struct {
+		FullName   string `json:"full_name"`
+		Suggestion string
+	}
+	expect(t, a.do("GET", "/exams/aggregations/"+aid+"/promotion", ctTok, nil, &promo), 200, "promotion")
+	if len(promo) != 4 || promo[0].Suggestion != "graduate" {
+		t.Fatalf("promotion: %+v", promo)
+	}
+
+	// Co-scholastic grades: the class teacher grades their own section from the configured areas and grades.
+	coPath := "/exams/co-scholastic?section_id=" + secA.ID.String()
+	var co struct {
+		Areas    []string
+		Grades   []string
+		Editable bool
+		Students []struct {
+			EnrollmentID uuid.UUID `json:"enrollment_id"`
+			Grades       map[string]string
+		}
+	}
+	expect(t, a.do("GET", coPath, ctTok, nil, &co), 200, "co sheet")
+	if !co.Editable || len(co.Areas) != 5 || len(co.Students) != 2 {
+		t.Fatalf("co sheet: %+v", co)
+	}
+	first := co.Students[0].EnrollmentID
+	coBody := func(sec uuid.UUID, grades map[string]string) map[string]any {
+		return map[string]any{"section_id": sec, "records": []map[string]any{{"enrollment_id": first, "grades": grades}}}
+	}
+	expect(t, a.do("PUT", "/exams/co-scholastic", ctTok, coBody(secA.ID, map[string]string{"Discipline": "Z"}), nil), 422, "unknown grade")
+	expect(t, a.do("PUT", "/exams/co-scholastic", ctTok, coBody(secA.ID, map[string]string{"Cooking": "A"}), nil), 422, "unknown area")
+	expect(t, a.do("PUT", "/exams/co-scholastic", ctTok, coBody(secB.ID, map[string]string{"Discipline": "A"}), nil), 403, "other section")
+	expect(t, a.do("PUT", "/exams/co-scholastic", ctTok, coBody(secA.ID, map[string]string{"Discipline": "A", "Sports": "B"}), &co), 200, "grade")
+	if co.Students[0].Grades["Sports"] != "B" {
+		t.Fatalf("co grades: %+v", co.Students[0])
+	}
+
+	// Report cards: JSON for one result, PDFs for one result and a whole section.
+	var card struct {
+		Title     string
+		Published bool
+		Result    struct {
+			FullName string `json:"full_name"`
+		}
+		CoScholastic []struct{ Area, Grade string } `json:"co_scholastic"`
+	}
+	expect(t, a.do("GET", "/exams/results/"+ali+"/report-card", ctTok, nil, &card), 200, "report card")
+	if card.Title != "Mid-term" || !card.Published || card.Result.FullName != "Ali" {
+		t.Fatalf("card: %+v", card)
+	}
+	for _, path := range []string{"/exams/results/" + ali + "/report-card.pdf",
+		"/exams/" + mid + "/report-cards.pdf?section_id=" + secA.ID.String(),
+		"/exams/aggregations/" + aid + "/report-cards.pdf?section_id=" + secB.ID.String()} {
+		rec := a.do("GET", path, tok, nil, nil)
+		if rec.Code != 200 || rec.Header().Get("Content-Type") != "application/pdf" || !strings.HasPrefix(rec.Body.String(), "%PDF") {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Header())
+		}
+	}
+	expect(t, a.do("GET", "/exams/"+final+"/report-cards.pdf", tok, nil, nil), 400, "section required")
 	expect(t, a.do("DELETE", "/exams/aggregations/"+aid, tok, nil, nil), 204, "delete")
 }

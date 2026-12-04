@@ -21,6 +21,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
 	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
+	"github.com/haroon218/school-management-system-backend/internal/core/pdf"
 	"github.com/haroon218/school-management-system-backend/internal/core/storage"
 	"github.com/haroon218/school-management-system-backend/internal/modules/academics"
 	"github.com/haroon218/school-management-system-backend/internal/modules/attendance"
@@ -86,7 +87,10 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 
 	d := deps.Deps{
 		Cfg: cfg, Log: log, DB: pool, Tokens: tokens, Clock: clock.System{}, Mailer: mailer.Log{L: log},
-		Jobs: jobs.New(pool, log), Storage: store,
+		Jobs: jobs.New(pool, log), Storage: store, PDF: pdf.New(cfg.GotenbergURL),
+	}
+	if _, off := d.PDF.(pdf.Disabled); off {
+		log.Warn("GOTENBERG_URL not set: PDF downloads are disabled")
 	}
 	mods, err := modules(ctx, d)
 	if err != nil {

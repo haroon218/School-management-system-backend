@@ -117,6 +117,30 @@ func intRange(lo, hi int) func(json.RawMessage) bool {
 	}
 }
 
+// isCoScholastic checks exams.co_scholastic: {areas: up to 12 distinct names ≤ 40 chars, grades: 1–10 distinct
+// labels ≤ 8 chars}.
+func isCoScholastic(raw json.RawMessage) bool {
+	var v struct {
+		Areas  []string `json:"areas"`
+		Grades []string `json:"grades"`
+	}
+	if json.Unmarshal(raw, &v) != nil || len(v.Areas) > 12 || len(v.Grades) == 0 || len(v.Grades) > 10 {
+		return false
+	}
+	distinct := func(xs []string, maxLen int) bool {
+		seen := map[string]bool{}
+		for _, x := range xs {
+			k := strings.ToLower(strings.TrimSpace(x))
+			if k == "" || len(x) > maxLen || seen[k] {
+				return false
+			}
+			seen[k] = true
+		}
+		return true
+	}
+	return distinct(v.Areas, 40) && distinct(v.Grades, 8)
+}
+
 // isLateFeePolicy checks fees.late_fee_policy: {enabled, grace_days 0..365, type fixed|per_day|percentage,
 // amount_minor ≥ 0, percent 0..100 (up to 2 decimals), max_amount_minor ≥ 0}.
 func isLateFeePolicy(raw json.RawMessage) bool {
@@ -158,6 +182,9 @@ var settingsRegistry = []settingDef{
 			{"min": 90, "grade": "A+"}, {"min": 80, "grade": "A"}, {"min": 70, "grade": "B"},
 			{"min": 60, "grade": "C"}, {"min": 50, "grade": "D"}, {"min": 0, "grade": "F"}}}, false, isObject},
 	{"exams.compartment_max_subjects", "Students who fail up to this many subjects get a compartment (supplementary) result instead of fail; 0 turns compartments off.", 0, true, intRange(0, 5)},
+	{"exams.co_scholastic", "Co-scholastic areas graded on report cards, and the grades they take.", map[string]any{
+		"areas":  []string{"Discipline", "Punctuality", "Neatness", "Participation", "Sports"},
+		"grades": []string{"A", "B", "C", "D", "E"}}, false, isCoScholastic},
 	{"fees.late_fee_policy", "Late fee after the due date.", map[string]any{
 		"enabled": false, "grace_days": 0, "type": "fixed", "amount_minor": 0}, true, isLateFeePolicy},
 	{"fees.invoice_due_day", "Day of month monthly invoices fall due.", 10, true, intRange(1, 28)},

@@ -16,7 +16,7 @@ type Module struct {
 
 // New builds the module.
 func New(d deps.Deps) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock}
+	svc := &Service{db: d.DB, clock: d.Clock, pdf: d.PDF}
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 
@@ -53,6 +53,12 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(approve).Post("/papers/{id}/sections/{sectionId}/return", m.h.returnSheet)
 		r.With(results).Get("/results/{id}", m.h.result)
 		r.With(remark).Put("/results/{id}/remarks", m.h.setRemarks)
+		r.With(results).Get("/results/{id}/report-card", m.h.reportCard)
+		r.With(results).Get("/results/{id}/report-card.pdf", m.h.reportCardPDF)
+		r.With(results).Get("/co-scholastic", m.h.coScholastic)
+		r.With(remark).Put("/co-scholastic", m.h.saveCoScholastic)
+		r.With(results).Get("/aggregations/{id}/report-cards.pdf", m.h.sectionCardsPDF(false))
+		r.With(results).Get("/aggregations/{id}/promotion", m.h.promotion)
 		r.With(results).Get("/aggregations", m.h.aggregations)
 		r.With(manageResults).Post("/aggregations", m.h.createAggregation)
 		r.With(manageResults).Put("/aggregations/{id}", m.h.updateAggregation)
@@ -71,6 +77,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(manage).Put("/{id}/papers", m.h.savePapers)
 		r.With(approve).Post("/{id}/approve-all", m.h.approveAll)
 		r.With(results).Get("/{id}/results", m.h.examResults)
+		r.With(results).Get("/{id}/report-cards.pdf", m.h.sectionCardsPDF(true))
 		r.With(manageResults).Post("/{id}/results/compute", m.h.computeExam)
 		for _, a := range []string{"publish", "unpublish", "lock", "reopen"} {
 			r.With(manageResults).Post("/{id}/results/"+a, m.h.examResultAction(a))

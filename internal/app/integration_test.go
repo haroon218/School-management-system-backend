@@ -25,6 +25,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/deps"
 	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
+	"github.com/haroon218/school-management-system-backend/internal/core/pdf"
 	"github.com/haroon218/school-management-system-backend/internal/core/storage"
 	"github.com/haroon218/school-management-system-backend/internal/testutil/testdb"
 )
@@ -84,7 +85,7 @@ func newTestAPI(t *testing.T) *testAPI {
 	q := jobs.New(db.Pool, log)
 	q.PollInterval = 50 * time.Millisecond
 	store := storage.NewMemory()
-	d := deps.Deps{Cfg: cfg, Log: log, DB: db.Pool, Tokens: tokens, Clock: clock.System{}, Mailer: mail, Jobs: q, Storage: store}
+	d := deps.Deps{Cfg: cfg, Log: log, DB: db.Pool, Tokens: tokens, Clock: clock.System{}, Mailer: mail, Jobs: q, Storage: store, PDF: pdf.Fake{}}
 	mods, err := modules(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)

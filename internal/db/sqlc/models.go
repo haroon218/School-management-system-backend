@@ -214,6 +214,18 @@ type ClassSubject struct {
 	UpdatedAt       time.Time      `json:"updated_at"`
 }
 
+type CoScholasticGrade struct {
+	ID           uuid.UUID  `json:"id"`
+	TenantID     uuid.UUID  `json:"tenant_id"`
+	EnrollmentID uuid.UUID  `json:"enrollment_id"`
+	TermID       *uuid.UUID `json:"term_id"`
+	Area         string     `json:"area"`
+	Grade        string     `json:"grade"`
+	EnteredBy    *uuid.UUID `json:"entered_by"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
 type CreditApplication struct {
 	ID          uuid.UUID `json:"id"`
 	TenantID    uuid.UUID `json:"tenant_id"`

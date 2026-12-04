@@ -4,7 +4,7 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 2 · 2.4 part 2 — Report cards & promotion (M10)**: report-card PDFs (HTML template → Gotenberg, single + per-section batch via a River job stored in files), co-scholastic grades (`co_scholastic_grades`), promotion suggestions from a published aggregation (pass → promote, compartment/fail → review/detain) for the M04 promotion wizard. Part 1 (results computation, ranks, aggregations, remarks, publish/lock) is done (D036). Frontend: F2.3 done; F2.4 results screens can build against part 1.
+**Phase 2 · 2.5 Communication (M12)**: notices (audience by branch/class/section/role/users, attachments, scheduled publish, read receipts), message templates, an outbox (email now via the mailer; SMS/push providers behind interfaces), parent notifications on events (absence, fee due, result published — hook into `exams.results.publish`). Read `docs/product/MODULES.md ## M12` + `docs/DATABASE.md ## M12`. Also pending: the M04 year-end promotion wizard (applies `/exams/aggregations/{id}/promotion` suggestions), and fees still default issue/overdue dates to the UTC date (use `clock.DateIn` with the tenant zone, as students now do). Frontend: F2.4 results & report-card screens can build against 2.4.
 
 ## Status by phase
 
@@ -48,7 +48,7 @@
 | 2.2 | Timetable: periods, slots, teacher/room clash checks, section & teacher views | M09 | ✅ |
 | 2.2b | Per-period attendance on the timetable (`attendance.mode=period`) | M08 | ✅ |
 | 2.3 | Exams: exam types, schedules, marks entry (per subject/component), grading | M10 | ✅ |
-| 2.4 | Results & report cards (PDF via Gotenberg job), promotion rules — part 1 results ✅, part 2 report cards/promotion ⬜ | M10 | 🟡 |
+| 2.4 | Results & report cards (PDF via Gotenberg), co-scholastic grades, promotion suggestions | M10 | ✅ |
 | 2.5 | Communication: notices, SMS/email/push outbox, templates, parent notifications | M12 | ⬜ |
 | 2.6 | Admissions pipeline: enquiry → application → test → offer → admit | M05 | ⬜ |
 | 2.7 | Documents & certificates (templates, numbering, student documents on files) | M22 | ⬜ |
@@ -63,7 +63,9 @@ class_levels, classes, sections, subjects, elective_groups, class_subjects, hous
 student_electives, student_documents, student_transfers, imports, fee_heads, fee_structures,
 fee_structure_lines, installment_plans, discount_types, student_discounts, invoice_batches, invoices, invoice_lines,
 payments, payment_allocations, student_credits, credit_applications, invoice_fines, attendance_sessions,
-attendance_records, staff_attendance, bell_schedules, periods, timetables, timetable_slots, substitutions` (+ River: `river_*`)
+attendance_records, staff_attendance, bell_schedules, periods, timetables, timetable_slots, substitutions,
+grading_scales, grading_scale_bands, assessment_types, exams, exam_classes, exam_papers, paper_invigilators, mark_sheets, marks,
+result_aggregations, results, result_subjects, co_scholastic_grades` (+ River: `river_*`)
 
 ## Implemented endpoints
 `GET /healthz`, `GET /readyz` ·
@@ -77,8 +79,10 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/files/uploads`, `/files/{id}` (+ `/complete`, DELETE) (files) ·
 `/attendance/daily`, `/attendance/sections/{id}` (+ `/register`), `/attendance/students/{id}`, `/staff-attendance` (attendance) ·
 `/timetable/lookups`, `/timetable/bell-schedules` (+ `/{id}`), `/timetable/sections/{id}` (+ `/draft`, `/publish`), `/timetable/teachers/{id}`, `/timetable/rooms/{id}`, `/timetable/substitutions` (+ `/candidates`, `/{id}`) (timetable)
+`/exams` (+ `/lookups`, `/grading-scales`, `/assessment-types`, `/mark-sheets`, `/papers/{id}/sections/{sectionId}` + submit/approve/return, `/{id}` + `/status`, `/papers`, `/approve-all`, `/results` + compute/publish/unpublish/lock/reopen, `/report-cards.pdf`), `/exams/results/{id}` (+ `/remarks`, `/report-card`, `.pdf`), `/exams/aggregations` (+ `/{id}`, `/results`, `/compute`, publish/unpublish/lock, `/report-cards.pdf`, `/promotion`), `/exams/co-scholastic` (exams)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 2.4 part 2 Report cards (M10): `core/pdf` (Gotenberg HTML→PDF client, `GOTENBERG_URL`, Disabled/Fake), migration 00021 `co_scholastic_grades` + setting `exams.co_scholastic`; `GET|PUT /exams/co-scholastic`, `GET /exams/results/{id}/report-card` (+ `.pdf`), `GET /exams/{id}/report-cards.pdf?section_id=`, `GET /exams/aggregations/{id}/report-cards.pdf`, `GET /exams/aggregations/{id}/promotion` (D037). Fixed: admission/enrollment dates defaulted to the UTC date instead of the school's (`clock.DateIn`); this broke the attendance test in the evening UTC. Unit + integration tests green.
 - 2026-12-04 — 2.4 part 1 Results (M10): migration 00020 (`result_aggregations`, `results`, `result_subjects`, `exams.computed_at/published_at`; 3 `exams.results.*` permissions granted to system roles), setting `exams.compartment_max_subjects`; `calc.go` (totals, grade/GPA, pass/compartment/fail/withheld, competition ranks per section and class, weighted means), `GET /exams/{id}/results`, `POST …/results/compute|publish|unpublish|lock|reopen`, `GET /exams/results/{id}`, `PUT …/remarks` (class teacher / principal), aggregations CRUD + `/results`, `/compute`, `/publish|unpublish|lock` (D036). Unit + integration tests green.
 - 2026-12-04 — `GET /timetable/lookups` (sections, staff, rooms, teacher assignments for a branch/year under timetable.view, so teachers without hr.employee.view can use the timetable screens).
 - 2026-12-04 — 2.2b Per-period attendance: migration 00018 (`attendance_day_sessions` view, security_invoker: daily register else the first period), `GET|PUT /attendance/sections/{id}` take `period_id` (lesson of the timetable in effect; lesson teacher or substitute may mark), response adds `mode`, `lessons`, `period`; day-level figures and the dashboard read the view (D034). Integration test extended.

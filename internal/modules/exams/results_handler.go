@@ -1,6 +1,7 @@
 package exams
 
 import (
+	"mime"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -203,4 +204,108 @@ func (h *handler) aggregationAction(action string) http.HandlerFunc {
 		out, err := h.svc.AggregationAction(r.Context(), auth.MustPrincipal(r.Context()), id, action, audit.MetaFrom(r))
 		reply(w, r, http.StatusOK, out, err)
 	}
+}
+
+type coRequest struct {
+	SectionID string  `json:"section_id" validate:"required,uuid"`
+	TermID    *string `json:"term_id" validate:"omitempty,uuid"`
+	Records   []struct {
+		EnrollmentID string            `json:"enrollment_id" validate:"required,uuid"`
+		Grades       map[string]string `json:"grades"`
+	} `json:"records" validate:"required,max=200,dive"`
+}
+
+func sendPDF(w http.ResponseWriter, r *http.Request, b []byte, name string, err error) {
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(b)
+}
+
+func (h *handler) reportCard(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Result")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.ReportCard(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) reportCardPDF(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Result")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	b, name, err := h.svc.ReportCardPDF(r.Context(), auth.MustPrincipal(r.Context()), id)
+	sendPDF(w, r, b, name, err)
+}
+
+func (h *handler) sectionCardsPDF(exam bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		what := "Aggregation"
+		if exam {
+			what = "Exam"
+		}
+		id, err := urlID(r, "id", what)
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		sec, err := queryUUID(r, "section_id")
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		examID, aggID := id, uuid.Nil
+		if !exam {
+			examID, aggID = uuid.Nil, id
+		}
+		b, name, err := h.svc.SectionReportCardsPDF(r.Context(), auth.MustPrincipal(r.Context()), examID, aggID, sec)
+		sendPDF(w, r, b, name, err)
+	}
+}
+
+func (h *handler) coScholastic(w http.ResponseWriter, r *http.Request) {
+	sec, err := queryUUID(r, "section_id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	term, err := optUUID(r, "term_id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.CoScholastic(r.Context(), auth.MustPrincipal(r.Context()), sec, nilUUID(term))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) saveCoScholastic(w http.ResponseWriter, r *http.Request) {
+	var req coRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	recs := make([]CoRecord, len(req.Records))
+	for i, rc := range req.Records {
+		recs[i] = CoRecord{EnrollmentID: uuid.MustParse(rc.EnrollmentID), Grades: rc.Grades}
+	}
+	out, err := h.svc.SaveCoScholastic(r.Context(), auth.MustPrincipal(r.Context()), uuid.MustParse(req.SectionID),
+		ptrID(req.TermID), recs, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) promotion(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Aggregation")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.Promotion(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
 }

@@ -2506,6 +2506,66 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
+  /api/v1/exams/results/{id}/report-card:
+    get:
+      tags: [exams]
+      summary: "Report card data for one result: school header, student, subjects, per-exam columns for aggregations, co-scholastic grades, remarks (exams.results.view | .manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ReportCard" } } } } } }
+  /api/v1/exams/results/{id}/report-card.pdf:
+    get:
+      tags: [exams]
+      summary: "One report card as PDF (Gotenberg) (exams.results.view | .manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+        "503": { description: "pdf_unavailable (GOTENBERG_URL not set)" }
+  /api/v1/exams/{id}/report-cards.pdf:
+    get:
+      tags: [exams]
+      summary: "Report cards of a section for an exam, one page each (exams.results.view | .manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: section_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+        "503": { description: "pdf_unavailable (GOTENBERG_URL not set)" }
+  /api/v1/exams/aggregations/{id}/report-cards.pdf:
+    get:
+      tags: [exams]
+      summary: "Report cards of a section for a weighted aggregation (exams.results.view | .manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: section_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+        "503": { description: "pdf_unavailable (GOTENBERG_URL not set)" }
+  /api/v1/exams/aggregations/{id}/promotion:
+    get:
+      tags: [exams]
+      summary: "Promotion suggestions from a computed aggregation: promote | graduate | detain | review, with the next class by order (exams.results.view | .manage). 409 not_computed"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/PromotionSuggestion" } } } } } } }
+  /api/v1/exams/co-scholastic:
+    get:
+      tags: [exams]
+      summary: "Co-scholastic grade sheet of a section for a term (or the year without term_id); areas and grades come from the exams.co_scholastic setting (exams.results.view | .manage)"
+      parameters:
+        - { name: section_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: term_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/CoSheet" } } } } } }
+    put:
+      tags: [exams]
+      summary: "Replace the co-scholastic grades of the given students (section class teacher with exams.results.remark, or exams.results.manage); a blank grade clears an area"
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [section_id, records], properties: { section_id: { type: string, format: uuid }, term_id: { type: string, format: uuid, nullable: true }, records: { type: array, items: { type: object, properties: { enrollment_id: { type: string, format: uuid }, grades: { type: object, additionalProperties: { type: string } } } } } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/CoSheet" } } } } } }
   /api/v1/exams/mark-sheets:
     get:
       tags: [exams]
@@ -2641,6 +2701,15 @@ components:
     AggregationList:
       type: object
       description: items[] (Aggregation) and exams[] (id, name, status, default_weight, class_ids).
+    ReportCard:
+      type: object
+      description: school (name, motto, affiliation, branch, address, phone, email, principal_name), title, academic_year_name, term_name, published, dob, guardian_name, class_teacher_name, result (StudentResult), columns [{exam_id, name, weight}] and component_scores {subject_id → [percentage|null per column]} for aggregations, co_scholastic [{area, grade}].
+    CoSheet:
+      type: object
+      description: section_id, section_name, class_name, term_id, areas[], grades[], editable, students [{enrollment_id, full_name, admission_no, roll_no, grades {area → grade}}].
+    PromotionSuggestion:
+      type: object
+      description: enrollment_id, student_id, full_name, admission_no, roll_no, class_id, class_name, section_name, result, percentage, class_rank, suggestion (promote|graduate|detain|review), reason, next_class_id, next_class_name.
     MarkSheet:
       type: object
       description: exam, paper (max/pass marks, components, assessment_mode), section, status (draft|submitted|approved), editable, edit_block, can_submit, can_approve, grades (exam scale bands), students[] and summary (entered, absent, exempt, passed, failed, average, highest, lowest).

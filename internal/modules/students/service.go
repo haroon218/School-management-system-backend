@@ -219,6 +219,12 @@ func (s *Service) CreateStudent(ctx context.Context, p *auth.Principal, in stude
 	return out, err
 }
 
+// localToday is today's date in the school's time zone.
+func (s *Service) localToday(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) time.Time {
+	tz, _ := q.StuTenantTimezone(ctx, tenantID)
+	return clock.DateIn(s.clock.Now(), tz)
+}
+
 // admit validates and inserts one student (with guardians and enrollment) inside tx. Used by CreateStudent
 // and the CSV import, so both apply exactly the same rules.
 func (s *Service) admit(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth.Principal, in studentRequest) (uuid.UUID, error) {
@@ -229,12 +235,12 @@ func (s *Service) admit(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth
 	if !p.CanAccessBranch(branchID) {
 		return uuid.Nil, errBranchScope
 	}
-	now := s.clock.Now().UTC()
+	now := s.localToday(ctx, q, p.TenantID)
 	pr := profile{
 		first: strings.TrimSpace(in.FirstName), last: strings.TrimSpace(in.LastName), gender: in.Gender,
 		blood: in.BloodGroup, nationalID: trimPtr(in.NationalID), religion: trimPtr(in.Religion),
 		nationality: trimPtr(in.Nationality), prevSchool: trimPtr(in.PreviousSchool), notes: trimPtr(in.MedicalNotes),
-		category: trimPtr(in.Category), admission: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC),
+		category: trimPtr(in.Category), admission: now,
 	}
 	if pr.dob, err = parseDate("dob", in.DOB); err != nil {
 		return uuid.Nil, err

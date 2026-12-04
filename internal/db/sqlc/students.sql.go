@@ -753,6 +753,17 @@ func (q *Queries) SearchGuardians(ctx context.Context, arg SearchGuardiansParams
 	return items, nil
 }
 
+const stuTenantTimezone = `-- name: StuTenantTimezone :one
+SELECT timezone FROM tenants WHERE id = $1
+`
+
+func (q *Queries) StuTenantTimezone(ctx context.Context, tenantID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, stuTenantTimezone, tenantID)
+	var timezone string
+	err := row.Scan(&timezone)
+	return timezone, err
+}
+
 const studentsBranchExists = `-- name: StudentsBranchExists :one
 SELECT EXISTS (SELECT 1 FROM branches WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL)
 `

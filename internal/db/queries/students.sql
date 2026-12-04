@@ -167,3 +167,6 @@ FROM sections sc WHERE sc.tenant_id = @tenant_id AND sc.id = @id;
 
 -- name: StudentsBranchExists :one
 SELECT EXISTS (SELECT 1 FROM branches WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL);
+
+-- name: StuTenantTimezone :one
+SELECT timezone FROM tenants WHERE id = @tenant_id;
