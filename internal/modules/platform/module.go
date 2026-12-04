@@ -12,9 +12,9 @@ import (
 // Module wires the platform module.
 type Module struct{ h *handler }
 
-// New builds the module. identity is IAM, adapted in internal/app.
-func New(d deps.Deps, identity Identity) *Module {
-	svc := &Service{db: d.DB, identity: identity, clock: d.Clock}
+// New builds the module. identity (IAM) and setup (School) are adapted in internal/app.
+func New(d deps.Deps, identity Identity, setup Setup) *Module {
+	svc := &Service{db: d.DB, identity: identity, setup: setup, clock: d.Clock}
 	return &Module{h: &handler{svc: svc, clock: d.Clock, secureCookie: d.Cfg.CookieSecure}}
 }
 

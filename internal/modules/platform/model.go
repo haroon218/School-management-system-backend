@@ -5,6 +5,7 @@ package platform
 import (
 	"context"
 	"regexp"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -22,6 +23,12 @@ type Identity interface {
 	IssueSession(ctx context.Context, userID, tenantID uuid.UUID, m audit.Meta) (auth.Session, error)
 }
 
+// Setup is what sign-up needs from School Setup (M02): the main branch, a default academic year and
+// number sequences, created inside the sign-up transaction (app.tenant_id already set).
+type Setup interface {
+	Bootstrap(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, now time.Time) (branchID, academicYearID uuid.UUID, err error)
+}
+
 // Owner is the first user of a new school.
 type Owner struct {
 	TenantID uuid.UUID
@@ -33,12 +40,9 @@ type Owner struct {
 
 // Sign-up defaults.
 const (
-	defaultPlan     = "trial"
-	trialDays       = 30
-	mainBranchName  = "Main Campus"
-	mainBranchCode  = "MAIN"
-	defaultLocale   = "en"
-	sequencePadding = 5
+	defaultPlan   = "trial"
+	trialDays     = 30
+	defaultLocale = "en"
 )
 
 // slugPattern matches the tenants.ck_tenants__slug constraint (3–40 chars).
@@ -51,12 +55,4 @@ var reservedSlugs = map[string]bool{
 	"help": true, "support": true, "docs": true, "status": true, "blog": true, "mail": true, "email": true,
 	"static": true, "assets": true, "cdn": true, "files": true, "media": true, "dev": true, "staging": true,
 	"test": true, "demo": true, "root": true, "system": true, "school": true, "schools": true, "campus": true,
-}
-
-// sequenceKinds get a number sequence on sign-up, with their default prefixes.
-var sequenceKinds = []struct{ kind, prefix string }{
-	{"admission", "ADM-"},
-	{"invoice", "INV-"},
-	{"receipt", "RCT-"},
-	{"employee", "EMP-"},
 }

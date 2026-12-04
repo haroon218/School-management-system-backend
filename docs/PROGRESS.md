@@ -4,9 +4,10 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 1 · 1.6 School setup (M02)**: school profile (incl. brand_hue), branches CRUD, academic years (activate/close), terms,
-settings, number-sequence service. Move branch/year/sequence creation out of `platform` sign-up into a `school` module
-bootstrap (consumer interface). Then 1.7 academics.
+**Phase 1 · 1.6b School setup, part 2 (M02)**: calendar events + weekly offs per branch (working-day check
+service for attendance/fees), buildings & rooms, departments & designations (needed by 1.7 sections and 1.8
+employees). One migration (`/db-migration`), permissions `school.calendar.manage` / `school.infrastructure.manage`
+already exist. Then 1.7 academics.
 
 ## Status by phase
 
@@ -30,7 +31,8 @@ bootstrap (consumer interface). Then 1.7 academics.
 | 1.3 | Auth: login, refresh rotation with reuse detection, logout, switch-tenant, `/me`, lockout, forgot/reset password | M01 | ✅ |
 | 1.4 | Integration-test harness (real PG via `TEST_DATABASE_ADMIN_URL`, see D011) and a cross-tenant isolation test | core | ✅ |
 | 1.5 | Users & roles API: invite user, list users, CRUD roles, assign roles (branch-scoped), audit log writer + list | M01 | ✅ |
-| 1.6 | School profile, branches CRUD, academic years (activate/close), terms, settings, number sequences service | M02 | ⬜ |
+| 1.6 | School profile, branches CRUD, academic years (activate/close), terms, settings, number sequences service | M02 | ✅ |
+| 1.6b | Calendar events, weekly offs, buildings & rooms, departments & designations | M02 | ⬜ |
 | 1.7 | Classes, sections, subjects, class-subjects, teacher assignments, clone-from-last-year | M03 | ⬜ |
 | 1.8 | Employees (basic), departments, designations | M06 | ⬜ |
 | 1.9 | Students, guardians, student_guardians, enrollments, documents, search, 360° endpoint | M04 | ⬜ |
@@ -56,6 +58,7 @@ number_sequences, files`
 `/users` (list, get, invite, resend/cancel invite, roles, status), `/roles` CRUD, `/permissions`, `/audit-logs` (iam)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 1.6 School setup: `school` module (profile, branches with plan limit, academic years + terms with rollover, settings registry with branch overrides, number sequences + gap-free `NextNumber`). Sign-up bootstrap moved to `school` via `platform.Setup`. Migration 00005. Integration test incl. concurrent numbering + branch scope.
 - 2026-12-04 — 1.5 Users & roles: invites (new + existing accounts, accept flow), role assignment (branch-scoped), suspend/reactivate, custom roles, permission catalog, audit-log list. Anti-escalation (subset rule) + last-owner guard. Integration tests green.
 - 2026-12-04 — Phase 1 items 1.1–1.4: migration 00004 (plans seed, brand_hue, self_access), role templates + permission sync, `iam` + `platform` modules, audit writer, log mailer, per-IP rate limiting, integration harness + RLS isolation & refresh-reuse tests, CI Postgres job. Smoke-tested sign-up → login → /me → refresh → reset.
 - 2026-12-04 — Phase 0 done: planning docs, Go skeleton, core packages, migrations 1–3, skills, CI. Tests green.

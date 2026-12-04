@@ -22,6 +22,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
 	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
+	"github.com/haroon218/school-management-system-backend/internal/modules/school"
 	"github.com/haroon218/school-management-system-backend/migrations"
 )
 
@@ -102,9 +103,11 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 	if err := iamMod.Service.SyncPermissions(ctx); err != nil {
 		return nil, fmt.Errorf("sync permissions: %w", err)
 	}
+	schoolMod := school.New(d)
 	return []Module{
 		iamMod,
-		platform.New(d, identityAdapter{iamMod.Service}),
+		schoolMod,
+		platform.New(d, identityAdapter{iamMod.Service}, setupAdapter{schoolMod.Service}),
 	}, nil
 }
 

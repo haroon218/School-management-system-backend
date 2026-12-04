@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -378,6 +378,227 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/Session" }
         "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/school:
+    get:
+      tags: [school]
+      summary: The school profile (any member)
+      responses:
+        "200": { description: Profile, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SchoolProfile" } } } } } }
+    patch:
+      tags: [school]
+      summary: Update the profile (school.profile.update)
+      description: Country, currency and slug are fixed after sign-up. `contact` is replaced as a whole.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                legal_name: { type: string }
+                timezone: { type: string, description: IANA zone }
+                locale: { type: string }
+                brand_hue: { type: integer, minimum: 0, maximum: 359 }
+                registration_no: { type: string }
+                affiliation: { type: string }
+                motto: { type: string }
+                contact: { $ref: "#/components/schemas/Contact" }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SchoolProfile" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/branches:
+    get:
+      tags: [school]
+      summary: List branches (school.branch.view; branch-scoped users see their own)
+      responses:
+        "200": { description: Branches, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Branch" } } } } } } }
+    post:
+      tags: [school]
+      summary: Create a branch (school.branch.manage, tenant-wide admins only)
+      description: Counts against the plan's `branches` limit (402 plan_limit_reached). Creates the branch's number sequences.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/BranchInput" } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Branch" } } } } } }
+        "402": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }  # branch_code_taken
+  /api/v1/branches/{id}:
+    get:
+      tags: [school]
+      summary: Get a branch (school.branch.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Branch, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Branch" } } } } } }
+    patch:
+      tags: [school]
+      summary: Update a branch (school.branch.manage)
+      description: "`status: inactive` is rejected for the main branch (422 main_branch)."
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/BranchInput" }
+                - { type: object, properties: { status: { type: string, enum: [active, inactive] } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Branch" } } } } } }
+  /api/v1/academic-years:
+    get:
+      tags: [school]
+      summary: List academic years with terms (school.academic_year.view)
+      parameters: [{ name: branch_id, in: query, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Years, newest first, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/AcademicYear" } } } } } } }
+    post:
+      tags: [school]
+      summary: Create a planned year (school.academic_year.manage)
+      description: Dates may not overlap another year of the branch (422 year_overlap).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch_id, name, start_date, end_date]
+              properties:
+                branch_id: { type: string, format: uuid }
+                name: { type: string }
+                start_date: { type: string, format: date }
+                end_date: { type: string, format: date }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/AcademicYear" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }  # year_name_taken
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/academic-years/{id}:
+    get:
+      tags: [school]
+      summary: Get a year (school.academic_year.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Year, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/AcademicYear" } } } } } }
+    patch:
+      tags: [school]
+      summary: Rename or re-date a year that is not closed (school.academic_year.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                start_date: { type: string, format: date }
+                end_date: { type: string, format: date }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/AcademicYear" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }  # year_closed | year_overlap | terms_outside_year
+  /api/v1/academic-years/{id}/activate:
+    post:
+      tags: [school]
+      summary: Make a planned year the branch's active year (school.academic_year.manage)
+      description: |
+        One active year per branch. If another year is active, send `close_current: true` to close it in
+        the same step (year-end rollover); otherwise 409 active_year_exists. Closed years can't be reactivated.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        content: { application/json: { schema: { type: object, properties: { close_current: { type: boolean } } } } }
+      responses:
+        "200": { description: Activated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/AcademicYear" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/academic-years/{id}/close:
+    post:
+      tags: [school]
+      summary: Close a year — final; locks its attendance, marks and invoices (school.academic_year.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Closed, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/AcademicYear" } } } } } }
+  /api/v1/academic-years/{id}/terms:
+    put:
+      tags: [school]
+      summary: Replace the year's terms (school.academic_year.manage)
+      description: Terms must lie inside the year and not overlap; they are numbered in date order.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                terms:
+                  type: array
+                  maxItems: 12
+                  items:
+                    type: object
+                    required: [name, start_date, end_date]
+                    properties:
+                      name: { type: string }
+                      start_date: { type: string, format: date }
+                      end_date: { type: string, format: date }
+      responses:
+        "200": { description: Year with new terms, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/AcademicYear" } } } } } }
+  /api/v1/settings:
+    get:
+      tags: [school]
+      summary: Effective settings for the school or a branch (school.settings.manage)
+      description: Every registered key with its value and source (branch > school > default).
+      parameters: [{ name: branch_id, in: query, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Settings, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Setting" } } } } } } }
+  /api/v1/settings/{key}:
+    parameters: [{ name: key, in: path, required: true, schema: { type: string }, example: attendance.mode }]
+    put:
+      tags: [school]
+      summary: Set a value school-wide or for a branch (school.settings.manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              properties:
+                branch_id: { type: string, format: uuid, description: Only for branch-level keys }
+                value: { description: JSON value validated against the key }
+      responses:
+        "200": { description: The effective setting, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Setting" } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [school]
+      summary: Remove a school or branch value (falls back to the next level)
+      parameters: [{ name: branch_id, in: query, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: Reset }
+  /api/v1/number-sequences:
+    get:
+      tags: [school]
+      summary: List number sequences (school.settings.manage)
+      responses:
+        "200": { description: Sequences, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/NumberSequence" } } } } } } }
+  /api/v1/number-sequences/{id}:
+    patch:
+      tags: [school]
+      summary: Change prefix/padding or move next_value forward (school.settings.manage)
+      description: next_value can never go backwards (422 sequence_backwards) — numbers are gap-free and unique.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prefix: { type: string, maxLength: 20 }
+                padding: { type: integer, minimum: 1, maximum: 12 }
+                next_value: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/NumberSequence" } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -405,6 +626,106 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    Address:
+      type: object
+      properties:
+        line1: { type: string }
+        line2: { type: string }
+        city: { type: string }
+        state: { type: string }
+        postal_code: { type: string }
+    Contact:
+      type: object
+      properties:
+        phone: { type: string }
+        email: { type: string, format: email }
+        website: { type: string, format: uri }
+        address: { $ref: "#/components/schemas/Address" }
+    SchoolProfile:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        legal_name: { type: [string, "null"] }
+        status: { type: string }
+        country: { type: string }
+        currency: { type: string }
+        timezone: { type: string }
+        locale: { type: string }
+        brand_hue: { type: [integer, "null"] }
+        logo_file_id: { type: [string, "null"], format: uuid }
+        registration_no: { type: [string, "null"] }
+        affiliation: { type: [string, "null"] }
+        motto: { type: [string, "null"] }
+        contact: { $ref: "#/components/schemas/Contact" }
+        trial_ends_at: { type: [string, "null"], format: date-time }
+        plan:
+          type: object
+          properties:
+            code: { type: string }
+            name: { type: string }
+            limits: { type: object, description: "-1 = unlimited" }
+    BranchInput:
+      type: object
+      required: [name, code]
+      properties:
+        name: { type: string }
+        code: { type: string, description: Letters/digits, stored upper-case }
+        address: { $ref: "#/components/schemas/Address" }
+        phone: { type: string }
+        email: { type: string, format: email }
+    Branch:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        code: { type: string }
+        address: { $ref: "#/components/schemas/Address" }
+        phone: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        is_main: { type: boolean }
+        status: { type: string, enum: [active, inactive] }
+        created_at: { type: string, format: date-time }
+    AcademicYear:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        name: { type: string }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        status: { type: string, enum: [planned, active, closed] }
+        terms:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              sequence: { type: integer }
+              start_date: { type: string, format: date }
+              end_date: { type: string, format: date }
+        created_at: { type: string, format: date-time }
+    Setting:
+      type: object
+      properties:
+        key: { type: string }
+        description: { type: string }
+        value: {}
+        source: { type: string, enum: [default, school, branch] }
+        branch_level: { type: boolean }
+    NumberSequence:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: [string, "null"], format: uuid }
+        academic_year_id: { type: [string, "null"], format: uuid }
+        kind: { type: string, enum: [admission, invoice, receipt, employee, certificate, voucher, application, credit_note] }
+        prefix: { type: string }
+        next_value: { type: integer, format: int64 }
+        padding: { type: integer }
+        preview: { type: string, example: INV-00042 }
     Assignment:
       type: object
       required: [role_id]

@@ -200,25 +200,29 @@ type Subscription struct {
 }
 
 type Tenant struct {
-	ID           uuid.UUID  `json:"id"`
-	Slug         string     `json:"slug"`
-	Name         string     `json:"name"`
-	LegalName    *string    `json:"legal_name"`
-	Status       string     `json:"status"`
-	PlanID       uuid.UUID  `json:"plan_id"`
-	TrialEndsAt  *time.Time `json:"trial_ends_at"`
-	Country      string     `json:"country"`
-	Currency     string     `json:"currency"`
-	Timezone     string     `json:"timezone"`
-	Locale       string     `json:"locale"`
-	CustomDomain *string    `json:"custom_domain"`
-	LogoFileID   *uuid.UUID `json:"logo_file_id"`
-	BrandColor   *string    `json:"brand_color"`
-	Settings     []byte     `json:"settings"`
-	CreatedAt    time.Time  `json:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at"`
-	DeletedAt    *time.Time `json:"deleted_at"`
-	BrandHue     *int16     `json:"brand_hue"`
+	ID             uuid.UUID  `json:"id"`
+	Slug           string     `json:"slug"`
+	Name           string     `json:"name"`
+	LegalName      *string    `json:"legal_name"`
+	Status         string     `json:"status"`
+	PlanID         uuid.UUID  `json:"plan_id"`
+	TrialEndsAt    *time.Time `json:"trial_ends_at"`
+	Country        string     `json:"country"`
+	Currency       string     `json:"currency"`
+	Timezone       string     `json:"timezone"`
+	Locale         string     `json:"locale"`
+	CustomDomain   *string    `json:"custom_domain"`
+	LogoFileID     *uuid.UUID `json:"logo_file_id"`
+	BrandColor     *string    `json:"brand_color"`
+	Settings       []byte     `json:"settings"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	DeletedAt      *time.Time `json:"deleted_at"`
+	BrandHue       *int16     `json:"brand_hue"`
+	RegistrationNo *string    `json:"registration_no"`
+	Affiliation    *string    `json:"affiliation"`
+	Motto          *string    `json:"motto"`
+	Contact        []byte     `json:"contact"`
 }
 
 type TenantMembership struct {

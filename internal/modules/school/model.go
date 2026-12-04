@@ -1,0 +1,143 @@
+// Package school implements M02 School Setup: profile, branches, academic years and terms,
+// the settings registry and gap-free number sequences.
+package school
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+// Defaults used when a school is created.
+const (
+	mainBranchName  = "Main Campus"
+	mainBranchCode  = "MAIN"
+	sequencePadding = 5
+)
+
+// sequenceKinds get a number sequence per branch, with their default prefixes.
+var sequenceKinds = []struct{ kind, prefix string }{
+	{"admission", "ADM-"},
+	{"invoice", "INV-"},
+	{"receipt", "RCT-"},
+	{"employee", "EMP-"},
+	{"certificate", "CRT-"},
+	{"voucher", "VCH-"},
+	{"application", "APP-"},
+	{"credit_note", "CN-"},
+}
+
+// SequenceKind values accepted by NextNumber (must match the number_sequences.kind CHECK).
+func validKind(k string) bool {
+	return slices.ContainsFunc(sequenceKinds, func(s struct{ kind, prefix string }) bool { return s.kind == k })
+}
+
+// NumberScope selects the sequence to draw from. The most specific match wins:
+// (branch, year) > (branch) > tenant-wide.
+type NumberScope struct {
+	TenantID       uuid.UUID
+	Kind           string
+	BranchID       *uuid.UUID
+	AcademicYearID *uuid.UUID
+}
+
+// BootstrapResult is what a new school starts with.
+type BootstrapResult struct {
+	BranchID       uuid.UUID
+	AcademicYearID uuid.UUID
+}
+
+// formatNumber renders prefix + zero-padded value, e.g. ("INV-", 42, 5) → "INV-00042".
+func formatNumber(prefix string, value int64, padding int16) string {
+	return fmt.Sprintf("%s%0*d", prefix, int(padding), value)
+}
+
+// defaultAcademicYear starts on the 1st of the current month and runs 12 months.
+func defaultAcademicYear(now time.Time) (name string, start, end time.Time) {
+	start = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	end = start.AddDate(1, 0, -1)
+	if start.Year() == end.Year() {
+		return fmt.Sprintf("%d", start.Year()), start, end
+	}
+	return fmt.Sprintf("%d-%02d", start.Year(), end.Year()%100), start, end
+}
+
+func pgDate(t time.Time) pgtype.Date { return pgtype.Date{Time: t, Valid: true} }
+
+// Date is a calendar date serialised as YYYY-MM-DD.
+type Date struct{ time.Time }
+
+// MarshalJSON writes YYYY-MM-DD.
+func (d Date) MarshalJSON() ([]byte, error) { return json.Marshal(d.Format(time.DateOnly)) }
+
+func fromPG(d pgtype.Date) Date { return Date{d.Time} }
+
+func parseDate(s string) (time.Time, error) { return time.Parse(time.DateOnly, strings.TrimSpace(s)) }
+
+// ── Settings registry ───────────────────────────────────────────────────
+
+// settingDef describes one known setting: its default value and a validator for new values.
+type settingDef struct {
+	Key         string
+	Description string
+	Default     any
+	BranchLevel bool // may be overridden per branch
+	validate    func(json.RawMessage) bool
+}
+
+func oneOf(vals ...string) func(json.RawMessage) bool {
+	return func(raw json.RawMessage) bool {
+		var s string
+		return json.Unmarshal(raw, &s) == nil && slices.Contains(vals, s)
+	}
+}
+
+func isString(maxLen int) func(json.RawMessage) bool {
+	return func(raw json.RawMessage) bool {
+		var s string
+		return json.Unmarshal(raw, &s) == nil && strings.TrimSpace(s) != "" && len(s) <= maxLen
+	}
+}
+
+func isObject(raw json.RawMessage) bool {
+	var m map[string]any
+	return json.Unmarshal(raw, &m) == nil && m != nil
+}
+
+func intRange(lo, hi int) func(json.RawMessage) bool {
+	return func(raw json.RawMessage) bool {
+		var n int
+		return json.Unmarshal(raw, &n) == nil && n >= lo && n <= hi
+	}
+}
+
+// settingsRegistry is the closed list of settings. Modules add their keys here as they are built.
+var settingsRegistry = []settingDef{
+	{"attendance.mode", "Take attendance once a day or per period.", "daily", true, oneOf("daily", "period")},
+	{"attendance.late_after_minutes", "Minutes after start when a student counts as late.", 15, true, intRange(0, 240)},
+	{"academics.roll_number_format", "Roll numbers: sequential in the section, or alphabetical by name.", "sequential", false,
+		oneOf("sequential", "alphabetical")},
+	{"students.admission_number_format", "Template for admission numbers; {seq} is the number sequence.", "{seq}", false, isString(60)},
+	{"exams.grading_scale", "Default grading scale for report cards.", map[string]any{
+		"type": "percentage", "bands": []map[string]any{
+			{"min": 90, "grade": "A+"}, {"min": 80, "grade": "A"}, {"min": 70, "grade": "B"},
+			{"min": 60, "grade": "C"}, {"min": 50, "grade": "D"}, {"min": 0, "grade": "F"}}}, false, isObject},
+	{"fees.late_fee_policy", "Late fee after the due date.", map[string]any{
+		"enabled": false, "grace_days": 0, "type": "fixed", "amount_minor": 0}, true, isObject},
+	{"fees.invoice_due_day", "Day of month monthly invoices fall due.", 10, true, intRange(1, 28)},
+	{"school.week_start", "First day of the school week.", "monday", false,
+		oneOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")},
+}
+
+func lookupSetting(key string) (settingDef, bool) {
+	i := slices.IndexFunc(settingsRegistry, func(d settingDef) bool { return d.Key == key })
+	if i < 0 {
+		return settingDef{}, false
+	}
+	return settingsRegistry[i], true
+}
