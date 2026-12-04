@@ -4,10 +4,11 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 2 · 2.2 Timetable (M09)**: periods (bell schedule per branch, breaks), weekly slots per section
-(subject + teacher + room), clash checks (teacher, room, section), section and teacher timetable views, substitutions
-later. Then attach per-period attendance (`attendance_sessions.period_id` → periods, honour `attendance.mode=period`).
-Read `docs/product/MODULES.md ## M09` + `docs/DATABASE.md ## M09`.
+**Phase 2 · 2.2b Per-period attendance**: when `attendance.mode=period`, registers are per lesson —
+`GET|PUT /attendance/sections/{id}?period_id=` (the period must be a lesson of the timetable in effect that day; the lesson's
+teacher or substitute may mark with `attendance.section.update`), the daily overview counts the first period (or the daily
+register), and the student summary/register count days from any period mark. Then **2.3 Exams (M10)** — read
+`docs/product/MODULES.md ## M10` + `docs/DATABASE.md ## M10`.
 
 ## Status by phase
 
@@ -48,7 +49,8 @@ Read `docs/product/MODULES.md ## M09` + `docs/DATABASE.md ## M09`.
 | # | Item | Module | Status |
 |---|---|---|---|
 | 2.1 | Student attendance (daily; per period after 2.2), registers, summaries; staff attendance basic | M08 | ✅ |
-| 2.2 | Timetable: periods, slots, teacher/room clash checks, section & teacher views | M09 | ⬜ |
+| 2.2 | Timetable: periods, slots, teacher/room clash checks, section & teacher views | M09 | ✅ |
+| 2.2b | Per-period attendance on the timetable (`attendance.mode=period`) | M08 | ⬜ |
 | 2.3 | Exams: exam types, schedules, marks entry (per subject/component), grading | M10 | ⬜ |
 | 2.4 | Results & report cards (PDF via Gotenberg job), promotion rules | M10 | ⬜ |
 | 2.5 | Communication: notices, SMS/email/push outbox, templates, parent notifications | M12 | ⬜ |
@@ -64,7 +66,8 @@ number_sequences, files, calendar_events, weekly_offs, buildings, rooms, departm
 class_levels, classes, sections, subjects, elective_groups, class_subjects, houses, employees, teacher_assignments, students, guardians, student_guardians, enrollments,
 student_electives, student_documents, student_transfers, imports, fee_heads, fee_structures,
 fee_structure_lines, installment_plans, discount_types, student_discounts, invoice_batches, invoices, invoice_lines,
-payments, payment_allocations, student_credits, credit_applications, invoice_fines` (+ River: `river_*`)
+payments, payment_allocations, student_credits, credit_applications, invoice_fines, attendance_sessions,
+attendance_records, staff_attendance, bell_schedules, periods, timetables, timetable_slots, substitutions` (+ River: `river_*`)
 
 ## Implemented endpoints
 `GET /healthz`, `GET /readyz` ·
@@ -75,9 +78,12 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/students` (list/search, admit, 360°, patch, archive, enroll, link/unlink guardians), `/enrollments/{id}`, `/guardians`, `/students/imports` (+ `/{id}`, `/{id}/commit`) (students) ·
 `/fee-heads` (+ `/defaults`), `/fee-structures` (+ `/{id}/lines`, `/{id}/installment-plans`), `/installment-plans/{id}`, `/discount-types`, `/student-discounts` (+ approve/reject/revoke), `/invoice-batches` (+ `/preview`, `/{id}`), `/invoices` (+ `/{id}`, `/preview`, `/{id}/void`, `/late-fees`, `/{id}/waive-fine`), `/payments` (+ `/{id}`, `/{id}/reverse`), `/fee-defaulters`, `/fee-ledger/students/{id}`, `/fee-ledger/families/{guardian_id}` (fees) ·
 `/dashboard/admin`, `/dashboard/accountant` (reports) ·
-`/files/uploads`, `/files/{id}` (+ `/complete`, DELETE) (files)
+`/files/uploads`, `/files/{id}` (+ `/complete`, DELETE) (files) ·
+`/attendance/daily`, `/attendance/sections/{id}` (+ `/register`), `/attendance/students/{id}`, `/staff-attendance` (attendance) ·
+`/timetable/bell-schedules` (+ `/{id}`), `/timetable/sections/{id}` (+ `/draft`, `/publish`), `/timetable/teachers/{id}`, `/timetable/rooms/{id}`, `/timetable/substitutions` (+ `/candidates`, `/{id}`) (timetable)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 2.2 Timetable (M09): migration 00017 (`bell_schedules`, `periods`, `timetables` versioned draft/published/archived, `timetable_slots`, `substitutions`; FK `attendance_sessions.period_id` → periods; 3 `timetable.*` permissions granted to existing system roles), module `timetable`: bell schedules CRUD (one per weekday, period ids kept on edit, in-use guards), `GET /timetable/sections/{id}` + `PUT|DELETE …/draft` + `POST …/publish` (clashes by time overlap with other published timetables, subject load vs periods_per_week, effective dates), `GET /timetable/teachers/{id}` and `/rooms/{id}` (week in effect), cover board `GET|POST /timetable/substitutions`, `/substitutions/candidates`, `DELETE /substitutions/{id}` (D033). Unit + integration tests green.
 - 2026-12-04 — 2.1 Attendance (M08): migration 00016 (`attendance_sessions`, `attendance_records`, `staff_attendance`; grants 6 new `attendance.*` permissions to existing system roles), module `attendance` with `GET /attendance/daily`, `GET|PUT /attendance/sections/{id}` (all-present default, closed day/year, lock, edit window `attendance.edit_window_days` + override, teacher-own-section scope, audited), `GET /attendance/sections/{id}/register?month=`, `GET /attendance/students/{id}`, `GET|PUT /staff-attendance`; calendar via a School Setup adapter; admin dashboard `attendance` block filled (D032). Unit + integration tests green.
 - 2026-12-04 — `GET /fee-defaulters` (per-student overdue totals, oldest due date, days overdue, class/section, fee-payer phone; filters branch/year/class/section/min_days/q; keyset on oldest due date; meta.total) and `GET /payments?invoice_id=` for the frontend cashier/defaulters (F1.12).
 - 2026-12-04 — `GET /invoices` filters `class_id`, `section_id` (the invoiced enrollment) and `overdue=true` (unpaid/part paid past due) for the F1.11 invoices list.

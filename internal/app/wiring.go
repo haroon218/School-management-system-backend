@@ -14,6 +14,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
 	"github.com/haroon218/school-management-system-backend/internal/modules/school"
 	"github.com/haroon218/school-management-system-backend/internal/modules/students"
+	"github.com/haroon218/school-management-system-backend/internal/modules/timetable"
 )
 
 // identityAdapter lets platform (sign-up) use IAM without importing it.
@@ -58,4 +59,7 @@ func (a calendarAdapter) ClosedDays(ctx context.Context, tx pgx.Tx, tenantID, br
 	return out, err
 }
 
-var _ attendance.Calendar = calendarAdapter{}
+var (
+	_ attendance.Calendar = calendarAdapter{}
+	_ timetable.Calendar  = calendarAdapter{}
+)

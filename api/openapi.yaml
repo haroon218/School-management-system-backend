@@ -2066,6 +2066,151 @@ paths:
                       remarks: { type: string, maxLength: 200 }
       responses:
         "200": { description: The saved day, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StaffDay" } } } } } }
+  /api/v1/timetable/bell-schedules:
+    get:
+      tags: [timetable]
+      summary: A branch's bell schedules for a year, with periods (timetable.timetable.view | .manage)
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Schedules, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/BellSchedule" } } } } } } }
+    post:
+      tags: [timetable]
+      summary: Add a bell schedule (timetable.timetable.manage). One schedule per weekday per branch and year (409 weekday_taken)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BellScheduleInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BellSchedule" } } } } } }
+  /api/v1/timetable/bell-schedules/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [timetable]
+      summary: Replace name, weekdays and periods; send existing period ids to keep them (409 period_in_use, weekday_in_use)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BellScheduleInput" } } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BellSchedule" } } } } } }
+    delete:
+      tags: [timetable]
+      summary: Delete a schedule no lesson or register uses (409 schedule_in_use)
+      responses: { "204": { description: Deleted } }
+  /api/v1/timetable/sections/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      tags: [timetable]
+      summary: A section's schedules, published and draft versions, history, clashes (of the draft, else the published) and subject load
+      responses:
+        "200": { description: Section timetable, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SectionTimetable" } } } } } }
+  /api/v1/timetable/sections/{id}/draft:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [timetable]
+      summary: Replace the draft's lessons (creates the draft). Clashes are reported, not refused (timetable.timetable.manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slots:
+                  type: array
+                  maxItems: 140
+                  items:
+                    type: object
+                    required: [weekday, period_id]
+                    properties:
+                      weekday: { type: integer, minimum: 0, maximum: 6, description: 0 = Sunday }
+                      period_id: { type: string, format: uuid }
+                      subject_id: { type: string, format: uuid, nullable: true }
+                      employee_id: { type: string, format: uuid, nullable: true }
+                      room_id: { type: string, format: uuid, nullable: true }
+      responses:
+        "200": { description: Section timetable, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SectionTimetable" } } } } } }
+    delete:
+      tags: [timetable]
+      summary: Discard the draft
+      responses:
+        "200": { description: Section timetable, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SectionTimetable" } } } } } }
+  /api/v1/timetable/sections/{id}/publish:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      tags: [timetable]
+      summary: Publish the draft from effective_from (default today); archives the previous version. 409 no_draft / timetable_conflicts
+      requestBody: { content: { application/json: { schema: { type: object, properties: { effective_from: { type: string, format: date } } } } } }
+      responses:
+        "200": { description: Section timetable, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SectionTimetable" } } } } } }
+  /api/v1/timetable/teachers/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }, { name: date, in: query, schema: { type: string, format: date } }]
+    get:
+      tags: [timetable]
+      summary: A teacher's lessons in effect on date (default today), plus substitutions they give or cover that week (Mon–Sun)
+      responses:
+        "200": { description: Week, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TimetableWeek" } } } } } }
+  /api/v1/timetable/rooms/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }, { name: date, in: query, schema: { type: string, format: date } }]
+    get:
+      tags: [timetable]
+      summary: A room's lessons in effect on date
+      responses:
+        "200": { description: Week, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TimetableWeek" } } } } } }
+  /api/v1/timetable/substitutions:
+    get:
+      tags: [timetable]
+      summary: Cover board — staff marked absent/on leave on date and their lessons, with any cover arranged
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: date, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: Day, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SubstitutionDay" } } } } } }
+    post:
+      tags: [timetable]
+      summary: Arrange (or change) cover for a lesson on a date (timetable.substitution.manage). 409 substitute_busy, 422 not_on_date
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slot_id, date, substitute_employee_id]
+              properties:
+                slot_id: { type: string, format: uuid }
+                date: { type: string, format: date }
+                substitute_employee_id: { type: string, format: uuid }
+                reason: { type: string, maxLength: 200 }
+      responses:
+        "200": { description: Day, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SubstitutionDay" } } } } } }
+  /api/v1/timetable/substitutions/candidates:
+    get:
+      tags: [timetable]
+      summary: Possible substitutes for a lesson — branch teachers present that day; free first, subject teachers first, lightest day first
+      parameters:
+        - { name: slot_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Candidates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        employee_id: { type: string, format: uuid }
+                        full_name: { type: string }
+                        free: { type: boolean }
+                        teaches_subject: { type: boolean }
+                        periods_today: { type: integer }
+  /api/v1/timetable/substitutions/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    delete:
+      tags: [timetable]
+      summary: Cancel cover
+      responses:
+        "200": { description: Day, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SubstitutionDay" } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -2093,6 +2238,158 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    Period:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        start_time: { type: string, example: "08:00" }
+        end_time: { type: string, example: "08:40" }
+        is_break: { type: boolean }
+        sort: { type: integer }
+    BellSchedule:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid }
+        name: { type: string }
+        weekdays: { type: array, items: { type: integer }, description: 0 = Sunday }
+        periods: { type: array, items: { $ref: "#/components/schemas/Period" } }
+        updated_at: { type: string, format: date-time }
+    BellScheduleInput:
+      type: object
+      required: [name, weekdays, periods]
+      properties:
+        branch_id: { type: string, format: uuid, description: Required on create }
+        academic_year_id: { type: string, format: uuid, description: Required on create }
+        name: { type: string, maxLength: 60 }
+        weekdays: { type: array, items: { type: integer, minimum: 0, maximum: 6 } }
+        periods:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [name, start_time, end_time]
+            properties:
+              id: { type: string, format: uuid, description: Existing period to keep }
+              name: { type: string }
+              start_time: { type: string, pattern: "^\\d{2}:\\d{2}$" }
+              end_time: { type: string, pattern: "^\\d{2}:\\d{2}$" }
+              is_break: { type: boolean }
+    TimetableSlot:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        weekday: { type: integer }
+        period_id: { type: string, format: uuid }
+        period_name: { type: string }
+        start_time: { type: string }
+        end_time: { type: string }
+        section_id: { type: string, format: uuid }
+        section_name: { type: string }
+        class_name: { type: string }
+        subject_id: { type: string, format: uuid, nullable: true }
+        subject_name: { type: string }
+        subject_color: { type: string, nullable: true }
+        employee_id: { type: string, format: uuid, nullable: true }
+        employee_name: { type: string }
+        room_id: { type: string, format: uuid, nullable: true }
+        room_name: { type: string }
+    TimetableVersion:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer }
+        status: { type: string, enum: [draft, published, archived] }
+        effective_from: { type: string, format: date, nullable: true }
+        published_at: { type: string, format: date-time, nullable: true }
+        published_by_name: { type: string }
+        updated_at: { type: string, format: date-time }
+        slots: { type: array, items: { $ref: "#/components/schemas/TimetableSlot" }, description: Only on published/draft }
+    SectionTimetable:
+      type: object
+      properties:
+        section:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            class_id: { type: string, format: uuid }
+            class_name: { type: string }
+            branch_id: { type: string, format: uuid }
+            academic_year_id: { type: string, format: uuid }
+            academic_year_name: { type: string }
+            year_closed: { type: boolean }
+        schedules: { type: array, items: { $ref: "#/components/schemas/BellSchedule" } }
+        published: { allOf: [{ $ref: "#/components/schemas/TimetableVersion" }], nullable: true }
+        draft: { allOf: [{ $ref: "#/components/schemas/TimetableVersion" }], nullable: true }
+        history: { type: array, items: { $ref: "#/components/schemas/TimetableVersion" } }
+        conflicts:
+          type: array
+          items:
+            type: object
+            properties:
+              weekday: { type: integer }
+              period_id: { type: string, format: uuid }
+              kind: { type: string, enum: [teacher, room] }
+              other_section_id: { type: string, format: uuid }
+              other_section_name: { type: string }
+              other_class_name: { type: string }
+              other_period_name: { type: string }
+        subject_load:
+          type: array
+          items:
+            type: object
+            properties:
+              subject_id: { type: string, format: uuid }
+              subject_name: { type: string }
+              periods_per_week: { type: integer, nullable: true }
+              scheduled: { type: integer }
+    SubLesson:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        slot: { $ref: "#/components/schemas/TimetableSlot" }
+        original_employee_id: { type: string, format: uuid, nullable: true }
+        original_employee_name: { type: string }
+        substitute_employee_id: { type: string, format: uuid }
+        substitute_employee_name: { type: string }
+        reason: { type: string, nullable: true }
+    TimetableWeek:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        week_start: { type: string, format: date }
+        employee: { type: object, properties: { id: { type: string, format: uuid }, full_name: { type: string }, employee_code: { type: string } } }
+        room: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, code: { type: string }, capacity: { type: integer, nullable: true } } }
+        slots: { type: array, items: { $ref: "#/components/schemas/TimetableSlot" } }
+        substitutions: { type: array, items: { $ref: "#/components/schemas/SubLesson" } }
+    SubstitutionDay:
+      type: object
+      properties:
+        date: { type: string, format: date }
+        weekday: { type: integer }
+        closed_reason: { type: string, nullable: true }
+        absent:
+          type: array
+          items:
+            type: object
+            properties:
+              employee_id: { type: string, format: uuid }
+              full_name: { type: string }
+              status: { type: string, enum: [absent, leave] }
+              lessons: { type: integer }
+              covered: { type: integer }
+        lessons:
+          type: array
+          items:
+            type: object
+            properties:
+              slot: { $ref: "#/components/schemas/TimetableSlot" }
+              teacher_absent: { type: boolean }
+              substitution: { allOf: [{ $ref: "#/components/schemas/SubLesson" }], nullable: true }
     AttendanceCounts: { type: object, properties: { present: { type: integer }, absent: { type: integer }, late: { type: integer }, half_day: { type: integer }, leave: { type: integer }, excused: { type: integer }, total: { type: integer } } }
     AttendanceSection:
       type: object

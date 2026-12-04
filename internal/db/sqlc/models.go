@@ -83,6 +83,19 @@ type AuthToken struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
+type BellSchedule struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	Name           string     `json:"name"`
+	Weekdays       []int16    `json:"weekdays"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	UpdatedBy      *uuid.UUID `json:"updated_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
 type Branch struct {
 	ID                  uuid.UUID  `json:"id"`
 	TenantID            uuid.UUID  `json:"tenant_id"`
@@ -562,6 +575,19 @@ type PaymentAllocation struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type Period struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BellScheduleID uuid.UUID   `json:"bell_schedule_id"`
+	Name           string      `json:"name"`
+	StartTime      pgtype.Time `json:"start_time"`
+	EndTime        pgtype.Time `json:"end_time"`
+	IsBreak        bool        `json:"is_break"`
+	Sort           int32       `json:"sort"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
 type Permission struct {
 	Code        string `json:"code"`
 	Module      string `json:"module"`
@@ -820,6 +846,19 @@ type Subscription struct {
 	UpdatedAt          time.Time   `json:"updated_at"`
 }
 
+type Substitution struct {
+	ID                   uuid.UUID   `json:"id"`
+	TenantID             uuid.UUID   `json:"tenant_id"`
+	BranchID             uuid.UUID   `json:"branch_id"`
+	Date                 pgtype.Date `json:"date"`
+	TimetableSlotID      uuid.UUID   `json:"timetable_slot_id"`
+	OriginalEmployeeID   *uuid.UUID  `json:"original_employee_id"`
+	SubstituteEmployeeID uuid.UUID   `json:"substitute_employee_id"`
+	Reason               *string     `json:"reason"`
+	CreatedBy            *uuid.UUID  `json:"created_by"`
+	CreatedAt            time.Time   `json:"created_at"`
+}
+
 type TeacherAssignment struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`
@@ -885,6 +924,35 @@ type Term struct {
 	EndDate        pgtype.Date `json:"end_date"`
 	CreatedAt      time.Time   `json:"created_at"`
 	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
+type Timetable struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	SectionID      uuid.UUID   `json:"section_id"`
+	Version        int32       `json:"version"`
+	Status         string      `json:"status"`
+	EffectiveFrom  pgtype.Date `json:"effective_from"`
+	PublishedAt    *time.Time  `json:"published_at"`
+	PublishedBy    *uuid.UUID  `json:"published_by"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	UpdatedBy      *uuid.UUID  `json:"updated_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
+type TimetableSlot struct {
+	ID          uuid.UUID  `json:"id"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
+	TimetableID uuid.UUID  `json:"timetable_id"`
+	Weekday     int16      `json:"weekday"`
+	PeriodID    uuid.UUID  `json:"period_id"`
+	SubjectID   *uuid.UUID `json:"subject_id"`
+	EmployeeID  *uuid.UUID `json:"employee_id"`
+	RoomID      *uuid.UUID `json:"room_id"`
+	CreatedAt   time.Time  `json:"created_at"`
 }
 
 type User struct {

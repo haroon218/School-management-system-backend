@@ -2,8 +2,8 @@ package reports
 
 import (
 	"context"
-	"math"
 	"encoding/json"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -185,8 +185,8 @@ type AdminDashboard struct {
 		Ageing                  Ageing `json:"ageing"`
 	} `json:"fees"`
 	Attendance     AttendanceToday `json:"attendance"`
-	UpcomingEvents []Event   `json:"upcoming_events"`
-	Currency       string    `json:"currency"`
+	UpcomingEvents []Event         `json:"upcoming_events"`
+	Currency       string          `json:"currency"`
 }
 
 // Admin builds the owner/principal dashboard.

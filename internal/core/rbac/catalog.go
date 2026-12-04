@@ -71,4 +71,9 @@ var Catalog = []Def{
 	{Code: "attendance.override.manage", Module: "attendance", Description: "Edit attendance past the edit window, on closed days or in closed years"},
 	{Code: "attendance.staff.view", Module: "attendance", Description: "View staff attendance"},
 	{Code: "attendance.staff.manage", Module: "attendance", Description: "Mark staff attendance"},
+
+	// M09 Timetable
+	{Code: "timetable.timetable.view", Module: "timetable", Description: "View bell schedules and section, teacher and room timetables"},
+	{Code: "timetable.timetable.manage", Module: "timetable", Description: "Manage bell schedules; edit and publish timetables"},
+	{Code: "timetable.substitution.manage", Module: "timetable", Description: "Arrange substitute teachers"},
 }
