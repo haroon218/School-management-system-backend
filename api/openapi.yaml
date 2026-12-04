@@ -2069,6 +2069,28 @@ paths:
                       remarks: { type: string, maxLength: 200 }
       responses:
         "200": { description: The saved day, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StaffDay" } } } } } }
+  /api/v1/timetable/lookups:
+    get:
+      tags: [timetable]
+      summary: Pickers for the timetable screens — a branch's sections (for the year), active staff (teaches = has an assignment this year), rooms and teacher assignments (timetable.timetable.view)
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Lookups
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      sections: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, class_id: { type: string, format: uuid }, class_name: { type: string } } } }
+                      staff: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, full_name: { type: string }, employee_code: { type: string }, teaches: { type: boolean } } } }
+                      rooms: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, code: { type: string } } } }
+                      assignments: { type: array, items: { type: object, properties: { section_id: { type: string, format: uuid }, subject_id: { type: string, format: uuid }, employee_id: { type: string, format: uuid } } }, description: Primary teachers first }
   /api/v1/timetable/bell-schedules:
     get:
       tags: [timetable]

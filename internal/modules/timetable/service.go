@@ -1211,3 +1211,36 @@ func (s *Service) RemoveSubstitution(ctx context.Context, p *auth.Principal, id 
 	})
 	return out, err
 }
+
+// ── Lookups ─────────────────────────────────────────────────────────────
+
+// Lookups are the pickers the timetable screens need, under timetable permissions (teachers can't list staff).
+type Lookups struct {
+	Sections    []sqlc.TtLookupSectionsRow    `json:"sections"`
+	Staff       []sqlc.TtLookupStaffRow       `json:"staff"`
+	Rooms       []sqlc.TtLookupRoomsRow       `json:"rooms"`
+	Assignments []sqlc.TtLookupAssignmentsRow `json:"assignments"`
+}
+
+// Lookups returns a branch's sections (for a year), staff, rooms and teacher assignments.
+func (s *Service) Lookups(ctx context.Context, p *auth.Principal, branchID, yearID uuid.UUID) (Lookups, error) {
+	if !p.CanAccessBranch(branchID) {
+		return Lookups{}, errBranchScope
+	}
+	var out Lookups
+	err := s.tx(ctx, p, func(ctx context.Context, _ pgx.Tx, q *sqlc.Queries) error {
+		var err error
+		if out.Sections, err = q.TtLookupSections(ctx, sqlc.TtLookupSectionsParams{TenantID: p.TenantID, BranchID: branchID, AcademicYearID: yearID}); err != nil {
+			return err
+		}
+		if out.Staff, err = q.TtLookupStaff(ctx, sqlc.TtLookupStaffParams{TenantID: p.TenantID, BranchID: branchID, AcademicYearID: yearID}); err != nil {
+			return err
+		}
+		if out.Rooms, err = q.TtLookupRooms(ctx, sqlc.TtLookupRoomsParams{TenantID: p.TenantID, BranchID: branchID}); err != nil {
+			return err
+		}
+		out.Assignments, err = q.TtLookupAssignments(ctx, sqlc.TtLookupAssignmentsParams{TenantID: p.TenantID, BranchID: branchID, AcademicYearID: yearID})
+		return err
+	})
+	return out, err
+}

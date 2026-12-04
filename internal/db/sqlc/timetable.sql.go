@@ -642,6 +642,172 @@ func (q *Queries) TtInsertTimetable(ctx context.Context, arg TtInsertTimetablePa
 	return version, err
 }
 
+const ttLookupAssignments = `-- name: TtLookupAssignments :many
+SELECT ta.section_id, ta.subject_id, ta.employee_id FROM teacher_assignments ta
+JOIN sections s ON s.id = ta.section_id JOIN classes c ON c.id = s.class_id
+WHERE ta.tenant_id = $1 AND ta.academic_year_id = $2 AND c.branch_id = $3
+ORDER BY ta.role = 'primary' DESC
+`
+
+type TtLookupAssignmentsParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+	BranchID       uuid.UUID `json:"branch_id"`
+}
+
+type TtLookupAssignmentsRow struct {
+	SectionID  uuid.UUID `json:"section_id"`
+	SubjectID  uuid.UUID `json:"subject_id"`
+	EmployeeID uuid.UUID `json:"employee_id"`
+}
+
+func (q *Queries) TtLookupAssignments(ctx context.Context, arg TtLookupAssignmentsParams) ([]TtLookupAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, ttLookupAssignments, arg.TenantID, arg.AcademicYearID, arg.BranchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TtLookupAssignmentsRow{}
+	for rows.Next() {
+		var i TtLookupAssignmentsRow
+		if err := rows.Scan(&i.SectionID, &i.SubjectID, &i.EmployeeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ttLookupRooms = `-- name: TtLookupRooms :many
+SELECT id, name, code FROM rooms WHERE tenant_id = $1 AND branch_id = $2 AND deleted_at IS NULL ORDER BY code
+`
+
+type TtLookupRoomsParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	BranchID uuid.UUID `json:"branch_id"`
+}
+
+type TtLookupRoomsRow struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Code string    `json:"code"`
+}
+
+func (q *Queries) TtLookupRooms(ctx context.Context, arg TtLookupRoomsParams) ([]TtLookupRoomsRow, error) {
+	rows, err := q.db.Query(ctx, ttLookupRooms, arg.TenantID, arg.BranchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TtLookupRoomsRow{}
+	for rows.Next() {
+		var i TtLookupRoomsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ttLookupSections = `-- name: TtLookupSections :many
+SELECT s.id, s.name, c.id AS class_id, c.name AS class_name
+FROM sections s JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
+WHERE s.tenant_id = $1 AND c.branch_id = $2 AND s.academic_year_id = $3
+ORDER BY c.sort, c.name, s.name
+`
+
+type TtLookupSectionsParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	BranchID       uuid.UUID `json:"branch_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+}
+
+type TtLookupSectionsRow struct {
+	ID        uuid.UUID `json:"id"`
+	Name      string    `json:"name"`
+	ClassID   uuid.UUID `json:"class_id"`
+	ClassName string    `json:"class_name"`
+}
+
+func (q *Queries) TtLookupSections(ctx context.Context, arg TtLookupSectionsParams) ([]TtLookupSectionsRow, error) {
+	rows, err := q.db.Query(ctx, ttLookupSections, arg.TenantID, arg.BranchID, arg.AcademicYearID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TtLookupSectionsRow{}
+	for rows.Next() {
+		var i TtLookupSectionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.ClassID,
+			&i.ClassName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ttLookupStaff = `-- name: TtLookupStaff :many
+SELECT e.id, e.full_name, e.employee_code,
+       EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.employee_id = e.id AND ta.academic_year_id = $1)::bool AS teaches
+FROM employees e
+WHERE e.tenant_id = $2 AND e.branch_id = $3 AND e.deleted_at IS NULL AND e.status IN ('active', 'on_leave')
+ORDER BY e.full_name
+`
+
+type TtLookupStaffParams struct {
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+	TenantID       uuid.UUID `json:"tenant_id"`
+	BranchID       uuid.UUID `json:"branch_id"`
+}
+
+type TtLookupStaffRow struct {
+	ID           uuid.UUID `json:"id"`
+	FullName     string    `json:"full_name"`
+	EmployeeCode string    `json:"employee_code"`
+	Teaches      bool      `json:"teaches"`
+}
+
+// Active staff of a branch; teaches = has a teacher assignment this year.
+func (q *Queries) TtLookupStaff(ctx context.Context, arg TtLookupStaffParams) ([]TtLookupStaffRow, error) {
+	rows, err := q.db.Query(ctx, ttLookupStaff, arg.AcademicYearID, arg.TenantID, arg.BranchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TtLookupStaffRow{}
+	for rows.Next() {
+		var i TtLookupStaffRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FullName,
+			&i.EmployeeCode,
+			&i.Teaches,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ttPeriods = `-- name: TtPeriods :many
 SELECT id, bell_schedule_id, name, to_char(start_time, 'HH24:MI')::text AS start_time,
        to_char(end_time, 'HH24:MI')::text AS end_time, is_break, sort

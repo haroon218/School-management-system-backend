@@ -283,3 +283,18 @@ func (h *handler) removeSubstitution(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.RemoveSubstitution(r.Context(), auth.MustPrincipal(r.Context()), id, audit.MetaFrom(r))
 	reply(w, r, http.StatusOK, out, err)
 }
+
+func (h *handler) lookups(w http.ResponseWriter, r *http.Request) {
+	branch, err := queryUUID(r, "branch_id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	year, err := queryUUID(r, "academic_year_id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.Lookups(r.Context(), auth.MustPrincipal(r.Context()), branch, year)
+	reply(w, r, http.StatusOK, out, err)
+}

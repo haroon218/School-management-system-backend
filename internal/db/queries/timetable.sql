@@ -271,3 +271,26 @@ ORDER BY e.full_name;
 SELECT DISTINCT sl.weekday FROM timetable_slots sl JOIN periods p ON p.id = sl.period_id
 WHERE p.tenant_id = @tenant_id AND p.bell_schedule_id = @bell_schedule_id
 ORDER BY sl.weekday;
+
+-- name: TtLookupSections :many
+SELECT s.id, s.name, c.id AS class_id, c.name AS class_name
+FROM sections s JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
+WHERE s.tenant_id = @tenant_id AND c.branch_id = @branch_id AND s.academic_year_id = @academic_year_id
+ORDER BY c.sort, c.name, s.name;
+
+-- name: TtLookupStaff :many
+-- Active staff of a branch; teaches = has a teacher assignment this year.
+SELECT e.id, e.full_name, e.employee_code,
+       EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.employee_id = e.id AND ta.academic_year_id = @academic_year_id)::bool AS teaches
+FROM employees e
+WHERE e.tenant_id = @tenant_id AND e.branch_id = @branch_id AND e.deleted_at IS NULL AND e.status IN ('active', 'on_leave')
+ORDER BY e.full_name;
+
+-- name: TtLookupRooms :many
+SELECT id, name, code FROM rooms WHERE tenant_id = @tenant_id AND branch_id = @branch_id AND deleted_at IS NULL ORDER BY code;
+
+-- name: TtLookupAssignments :many
+SELECT ta.section_id, ta.subject_id, ta.employee_id FROM teacher_assignments ta
+JOIN sections s ON s.id = ta.section_id JOIN classes c ON c.id = s.class_id
+WHERE ta.tenant_id = @tenant_id AND ta.academic_year_id = @academic_year_id AND c.branch_id = @branch_id
+ORDER BY ta.role = 'primary' DESC;

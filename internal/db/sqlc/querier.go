@@ -412,6 +412,11 @@ type Querier interface {
 	TtInsertSlots(ctx context.Context, arg TtInsertSlotsParams) error
 	TtInsertSubstitution(ctx context.Context, arg TtInsertSubstitutionParams) error
 	TtInsertTimetable(ctx context.Context, arg TtInsertTimetableParams) (int32, error)
+	TtLookupAssignments(ctx context.Context, arg TtLookupAssignmentsParams) ([]TtLookupAssignmentsRow, error)
+	TtLookupRooms(ctx context.Context, arg TtLookupRoomsParams) ([]TtLookupRoomsRow, error)
+	TtLookupSections(ctx context.Context, arg TtLookupSectionsParams) ([]TtLookupSectionsRow, error)
+	// Active staff of a branch; teaches = has a teacher assignment this year.
+	TtLookupStaff(ctx context.Context, arg TtLookupStaffParams) ([]TtLookupStaffRow, error)
 	TtPeriods(ctx context.Context, arg TtPeriodsParams) ([]TtPeriodsRow, error)
 	// Which of these periods a timetable slot or an attendance register points at.
 	TtPeriodsInUse(ctx context.Context, arg TtPeriodsInUseParams) ([]uuid.UUID, error)

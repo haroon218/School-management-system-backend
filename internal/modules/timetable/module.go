@@ -36,6 +36,7 @@ func (m *Module) Routes(r chi.Router) {
 	subView := auth.Require(httpx.Error, permView, permManage, permSub)
 	sub := auth.Require(httpx.Error, permSub)
 	r.Route("/timetable", func(r chi.Router) {
+		r.With(view).Get("/lookups", m.h.lookups)
 		r.With(view).Get("/bell-schedules", m.h.listSchedules)
 		r.With(manage).Post("/bell-schedules", m.h.createSchedule)
 		r.With(manage).Put("/bell-schedules/{id}", m.h.updateSchedule)

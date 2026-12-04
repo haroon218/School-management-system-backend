@@ -140,6 +140,17 @@ func TestTimetable(t *testing.T) {
 	t1, t2, t3 := emp("Ayesha", &mem.UserID), emp("Bilal", nil), emp("Chand", nil)
 	expect(t, a.do("POST", "/teacher-assignments", tok, map[string]any{"section_id": secB.ID, "subject_id": maths.ID, "employee_id": t3}, nil), 201, "t3 teaches maths")
 
+	var look struct {
+		Sections    []struct{ ID uuid.UUID }
+		Staff       []struct{ Teaches bool }
+		Rooms       []struct{ Code string }
+		Assignments []struct{ EmployeeID uuid.UUID `json:"employee_id"` }
+	}
+	expect(t, a.do("GET", "/timetable/lookups?branch_id="+b+"&academic_year_id="+year.String(), teacherTok, nil, &look), 200, "lookups")
+	if len(look.Sections) != 2 || len(look.Staff) != 3 || len(look.Rooms) != 1 || len(look.Assignments) != 1 || look.Assignments[0].EmployeeID != t3 {
+		t.Fatalf("lookups: %+v", look)
+	}
+
 	// Section A draft: P1 maths (T1, room 1), P2 English (T2).
 	aPath := "/timetable/sections/" + secA.ID.String()
 	bPath := "/timetable/sections/" + secB.ID.String()
