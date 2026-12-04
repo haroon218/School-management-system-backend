@@ -23,9 +23,10 @@ func New(d deps.Deps) *Module {
 // PublicRoutes: none.
 func (m *Module) PublicRoutes(chi.Router) {}
 
-// Routes mounts the authenticated endpoints (academics.structure.view / .manage).
+// Routes mounts the authenticated endpoints (academics.structure.view / .manage, academics.assignment.manage).
 func (m *Module) Routes(r chi.Router) {
 	m.h.routes(r,
 		auth.Require(httpx.Error, "academics.structure.view"),
-		auth.Require(httpx.Error, "academics.structure.manage"))
+		auth.Require(httpx.Error, "academics.structure.manage"),
+		auth.Require(httpx.Error, "academics.assignment.manage"))
 }

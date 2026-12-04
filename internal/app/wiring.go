@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
 	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
 	"github.com/haroon218/school-management-system-backend/internal/modules/school"
@@ -30,3 +31,12 @@ func (a setupAdapter) Bootstrap(ctx context.Context, tx pgx.Tx, tenantID uuid.UU
 }
 
 var _ platform.Setup = setupAdapter{}
+
+// numbersAdapter gives modules School Setup's gap-free number sequences.
+type numbersAdapter struct{ *school.Service }
+
+func (a numbersAdapter) NextNumber(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, kind string, branchID *uuid.UUID) (string, error) {
+	return a.Service.NextNumber(ctx, tx, school.NumberScope{TenantID: tenantID, Kind: kind, BranchID: branchID})
+}
+
+var _ hr.Numbers = numbersAdapter{}

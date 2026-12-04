@@ -4,11 +4,9 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 1 · 1.8 Employees (M06, basic)**: `hr` module — employees (personal info, branch, department,
-designation, joining date, employee no. from `NextNumber(kind=employee)` via a consumer interface, optional
-login link to a `users` row), documents later. Add FKs `sections.class_teacher_id`, `houses.master_employee_id`,
-`departments.head_employee_id` → employees, then **teacher_assignments** (M03, deferred from 1.7) + set class
-teacher on sections. Read `docs/product/MODULES.md ## M06` + `docs/DATABASE.md ## M06`.
+**Phase 1 · 1.9 Students & guardians (M04)**: `students` module — students (admission no. from `NextNumber(kind=admission)`
+via the `numbers` adapter), guardians, student_guardians, enrollments (section + year, roll no.), documents (file ids;
+upload arrives in 1.16), search, 360° endpoint. Read `docs/product/MODULES.md ## M04` + `docs/DATABASE.md ## M04`.
 
 ## Status by phase
 
@@ -35,7 +33,7 @@ teacher on sections. Read `docs/product/MODULES.md ## M06` + `docs/DATABASE.md #
 | 1.6 | School profile, branches CRUD, academic years (activate/close), terms, settings, number sequences service | M02 | ✅ |
 | 1.6b | Calendar events, weekly offs, buildings & rooms, departments & designations | M02 | ✅ |
 | 1.7 | Classes, sections, subjects, class-subjects, teacher assignments, clone-from-last-year | M03 | ✅ (teacher assignments → 1.8) |
-| 1.8 | Employees (basic), departments, designations | M06 | ⬜ |
+| 1.8 | Employees (basic), departments, designations | M06 | ✅ (+ M03 teacher assignments, class teachers) |
 | 1.9 | Students, guardians, student_guardians, enrollments, documents, search, 360° endpoint | M04 | ⬜ |
 | 1.10 | Student CSV import (validate → preview → commit job) | M04/M24 | ⬜ |
 | 1.11 | Fee heads, fee structures + lines, installment plans | M07 | ⬜ |
@@ -51,7 +49,7 @@ teacher on sections. Read `docs/product/MODULES.md ## M06` + `docs/DATABASE.md #
 `plans, tenants, subscriptions, feature_flags, users, platform_admins, tenant_memberships, permissions, roles,
 role_permissions, user_roles, refresh_tokens, auth_tokens, audit_logs, branches, academic_years, terms, settings,
 number_sequences, files, calendar_events, weekly_offs, buildings, rooms, departments, designations,
-class_levels, classes, sections, subjects, elective_groups, class_subjects, houses`
+class_levels, classes, sections, subjects, elective_groups, class_subjects, houses, employees, teacher_assignments`
 
 ## Implemented endpoints
 `GET /healthz`, `GET /readyz` ·
@@ -60,6 +58,7 @@ class_levels, classes, sections, subjects, elective_groups, class_subjects, hous
 `/users` (list, get, invite, resend/cancel invite, roles, status), `/roles` CRUD, `/permissions`, `/audit-logs` (iam)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 1.8 HR: migration 00008 (employees + deferred employee FKs, teacher_assignments), `hr` module (directory with search/filters/cursor, profile, status/exit), codes from number sequences via `numbersAdapter`; teacher assignments + class teacher in `academics`. Bank details encryption deferred (needs a KMS/key decision).
 - 2026-12-04 — 1.7 Academics: migration 00007 (class_levels, classes, sections, subjects, elective_groups, class_subjects, houses), `academics` module, curriculum upsert keeping IDs, exact marks (numeric ↔ JSON number, no floats), clone-from-last-year, closed-year guard. Teacher assignments moved to 1.8 (need employees).
 - 2026-12-04 — 1.6b: migration 00006 (calendar_events, weekly_offs, buildings, rooms, departments, designations), calendar + working-days service (`ClosedDays` for attendance/fees), infra CRUD, seeded departments/designations + Sunday off. Integration test green.
 - 2026-12-04 — 1.6 School setup: `school` module (profile, branches with plan limit, academic years + terms with rollover, settings registry with branch overrides, number sequences + gap-free `NextNumber`). Sign-up bootstrap moved to `school` via `platform.Setup`. Migration 00005. Integration test incl. concurrent numbering + branch scope.

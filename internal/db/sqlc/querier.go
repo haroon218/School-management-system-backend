@@ -12,11 +12,14 @@ import (
 
 type Querier interface {
 	AcademicsBranchExists(ctx context.Context, arg AcademicsBranchExistsParams) (bool, error)
+	// ── Teacher assignments ─────────────────────────────────────────────────
+	AcademicsEmployee(ctx context.Context, arg AcademicsEmployeeParams) (AcademicsEmployeeRow, error)
 	AcademicsRoomBranch(ctx context.Context, arg AcademicsRoomBranchParams) (uuid.UUID, error)
 	// M03 Academic structure.
 	// ── Lookups into M02 (read-only; academics never writes school tables) ──
 	AcademicsYear(ctx context.Context, arg AcademicsYearParams) (AcademicsYearRow, error)
 	ActivateInvitedMembership(ctx context.Context, arg ActivateInvitedMembershipParams) (uuid.UUID, error)
+	ClassSubjectExists(ctx context.Context, arg ClassSubjectExistsParams) (bool, error)
 	ConsumeAuthToken(ctx context.Context, arg ConsumeAuthTokenParams) (uuid.UUID, error)
 	ConsumeInviteToken(ctx context.Context, tokenHash []byte) (ConsumeInviteTokenRow, error)
 	CountActiveBranches(ctx context.Context, tenantID uuid.UUID) (int32, error)
@@ -43,6 +46,7 @@ type Querier interface {
 	DeleteRolePermissions(ctx context.Context, arg DeleteRolePermissionsParams) error
 	DeleteSection(ctx context.Context, arg DeleteSectionParams) error
 	DeleteSetting(ctx context.Context, arg DeleteSettingParams) (int64, error)
+	DeleteTeacherAssignment(ctx context.Context, arg DeleteTeacherAssignmentParams) error
 	DeleteTerms(ctx context.Context, arg DeleteTermsParams) error
 	DeleteWeeklyOffs(ctx context.Context, arg DeleteWeeklyOffsParams) error
 	EmailExists(ctx context.Context, email *string) (bool, error)
@@ -56,6 +60,7 @@ type Querier interface {
 	GetClass(ctx context.Context, arg GetClassParams) (GetClassRow, error)
 	GetDepartment(ctx context.Context, arg GetDepartmentParams) (GetDepartmentRow, error)
 	GetDesignation(ctx context.Context, arg GetDesignationParams) (GetDesignationRow, error)
+	GetEmployee(ctx context.Context, arg GetEmployeeParams) (GetEmployeeRow, error)
 	GetHouse(ctx context.Context, arg GetHouseParams) (GetHouseRow, error)
 	// ── Invites (auth_tokens, purpose = invite, meta.tenant_id) ─────────────
 	GetInviteToken(ctx context.Context, tokenHash []byte) (GetInviteTokenRow, error)
@@ -73,12 +78,18 @@ type Querier interface {
 	GetSchoolProfile(ctx context.Context, id uuid.UUID) (GetSchoolProfileRow, error)
 	GetSection(ctx context.Context, arg GetSectionParams) (GetSectionRow, error)
 	GetSubject(ctx context.Context, arg GetSubjectParams) (GetSubjectRow, error)
+	GetTeacherAssignment(ctx context.Context, arg GetTeacherAssignmentParams) (GetTeacherAssignmentRow, error)
 	// ── /me ─────────────────────────────────────────────────────────────────
 	GetTenantSummary(ctx context.Context, id uuid.UUID) (GetTenantSummaryRow, error)
 	// M01 Identity & Access queries.
 	GetUserByEmail(ctx context.Context, email *string) (GetUserByEmailRow, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow, error)
 	GetUserByPhone(ctx context.Context, phone *string) (GetUserByPhoneRow, error)
+	HRBranchExists(ctx context.Context, arg HRBranchExistsParams) (bool, error)
+	HRDepartmentExists(ctx context.Context, arg HRDepartmentExistsParams) (bool, error)
+	HRDesignation(ctx context.Context, arg HRDesignationParams) (bool, error)
+	// Lookups used to validate references (read-only into M01/M02).
+	HRMembershipExists(ctx context.Context, arg HRMembershipExistsParams) (bool, error)
 	// ── Academic years & terms ──────────────────────────────────────────────
 	InsertAcademicYear(ctx context.Context, arg InsertAcademicYearParams) error
 	// Cross-cutting audit log.
@@ -93,6 +104,7 @@ type Querier interface {
 	InsertClassLevel(ctx context.Context, arg InsertClassLevelParams) error
 	InsertDepartment(ctx context.Context, arg InsertDepartmentParams) error
 	InsertDesignation(ctx context.Context, arg InsertDesignationParams) error
+	InsertEmployee(ctx context.Context, arg InsertEmployeeParams) error
 	InsertHouse(ctx context.Context, arg InsertHouseParams) error
 	InsertInvitedMembership(ctx context.Context, arg InsertInvitedMembershipParams) error
 	InsertMembership(ctx context.Context, arg InsertMembershipParams) error
@@ -106,6 +118,7 @@ type Querier interface {
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSubject(ctx context.Context, arg InsertSubjectParams) error
 	InsertSubscription(ctx context.Context, arg InsertSubscriptionParams) error
+	InsertTeacherAssignment(ctx context.Context, arg InsertTeacherAssignmentParams) error
 	InsertTenant(ctx context.Context, arg InsertTenantParams) error
 	InsertTerm(ctx context.Context, arg InsertTermParams) error
 	InsertUser(ctx context.Context, arg InsertUserParams) error
@@ -135,6 +148,8 @@ type Querier interface {
 	ListDepartments(ctx context.Context, tenantID uuid.UUID) ([]ListDepartmentsRow, error)
 	ListDesignations(ctx context.Context, tenantID uuid.UUID) ([]ListDesignationsRow, error)
 	ListElectiveGroups(ctx context.Context, arg ListElectiveGroupsParams) ([]ListElectiveGroupsRow, error)
+	// M06 Staff & HR (basic employees).
+	ListEmployees(ctx context.Context, arg ListEmployeesParams) ([]ListEmployeesRow, error)
 	// ── Houses ──────────────────────────────────────────────────────────────
 	ListHouses(ctx context.Context, arg ListHousesParams) ([]ListHousesRow, error)
 	ListMemberRoles(ctx context.Context, arg ListMemberRolesParams) ([]ListMemberRolesRow, error)
@@ -154,6 +169,7 @@ type Querier interface {
 	ListSettings(ctx context.Context, arg ListSettingsParams) ([]ListSettingsRow, error)
 	// ── Subjects ────────────────────────────────────────────────────────────
 	ListSubjects(ctx context.Context, tenantID uuid.UUID) ([]ListSubjectsRow, error)
+	ListTeacherAssignments(ctx context.Context, arg ListTeacherAssignmentsParams) ([]ListTeacherAssignmentsRow, error)
 	ListTerms(ctx context.Context, arg ListTermsParams) ([]ListTermsRow, error)
 	// Requires app.user_id (self_access policy) — lists memberships across tenants.
 	ListUserMemberships(ctx context.Context, userID uuid.UUID) ([]ListUserMembershipsRow, error)
@@ -172,6 +188,8 @@ type Querier interface {
 	RevokeUserRefreshTokens(ctx context.Context, userID uuid.UUID) error
 	RevokeUserTenantRefreshTokens(ctx context.Context, arg RevokeUserTenantRefreshTokensParams) error
 	SetAcademicYearStatus(ctx context.Context, arg SetAcademicYearStatusParams) error
+	SetEmployeeStatus(ctx context.Context, arg SetEmployeeStatusParams) error
+	SetSectionClassTeacher(ctx context.Context, arg SetSectionClassTeacherParams) error
 	SlugExists(ctx context.Context, slug string) (bool, error)
 	SoftDeleteBuilding(ctx context.Context, arg SoftDeleteBuildingParams) error
 	SoftDeleteClass(ctx context.Context, arg SoftDeleteClassParams) error
@@ -187,6 +205,7 @@ type Querier interface {
 	UpdateClassLevel(ctx context.Context, arg UpdateClassLevelParams) (int64, error)
 	UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) error
 	UpdateDesignation(ctx context.Context, arg UpdateDesignationParams) error
+	UpdateEmployee(ctx context.Context, arg UpdateEmployeeParams) error
 	UpdateHouse(ctx context.Context, arg UpdateHouseParams) error
 	UpdateMembershipStatus(ctx context.Context, arg UpdateMembershipStatusParams) (int64, error)
 	UpdateNumberSequence(ctx context.Context, arg UpdateNumberSequenceParams) error

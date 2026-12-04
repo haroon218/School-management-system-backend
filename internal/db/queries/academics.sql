@@ -194,3 +194,42 @@ UPDATE houses SET name = @name, color = @color WHERE tenant_id = @tenant_id AND 
 
 -- name: DeleteHouse :exec
 DELETE FROM houses WHERE tenant_id = @tenant_id AND id = @id;
+
+-- ── Teacher assignments ─────────────────────────────────────────────────
+-- name: AcademicsEmployee :one
+SELECT id, branch_id, full_name, is_teaching, status FROM employees
+WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
+
+-- name: SetSectionClassTeacher :exec
+UPDATE sections SET class_teacher_id = @class_teacher_id, updated_by = @updated_by WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ListTeacherAssignments :many
+SELECT ta.id, ta.academic_year_id, ta.section_id, s.name AS section_name, c.id AS class_id, c.name AS class_name,
+       ta.subject_id, sj.name AS subject_name, ta.employee_id, e.full_name AS employee_name, ta.role
+FROM teacher_assignments ta
+JOIN sections s ON s.id = ta.section_id
+JOIN classes c ON c.id = s.class_id
+JOIN subjects sj ON sj.id = ta.subject_id
+JOIN employees e ON e.id = ta.employee_id
+WHERE ta.tenant_id = @tenant_id
+  AND (sqlc.narg(academic_year_id)::uuid IS NULL OR ta.academic_year_id = sqlc.narg(academic_year_id)::uuid)
+  AND (sqlc.narg(section_id)::uuid IS NULL OR ta.section_id = sqlc.narg(section_id)::uuid)
+  AND (sqlc.narg(employee_id)::uuid IS NULL OR ta.employee_id = sqlc.narg(employee_id)::uuid)
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR c.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+ORDER BY c.sort, c.name, s.name, sj.name, ta.role;
+
+-- name: GetTeacherAssignment :one
+SELECT ta.id, ta.section_id, c.branch_id, ta.academic_year_id
+FROM teacher_assignments ta JOIN sections s ON s.id = ta.section_id JOIN classes c ON c.id = s.class_id
+WHERE ta.tenant_id = @tenant_id AND ta.id = @id;
+
+-- name: InsertTeacherAssignment :exec
+INSERT INTO teacher_assignments (id, tenant_id, academic_year_id, section_id, subject_id, employee_id, role, created_by)
+VALUES (@id, @tenant_id, @academic_year_id, @section_id, @subject_id, @employee_id, @role, @created_by);
+
+-- name: DeleteTeacherAssignment :exec
+DELETE FROM teacher_assignments WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ClassSubjectExists :one
+SELECT EXISTS (SELECT 1 FROM class_subjects
+               WHERE tenant_id = @tenant_id AND class_id = @class_id AND academic_year_id = @academic_year_id AND subject_id = @subject_id);

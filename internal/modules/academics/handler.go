@@ -84,7 +84,7 @@ func remove(w http.ResponseWriter, r *http.Request, entity string, fn func(*auth
 	noContent(w, r, err)
 }
 
-func (h *handler) routes(r chi.Router, view, manage func(http.Handler) http.Handler) {
+func (h *handler) routes(r chi.Router, view, manage, assign func(http.Handler) http.Handler) {
 	ctx := func(r *http.Request) *auth.Principal { return auth.MustPrincipal(r.Context()) }
 
 	r.Route("/class-levels", func(r chi.Router) {
@@ -201,6 +201,11 @@ func (h *handler) routes(r chi.Router, view, manage func(http.Handler) http.Hand
 				return h.svc.DeleteSection(r.Context(), p, id, m)
 			})
 		})
+		r.With(assign).Put("/{id}/class-teacher", func(w http.ResponseWriter, r *http.Request) {
+			update(w, r, "Section", func(p *auth.Principal, id uuid.UUID, in classTeacherRequest, m audit.Meta) (SectionResponse, error) {
+				return h.svc.SetClassTeacher(r.Context(), p, id, in, m)
+			})
+		})
 	})
 
 	r.Route("/subjects", func(r chi.Router) {
@@ -256,6 +261,33 @@ func (h *handler) routes(r chi.Router, view, manage func(http.Handler) http.Hand
 		r.With(manage).Delete("/{id}", func(w http.ResponseWriter, r *http.Request) {
 			remove(w, r, "House", func(p *auth.Principal, id uuid.UUID, m audit.Meta) error {
 				return h.svc.DeleteHouse(r.Context(), p, id, m)
+			})
+		})
+	})
+
+	r.Route("/teacher-assignments", func(r chi.Router) {
+		r.With(view).Get("/", func(w http.ResponseWriter, r *http.Request) {
+			var f AssignmentFilter
+			var err error
+			if f.AcademicYearID, err = queryUUID(r, "academic_year_id"); err == nil {
+				if f.SectionID, err = queryUUID(r, "section_id"); err == nil {
+					f.EmployeeID, err = queryUUID(r, "employee_id")
+				}
+			}
+			var out []AssignmentResponse
+			if err == nil {
+				out, err = h.svc.ListAssignments(r.Context(), ctx(r), f)
+			}
+			respond(w, r, http.StatusOK, out, err)
+		})
+		r.With(assign).Post("/", func(w http.ResponseWriter, r *http.Request) {
+			create(w, r, func(p *auth.Principal, in assignmentRequest, m audit.Meta) (AssignmentResponse, error) {
+				return h.svc.Assign(r.Context(), p, in, m)
+			})
+		})
+		r.With(assign).Delete("/{id}", func(w http.ResponseWriter, r *http.Request) {
+			remove(w, r, "Teacher assignment", func(p *auth.Principal, id uuid.UUID, m audit.Meta) error {
+				return h.svc.Unassign(r.Context(), p, id, m)
 			})
 		})
 	})

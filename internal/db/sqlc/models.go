@@ -183,6 +183,40 @@ type ElectiveGroup struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 }
 
+type Employee struct {
+	ID               uuid.UUID   `json:"id"`
+	TenantID         uuid.UUID   `json:"tenant_id"`
+	BranchID         uuid.UUID   `json:"branch_id"`
+	UserID           *uuid.UUID  `json:"user_id"`
+	EmployeeCode     string      `json:"employee_code"`
+	FirstName        string      `json:"first_name"`
+	LastName         string      `json:"last_name"`
+	FullName         string      `json:"full_name"`
+	Gender           *string     `json:"gender"`
+	Dob              pgtype.Date `json:"dob"`
+	NationalID       *string     `json:"national_id"`
+	Phone            *string     `json:"phone"`
+	Email            *string     `json:"email"`
+	Address          []byte      `json:"address"`
+	PhotoFileID      *uuid.UUID  `json:"photo_file_id"`
+	DepartmentID     *uuid.UUID  `json:"department_id"`
+	DesignationID    *uuid.UUID  `json:"designation_id"`
+	EmploymentType   string      `json:"employment_type"`
+	IsTeaching       bool        `json:"is_teaching"`
+	JoiningDate      pgtype.Date `json:"joining_date"`
+	ExitDate         pgtype.Date `json:"exit_date"`
+	Status           string      `json:"status"`
+	BankDetailsEnc   []byte      `json:"bank_details_enc"`
+	Qualifications   []byte      `json:"qualifications"`
+	EmergencyContact []byte      `json:"emergency_contact"`
+	CustomFields     []byte      `json:"custom_fields"`
+	CreatedBy        *uuid.UUID  `json:"created_by"`
+	UpdatedBy        *uuid.UUID  `json:"updated_by"`
+	CreatedAt        time.Time   `json:"created_at"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+	DeletedAt        *time.Time  `json:"deleted_at"`
+}
+
 type FeatureFlag struct {
 	ID        uuid.UUID  `json:"id"`
 	Key       string     `json:"key"`
@@ -364,6 +398,19 @@ type Subscription struct {
 	GatewayRef         *string     `json:"gateway_ref"`
 	CreatedAt          time.Time   `json:"created_at"`
 	UpdatedAt          time.Time   `json:"updated_at"`
+}
+
+type TeacherAssignment struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	SectionID      uuid.UUID  `json:"section_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	EmployeeID     uuid.UUID  `json:"employee_id"`
+	Role           string     `json:"role"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
 type Tenant struct {

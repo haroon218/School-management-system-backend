@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.6.0
+  version: 0.7.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -975,6 +975,117 @@ paths:
       responses:
         "204": { description: Deleted }
         "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/employees:
+    get:
+      tags: [hr]
+      summary: Staff directory, newest first (hr.employee.view)
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Name, code, phone or email }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: department_id, in: query, schema: { type: string, format: uuid } }
+        - { name: designation_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [active, on_leave, resigned, terminated] } }
+        - { name: is_teaching, in: query, schema: { type: boolean } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Employees
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/EmployeeSummary" } }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+    post:
+      tags: [hr]
+      summary: Add an employee (hr.employee.manage)
+      description: |
+        employee_code is taken from the branch's `employee` number sequence when omitted. is_teaching defaults
+        to the designation's flag. user_id links an existing active member's login.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EmployeeInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Employee" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }  # employee_code_taken | user_already_linked
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/employees/{id}:
+    get:
+      tags: [hr]
+      summary: Employee profile (hr.employee.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Employee, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Employee" } } } } } }
+    patch:
+      tags: [hr]
+      summary: Update an employee; send only changed fields, "" clears a reference (hr.employee.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EmployeeInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Employee" } } } } } }
+  /api/v1/employees/{id}/status:
+    post:
+      tags: [hr]
+      summary: Change status (hr.employee.manage); resigned/terminated need exit_date ≥ joining_date
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, on_leave, resigned, terminated] }
+                exit_date: { type: string, format: date }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Employee" } } } } } }
+  /api/v1/teacher-assignments:
+    get:
+      tags: [academics]
+      summary: Teacher assignments (academics.structure.view)
+      parameters:
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+        - { name: section_id, in: query, schema: { type: string, format: uuid } }
+        - { name: employee_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Assignments, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/TeacherAssignment" } } } } } } }
+    post:
+      tags: [academics]
+      summary: Assign a teacher to a section subject (academics.assignment.manage)
+      description: |
+        The subject must be in the class curriculum for the section's year (422 subject_not_in_class); the
+        employee must be active teaching staff of the same branch. One primary per section subject (409 primary_exists).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [section_id, subject_id, employee_id]
+              properties:
+                section_id: { type: string, format: uuid }
+                subject_id: { type: string, format: uuid }
+                employee_id: { type: string, format: uuid }
+                role: { type: string, enum: [primary, assistant], default: primary }
+      responses:
+        "201": { description: Assigned, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TeacherAssignment" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/teacher-assignments/{id}:
+    delete:
+      tags: [academics]
+      summary: Remove an assignment (academics.assignment.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Removed }
+  /api/v1/sections/{id}/class-teacher:
+    put:
+      tags: [academics]
+      summary: Set or clear (null) the class teacher (academics.assignment.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { employee_id: { type: [string, "null"], format: uuid } } } } } }
+      responses:
+        "200": { description: Section, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Section" } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1002,6 +1113,78 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    EmployeeInput:
+      type: object
+      properties:
+        branch_id: { type: string, format: uuid, description: Required on create }
+        employee_code: { type: string, description: Create only; generated when omitted }
+        first_name: { type: string, description: Required on create }
+        last_name: { type: string }
+        gender: { type: string, enum: [male, female, other] }
+        dob: { type: string, format: date }
+        national_id: { type: string }
+        phone: { type: string }
+        email: { type: string, format: email }
+        address: { type: object }
+        department_id: { type: string, format: uuid }
+        designation_id: { type: string, format: uuid }
+        employment_type: { type: string, enum: [permanent, contract, visiting, probation], default: permanent }
+        is_teaching: { type: boolean }
+        joining_date: { type: string, format: date, description: Required on create }
+        user_id: { type: string, format: uuid }
+        qualifications: { type: array, items: { type: object } }
+        emergency_contact: { type: [object, "null"] }
+        custom_fields: { type: object }
+    EmployeeSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        employee_code: { type: string }
+        full_name: { type: string }
+        first_name: { type: string }
+        last_name: { type: string }
+        phone: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        department_id: { type: [string, "null"], format: uuid }
+        department_name: { type: string }
+        designation_id: { type: [string, "null"], format: uuid }
+        designation_name: { type: string }
+        employment_type: { type: string }
+        is_teaching: { type: boolean }
+        joining_date: { type: string, format: date }
+        status: { type: string, enum: [active, on_leave, resigned, terminated] }
+        user_id: { type: [string, "null"], format: uuid }
+        photo_file_id: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+    Employee:
+      allOf:
+        - { $ref: "#/components/schemas/EmployeeSummary" }
+        - type: object
+          properties:
+            gender: { type: [string, "null"] }
+            dob: { type: [string, "null"], format: date }
+            national_id: { type: [string, "null"] }
+            address: { type: object }
+            exit_date: { type: [string, "null"], format: date }
+            qualifications: { type: array, items: { type: object } }
+            emergency_contact: { type: [object, "null"] }
+            custom_fields: { type: object }
+            updated_at: { type: string, format: date-time }
+    TeacherAssignment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid }
+        section_id: { type: string, format: uuid }
+        section_name: { type: string }
+        class_id: { type: string, format: uuid }
+        class_name: { type: string }
+        subject_id: { type: string, format: uuid }
+        subject_name: { type: string }
+        employee_id: { type: string, format: uuid }
+        employee_name: { type: string }
+        role: { type: string, enum: [primary, assistant] }
     ClassLevel:
       type: object
       required: [name]

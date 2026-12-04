@@ -27,6 +27,38 @@ func (q *Queries) AcademicsBranchExists(ctx context.Context, arg AcademicsBranch
 	return exists, err
 }
 
+const academicsEmployee = `-- name: AcademicsEmployee :one
+SELECT id, branch_id, full_name, is_teaching, status FROM employees
+WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
+`
+
+type AcademicsEmployeeParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type AcademicsEmployeeRow struct {
+	ID         uuid.UUID `json:"id"`
+	BranchID   uuid.UUID `json:"branch_id"`
+	FullName   string    `json:"full_name"`
+	IsTeaching bool      `json:"is_teaching"`
+	Status     string    `json:"status"`
+}
+
+// ── Teacher assignments ─────────────────────────────────────────────────
+func (q *Queries) AcademicsEmployee(ctx context.Context, arg AcademicsEmployeeParams) (AcademicsEmployeeRow, error) {
+	row := q.db.QueryRow(ctx, academicsEmployee, arg.TenantID, arg.ID)
+	var i AcademicsEmployeeRow
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.FullName,
+		&i.IsTeaching,
+		&i.Status,
+	)
+	return i, err
+}
+
 const academicsRoomBranch = `-- name: AcademicsRoomBranch :one
 SELECT branch_id FROM rooms WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
 `
@@ -72,6 +104,30 @@ func (q *Queries) AcademicsYear(ctx context.Context, arg AcademicsYearParams) (A
 		&i.Status,
 	)
 	return i, err
+}
+
+const classSubjectExists = `-- name: ClassSubjectExists :one
+SELECT EXISTS (SELECT 1 FROM class_subjects
+               WHERE tenant_id = $1 AND class_id = $2 AND academic_year_id = $3 AND subject_id = $4)
+`
+
+type ClassSubjectExistsParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	ClassID        uuid.UUID `json:"class_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+	SubjectID      uuid.UUID `json:"subject_id"`
+}
+
+func (q *Queries) ClassSubjectExists(ctx context.Context, arg ClassSubjectExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, classSubjectExists,
+		arg.TenantID,
+		arg.ClassID,
+		arg.AcademicYearID,
+		arg.SubjectID,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const countClassSections = `-- name: CountClassSections :one
@@ -231,6 +287,20 @@ func (q *Queries) DeleteSection(ctx context.Context, arg DeleteSectionParams) er
 	return err
 }
 
+const deleteTeacherAssignment = `-- name: DeleteTeacherAssignment :exec
+DELETE FROM teacher_assignments WHERE tenant_id = $1 AND id = $2
+`
+
+type DeleteTeacherAssignmentParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) DeleteTeacherAssignment(ctx context.Context, arg DeleteTeacherAssignmentParams) error {
+	_, err := q.db.Exec(ctx, deleteTeacherAssignment, arg.TenantID, arg.ID)
+	return err
+}
+
 const getClass = `-- name: GetClass :one
 SELECT c.id, c.branch_id, c.class_level_id, COALESCE(l.name, '')::text AS level_name, c.name, c.code, c.sort
 FROM classes c LEFT JOIN class_levels l ON l.id = c.class_level_id
@@ -375,6 +445,36 @@ func (q *Queries) GetSubject(ctx context.Context, arg GetSubjectParams) (GetSubj
 	return i, err
 }
 
+const getTeacherAssignment = `-- name: GetTeacherAssignment :one
+SELECT ta.id, ta.section_id, c.branch_id, ta.academic_year_id
+FROM teacher_assignments ta JOIN sections s ON s.id = ta.section_id JOIN classes c ON c.id = s.class_id
+WHERE ta.tenant_id = $1 AND ta.id = $2
+`
+
+type GetTeacherAssignmentParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type GetTeacherAssignmentRow struct {
+	ID             uuid.UUID `json:"id"`
+	SectionID      uuid.UUID `json:"section_id"`
+	BranchID       uuid.UUID `json:"branch_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+}
+
+func (q *Queries) GetTeacherAssignment(ctx context.Context, arg GetTeacherAssignmentParams) (GetTeacherAssignmentRow, error) {
+	row := q.db.QueryRow(ctx, getTeacherAssignment, arg.TenantID, arg.ID)
+	var i GetTeacherAssignmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.SectionID,
+		&i.BranchID,
+		&i.AcademicYearID,
+	)
+	return i, err
+}
+
 const insertClass = `-- name: InsertClass :exec
 INSERT INTO classes (id, tenant_id, branch_id, class_level_id, name, code, sort, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -506,6 +606,36 @@ func (q *Queries) InsertSubject(ctx context.Context, arg InsertSubjectParams) er
 		arg.Type,
 		arg.AssessmentMode,
 		arg.Color,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const insertTeacherAssignment = `-- name: InsertTeacherAssignment :exec
+INSERT INTO teacher_assignments (id, tenant_id, academic_year_id, section_id, subject_id, employee_id, role, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type InsertTeacherAssignmentParams struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	SectionID      uuid.UUID  `json:"section_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	EmployeeID     uuid.UUID  `json:"employee_id"`
+	Role           string     `json:"role"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) InsertTeacherAssignment(ctx context.Context, arg InsertTeacherAssignmentParams) error {
+	_, err := q.db.Exec(ctx, insertTeacherAssignment,
+		arg.ID,
+		arg.TenantID,
+		arg.AcademicYearID,
+		arg.SectionID,
+		arg.SubjectID,
+		arg.EmployeeID,
+		arg.Role,
 		arg.CreatedBy,
 	)
 	return err
@@ -865,6 +995,82 @@ func (q *Queries) ListSubjects(ctx context.Context, tenantID uuid.UUID) ([]ListS
 	return items, nil
 }
 
+const listTeacherAssignments = `-- name: ListTeacherAssignments :many
+SELECT ta.id, ta.academic_year_id, ta.section_id, s.name AS section_name, c.id AS class_id, c.name AS class_name,
+       ta.subject_id, sj.name AS subject_name, ta.employee_id, e.full_name AS employee_name, ta.role
+FROM teacher_assignments ta
+JOIN sections s ON s.id = ta.section_id
+JOIN classes c ON c.id = s.class_id
+JOIN subjects sj ON sj.id = ta.subject_id
+JOIN employees e ON e.id = ta.employee_id
+WHERE ta.tenant_id = $1
+  AND ($2::uuid IS NULL OR ta.academic_year_id = $2::uuid)
+  AND ($3::uuid IS NULL OR ta.section_id = $3::uuid)
+  AND ($4::uuid IS NULL OR ta.employee_id = $4::uuid)
+  AND ($5::uuid[] IS NULL OR c.branch_id = ANY($5::uuid[]))
+ORDER BY c.sort, c.name, s.name, sj.name, ta.role
+`
+
+type ListTeacherAssignmentsParams struct {
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	AcademicYearID *uuid.UUID  `json:"academic_year_id"`
+	SectionID      *uuid.UUID  `json:"section_id"`
+	EmployeeID     *uuid.UUID  `json:"employee_id"`
+	BranchIds      []uuid.UUID `json:"branch_ids"`
+}
+
+type ListTeacherAssignmentsRow struct {
+	ID             uuid.UUID `json:"id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+	SectionID      uuid.UUID `json:"section_id"`
+	SectionName    string    `json:"section_name"`
+	ClassID        uuid.UUID `json:"class_id"`
+	ClassName      string    `json:"class_name"`
+	SubjectID      uuid.UUID `json:"subject_id"`
+	SubjectName    string    `json:"subject_name"`
+	EmployeeID     uuid.UUID `json:"employee_id"`
+	EmployeeName   string    `json:"employee_name"`
+	Role           string    `json:"role"`
+}
+
+func (q *Queries) ListTeacherAssignments(ctx context.Context, arg ListTeacherAssignmentsParams) ([]ListTeacherAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, listTeacherAssignments,
+		arg.TenantID,
+		arg.AcademicYearID,
+		arg.SectionID,
+		arg.EmployeeID,
+		arg.BranchIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTeacherAssignmentsRow{}
+	for rows.Next() {
+		var i ListTeacherAssignmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AcademicYearID,
+			&i.SectionID,
+			&i.SectionName,
+			&i.ClassID,
+			&i.ClassName,
+			&i.SubjectID,
+			&i.SubjectName,
+			&i.EmployeeID,
+			&i.EmployeeName,
+			&i.Role,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listYearClassSubjects = `-- name: ListYearClassSubjects :many
 SELECT cs.class_id, cs.subject_id, cs.periods_per_week, COALESCE(cs.max_marks::text, '')::text AS max_marks, COALESCE(cs.pass_marks::text, '')::text AS pass_marks,
        cs.is_optional, cs.elective_group_id, cs.sort
@@ -1008,6 +1214,27 @@ func (q *Queries) ListYearSections(ctx context.Context, arg ListYearSectionsPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const setSectionClassTeacher = `-- name: SetSectionClassTeacher :exec
+UPDATE sections SET class_teacher_id = $1, updated_by = $2 WHERE tenant_id = $3 AND id = $4
+`
+
+type SetSectionClassTeacherParams struct {
+	ClassTeacherID *uuid.UUID `json:"class_teacher_id"`
+	UpdatedBy      *uuid.UUID `json:"updated_by"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	ID             uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) SetSectionClassTeacher(ctx context.Context, arg SetSectionClassTeacherParams) error {
+	_, err := q.db.Exec(ctx, setSectionClassTeacher,
+		arg.ClassTeacherID,
+		arg.UpdatedBy,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
 }
 
 const softDeleteClass = `-- name: SoftDeleteClass :exec
