@@ -86,6 +86,9 @@ func (s *Service) CreateBranch(ctx context.Context, p *auth.Principal, in branch
 		if err := insertSequences(ctx, q, p.TenantID, id); err != nil {
 			return err
 		}
+		if err := setWeeklyOffs(ctx, q, p.TenantID, id, defaultWeeklyOffs); err != nil {
+			return err
+		}
 		if out, err = loadBranch(ctx, q, p, id); err != nil {
 			return err
 		}

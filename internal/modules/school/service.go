@@ -36,8 +36,8 @@ func notFound(err error, entity string) error {
 
 // ── Bootstrap (called by sign-up inside its transaction) ────────────────
 
-// Bootstrap creates the main branch, a default active academic year and the number sequences of a
-// new school. tx must already have app.tenant_id set.
+// Bootstrap creates the main branch, a default active academic year, number sequences, a Sunday weekly off
+// and starter departments/designations for a new school. tx must already have app.tenant_id set.
 func (s *Service) Bootstrap(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, now time.Time) (BootstrapResult, error) {
 	q := sqlc.New(tx)
 	branchID := uuid.Must(uuid.NewV7())
@@ -56,6 +56,23 @@ func (s *Service) Bootstrap(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, 
 	}
 	if err := insertSequences(ctx, q, tenantID, branchID); err != nil {
 		return BootstrapResult{}, err
+	}
+	if err := setWeeklyOffs(ctx, q, tenantID, branchID, defaultWeeklyOffs); err != nil {
+		return BootstrapResult{}, err
+	}
+	for _, d := range defaultDepartments {
+		if err := q.InsertDepartment(ctx, sqlc.InsertDepartmentParams{
+			ID: uuid.Must(uuid.NewV7()), TenantID: tenantID, Name: d.name, Code: d.code,
+		}); err != nil {
+			return BootstrapResult{}, err
+		}
+	}
+	for _, d := range defaultDesignations {
+		if err := q.InsertDesignation(ctx, sqlc.InsertDesignationParams{
+			ID: uuid.Must(uuid.NewV7()), TenantID: tenantID, Name: d.name, Code: d.code, IsTeaching: d.teaching,
+		}); err != nil {
+			return BootstrapResult{}, err
+		}
 	}
 	return BootstrapResult{BranchID: branchID, AcademicYearID: yearID}, nil
 }

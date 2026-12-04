@@ -52,6 +52,20 @@ func (q *Queries) CountOverlappingYears(ctx context.Context, arg CountOverlappin
 	return column_1, err
 }
 
+const deleteCalendarEvent = `-- name: DeleteCalendarEvent :exec
+DELETE FROM calendar_events WHERE tenant_id = $1 AND id = $2
+`
+
+type DeleteCalendarEventParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) DeleteCalendarEvent(ctx context.Context, arg DeleteCalendarEventParams) error {
+	_, err := q.db.Exec(ctx, deleteCalendarEvent, arg.TenantID, arg.ID)
+	return err
+}
+
 const deleteSetting = `-- name: DeleteSetting :execrows
 DELETE FROM settings WHERE tenant_id = $1 AND key = $2
   AND branch_id IS NOT DISTINCT FROM $3::uuid
@@ -82,6 +96,20 @@ type DeleteTermsParams struct {
 
 func (q *Queries) DeleteTerms(ctx context.Context, arg DeleteTermsParams) error {
 	_, err := q.db.Exec(ctx, deleteTerms, arg.TenantID, arg.AcademicYearID)
+	return err
+}
+
+const deleteWeeklyOffs = `-- name: DeleteWeeklyOffs :exec
+DELETE FROM weekly_offs WHERE tenant_id = $1 AND branch_id = $2
+`
+
+type DeleteWeeklyOffsParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	BranchID uuid.UUID `json:"branch_id"`
+}
+
+func (q *Queries) DeleteWeeklyOffs(ctx context.Context, arg DeleteWeeklyOffsParams) error {
+	_, err := q.db.Exec(ctx, deleteWeeklyOffs, arg.TenantID, arg.BranchID)
 	return err
 }
 
@@ -194,6 +222,139 @@ func (q *Queries) GetBranch(ctx context.Context, arg GetBranchParams) (GetBranch
 	return i, err
 }
 
+const getBuilding = `-- name: GetBuilding :one
+SELECT b.id, b.branch_id, b.name, b.floors,
+       (SELECT count(*) FROM rooms r WHERE r.building_id = b.id AND r.deleted_at IS NULL)::int AS room_count
+FROM buildings b WHERE b.tenant_id = $1 AND b.id = $2 AND b.deleted_at IS NULL
+`
+
+type GetBuildingParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type GetBuildingRow struct {
+	ID        uuid.UUID `json:"id"`
+	BranchID  uuid.UUID `json:"branch_id"`
+	Name      string    `json:"name"`
+	Floors    *int16    `json:"floors"`
+	RoomCount int32     `json:"room_count"`
+}
+
+func (q *Queries) GetBuilding(ctx context.Context, arg GetBuildingParams) (GetBuildingRow, error) {
+	row := q.db.QueryRow(ctx, getBuilding, arg.TenantID, arg.ID)
+	var i GetBuildingRow
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.Name,
+		&i.Floors,
+		&i.RoomCount,
+	)
+	return i, err
+}
+
+const getCalendarEvent = `-- name: GetCalendarEvent :one
+SELECT id, branch_id, academic_year_id, type, title, description, start_date, end_date, all_day, audience, is_working_day, created_at
+FROM calendar_events WHERE tenant_id = $1 AND id = $2
+`
+
+type GetCalendarEventParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type GetCalendarEventRow struct {
+	ID             uuid.UUID   `json:"id"`
+	BranchID       *uuid.UUID  `json:"branch_id"`
+	AcademicYearID *uuid.UUID  `json:"academic_year_id"`
+	Type           string      `json:"type"`
+	Title          string      `json:"title"`
+	Description    *string     `json:"description"`
+	StartDate      pgtype.Date `json:"start_date"`
+	EndDate        pgtype.Date `json:"end_date"`
+	AllDay         bool        `json:"all_day"`
+	Audience       []byte      `json:"audience"`
+	IsWorkingDay   bool        `json:"is_working_day"`
+	CreatedAt      time.Time   `json:"created_at"`
+}
+
+func (q *Queries) GetCalendarEvent(ctx context.Context, arg GetCalendarEventParams) (GetCalendarEventRow, error) {
+	row := q.db.QueryRow(ctx, getCalendarEvent, arg.TenantID, arg.ID)
+	var i GetCalendarEventRow
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.AcademicYearID,
+		&i.Type,
+		&i.Title,
+		&i.Description,
+		&i.StartDate,
+		&i.EndDate,
+		&i.AllDay,
+		&i.Audience,
+		&i.IsWorkingDay,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getDepartment = `-- name: GetDepartment :one
+SELECT id, name, code, head_employee_id FROM departments WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
+`
+
+type GetDepartmentParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type GetDepartmentRow struct {
+	ID             uuid.UUID  `json:"id"`
+	Name           string     `json:"name"`
+	Code           string     `json:"code"`
+	HeadEmployeeID *uuid.UUID `json:"head_employee_id"`
+}
+
+func (q *Queries) GetDepartment(ctx context.Context, arg GetDepartmentParams) (GetDepartmentRow, error) {
+	row := q.db.QueryRow(ctx, getDepartment, arg.TenantID, arg.ID)
+	var i GetDepartmentRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Code,
+		&i.HeadEmployeeID,
+	)
+	return i, err
+}
+
+const getDesignation = `-- name: GetDesignation :one
+SELECT id, name, code, is_teaching FROM designations WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
+`
+
+type GetDesignationParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type GetDesignationRow struct {
+	ID         uuid.UUID `json:"id"`
+	Name       string    `json:"name"`
+	Code       string    `json:"code"`
+	IsTeaching bool      `json:"is_teaching"`
+}
+
+func (q *Queries) GetDesignation(ctx context.Context, arg GetDesignationParams) (GetDesignationRow, error) {
+	row := q.db.QueryRow(ctx, getDesignation, arg.TenantID, arg.ID)
+	var i GetDesignationRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Code,
+		&i.IsTeaching,
+	)
+	return i, err
+}
+
 const getNumberSequence = `-- name: GetNumberSequence :one
 SELECT id, branch_id, academic_year_id, kind, prefix, next_value, padding
 FROM number_sequences WHERE tenant_id = $1 AND id = $2
@@ -225,6 +386,44 @@ func (q *Queries) GetNumberSequence(ctx context.Context, arg GetNumberSequencePa
 		&i.Prefix,
 		&i.NextValue,
 		&i.Padding,
+	)
+	return i, err
+}
+
+const getRoom = `-- name: GetRoom :one
+SELECT r.id, r.branch_id, r.building_id, COALESCE(b.name, '')::text AS building_name, r.name, r.code, r.type, r.capacity
+FROM rooms r LEFT JOIN buildings b ON b.id = r.building_id
+WHERE r.tenant_id = $1 AND r.id = $2 AND r.deleted_at IS NULL
+`
+
+type GetRoomParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type GetRoomRow struct {
+	ID           uuid.UUID  `json:"id"`
+	BranchID     uuid.UUID  `json:"branch_id"`
+	BuildingID   *uuid.UUID `json:"building_id"`
+	BuildingName string     `json:"building_name"`
+	Name         string     `json:"name"`
+	Code         string     `json:"code"`
+	Type         string     `json:"type"`
+	Capacity     *int32     `json:"capacity"`
+}
+
+func (q *Queries) GetRoom(ctx context.Context, arg GetRoomParams) (GetRoomRow, error) {
+	row := q.db.QueryRow(ctx, getRoom, arg.TenantID, arg.ID)
+	var i GetRoomRow
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.BuildingID,
+		&i.BuildingName,
+		&i.Name,
+		&i.Code,
+		&i.Type,
+		&i.Capacity,
 	)
 	return i, err
 }
@@ -353,6 +552,123 @@ func (q *Queries) InsertBranch(ctx context.Context, arg InsertBranchParams) erro
 	return err
 }
 
+const insertBuilding = `-- name: InsertBuilding :exec
+INSERT INTO buildings (id, tenant_id, branch_id, name, floors, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertBuildingParams struct {
+	ID        uuid.UUID  `json:"id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	BranchID  uuid.UUID  `json:"branch_id"`
+	Name      string     `json:"name"`
+	Floors    *int16     `json:"floors"`
+	CreatedBy *uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) InsertBuilding(ctx context.Context, arg InsertBuildingParams) error {
+	_, err := q.db.Exec(ctx, insertBuilding,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.Name,
+		arg.Floors,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const insertCalendarEvent = `-- name: InsertCalendarEvent :exec
+INSERT INTO calendar_events (id, tenant_id, branch_id, academic_year_id, type, title, description, start_date, end_date,
+                             all_day, audience, is_working_day, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+        $10, $11, $12, $13)
+`
+
+type InsertCalendarEventParams struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       *uuid.UUID  `json:"branch_id"`
+	AcademicYearID *uuid.UUID  `json:"academic_year_id"`
+	Type           string      `json:"type"`
+	Title          string      `json:"title"`
+	Description    *string     `json:"description"`
+	StartDate      pgtype.Date `json:"start_date"`
+	EndDate        pgtype.Date `json:"end_date"`
+	AllDay         bool        `json:"all_day"`
+	Audience       []byte      `json:"audience"`
+	IsWorkingDay   bool        `json:"is_working_day"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+}
+
+func (q *Queries) InsertCalendarEvent(ctx context.Context, arg InsertCalendarEventParams) error {
+	_, err := q.db.Exec(ctx, insertCalendarEvent,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.Type,
+		arg.Title,
+		arg.Description,
+		arg.StartDate,
+		arg.EndDate,
+		arg.AllDay,
+		arg.Audience,
+		arg.IsWorkingDay,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const insertDepartment = `-- name: InsertDepartment :exec
+INSERT INTO departments (id, tenant_id, name, code, created_by) VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertDepartmentParams struct {
+	ID        uuid.UUID  `json:"id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	Name      string     `json:"name"`
+	Code      string     `json:"code"`
+	CreatedBy *uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) InsertDepartment(ctx context.Context, arg InsertDepartmentParams) error {
+	_, err := q.db.Exec(ctx, insertDepartment,
+		arg.ID,
+		arg.TenantID,
+		arg.Name,
+		arg.Code,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const insertDesignation = `-- name: InsertDesignation :exec
+INSERT INTO designations (id, tenant_id, name, code, is_teaching, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertDesignationParams struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	Name       string     `json:"name"`
+	Code       string     `json:"code"`
+	IsTeaching bool       `json:"is_teaching"`
+	CreatedBy  *uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) InsertDesignation(ctx context.Context, arg InsertDesignationParams) error {
+	_, err := q.db.Exec(ctx, insertDesignation,
+		arg.ID,
+		arg.TenantID,
+		arg.Name,
+		arg.Code,
+		arg.IsTeaching,
+		arg.CreatedBy,
+	)
+	return err
+}
+
 const insertNumberSequence = `-- name: InsertNumberSequence :exec
 INSERT INTO number_sequences (id, tenant_id, branch_id, academic_year_id, kind, prefix, padding)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -382,6 +698,38 @@ func (q *Queries) InsertNumberSequence(ctx context.Context, arg InsertNumberSequ
 	return err
 }
 
+const insertRoom = `-- name: InsertRoom :exec
+INSERT INTO rooms (id, tenant_id, branch_id, building_id, name, code, type, capacity, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type InsertRoomParams struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	BranchID   uuid.UUID  `json:"branch_id"`
+	BuildingID *uuid.UUID `json:"building_id"`
+	Name       string     `json:"name"`
+	Code       string     `json:"code"`
+	Type       string     `json:"type"`
+	Capacity   *int32     `json:"capacity"`
+	CreatedBy  *uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) InsertRoom(ctx context.Context, arg InsertRoomParams) error {
+	_, err := q.db.Exec(ctx, insertRoom,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.BuildingID,
+		arg.Name,
+		arg.Code,
+		arg.Type,
+		arg.Capacity,
+		arg.CreatedBy,
+	)
+	return err
+}
+
 const insertTerm = `-- name: InsertTerm :exec
 INSERT INTO terms (id, tenant_id, academic_year_id, name, sequence, start_date, end_date)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -406,6 +754,27 @@ func (q *Queries) InsertTerm(ctx context.Context, arg InsertTermParams) error {
 		arg.Sequence,
 		arg.StartDate,
 		arg.EndDate,
+	)
+	return err
+}
+
+const insertWeeklyOff = `-- name: InsertWeeklyOff :exec
+INSERT INTO weekly_offs (id, tenant_id, branch_id, weekday) VALUES ($1, $2, $3, $4)
+`
+
+type InsertWeeklyOffParams struct {
+	ID       uuid.UUID `json:"id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+	BranchID uuid.UUID `json:"branch_id"`
+	Weekday  int16     `json:"weekday"`
+}
+
+func (q *Queries) InsertWeeklyOff(ctx context.Context, arg InsertWeeklyOffParams) error {
+	_, err := q.db.Exec(ctx, insertWeeklyOff,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.Weekday,
 	)
 	return err
 }
@@ -516,6 +885,250 @@ func (q *Queries) ListBranches(ctx context.Context, arg ListBranchesParams) ([]L
 	return items, nil
 }
 
+const listBuildings = `-- name: ListBuildings :many
+SELECT b.id, b.branch_id, b.name, b.floors,
+       (SELECT count(*) FROM rooms r WHERE r.building_id = b.id AND r.deleted_at IS NULL)::int AS room_count
+FROM buildings b
+WHERE b.tenant_id = $1 AND b.deleted_at IS NULL
+  AND ($2::uuid IS NULL OR b.branch_id = $2::uuid)
+  AND ($3::uuid[] IS NULL OR b.branch_id = ANY($3::uuid[]))
+ORDER BY b.name
+`
+
+type ListBuildingsParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	BranchID  *uuid.UUID  `json:"branch_id"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+}
+
+type ListBuildingsRow struct {
+	ID        uuid.UUID `json:"id"`
+	BranchID  uuid.UUID `json:"branch_id"`
+	Name      string    `json:"name"`
+	Floors    *int16    `json:"floors"`
+	RoomCount int32     `json:"room_count"`
+}
+
+// ── Buildings & rooms ───────────────────────────────────────────────────
+func (q *Queries) ListBuildings(ctx context.Context, arg ListBuildingsParams) ([]ListBuildingsRow, error) {
+	rows, err := q.db.Query(ctx, listBuildings, arg.TenantID, arg.BranchID, arg.BranchIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListBuildingsRow{}
+	for rows.Next() {
+		var i ListBuildingsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.Name,
+			&i.Floors,
+			&i.RoomCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCalendarEvents = `-- name: ListCalendarEvents :many
+SELECT id, branch_id, academic_year_id, type, title, description, start_date, end_date, all_day, audience, is_working_day, created_at
+FROM calendar_events
+WHERE tenant_id = $1 AND start_date <= $2 AND end_date >= $3
+  AND ($4::uuid IS NULL OR branch_id IS NULL OR branch_id = $4::uuid)
+  AND ($5::uuid[] IS NULL OR branch_id IS NULL OR branch_id = ANY($5::uuid[]))
+ORDER BY start_date, title
+`
+
+type ListCalendarEventsParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	ToDate    pgtype.Date `json:"to_date"`
+	FromDate  pgtype.Date `json:"from_date"`
+	BranchID  *uuid.UUID  `json:"branch_id"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+}
+
+type ListCalendarEventsRow struct {
+	ID             uuid.UUID   `json:"id"`
+	BranchID       *uuid.UUID  `json:"branch_id"`
+	AcademicYearID *uuid.UUID  `json:"academic_year_id"`
+	Type           string      `json:"type"`
+	Title          string      `json:"title"`
+	Description    *string     `json:"description"`
+	StartDate      pgtype.Date `json:"start_date"`
+	EndDate        pgtype.Date `json:"end_date"`
+	AllDay         bool        `json:"all_day"`
+	Audience       []byte      `json:"audience"`
+	IsWorkingDay   bool        `json:"is_working_day"`
+	CreatedAt      time.Time   `json:"created_at"`
+}
+
+// ── Calendar ────────────────────────────────────────────────────────────
+// Events overlapping [from, to] for a branch (incl. all-branch events), or all events when branch is NULL.
+func (q *Queries) ListCalendarEvents(ctx context.Context, arg ListCalendarEventsParams) ([]ListCalendarEventsRow, error) {
+	rows, err := q.db.Query(ctx, listCalendarEvents,
+		arg.TenantID,
+		arg.ToDate,
+		arg.FromDate,
+		arg.BranchID,
+		arg.BranchIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCalendarEventsRow{}
+	for rows.Next() {
+		var i ListCalendarEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.AcademicYearID,
+			&i.Type,
+			&i.Title,
+			&i.Description,
+			&i.StartDate,
+			&i.EndDate,
+			&i.AllDay,
+			&i.Audience,
+			&i.IsWorkingDay,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClosuresWithTitle = `-- name: ListClosuresWithTitle :many
+SELECT start_date, end_date, title FROM calendar_events
+WHERE tenant_id = $1 AND NOT is_working_day AND start_date <= $2 AND end_date >= $3
+  AND (branch_id IS NULL OR branch_id = $4)
+`
+
+type ListClosuresWithTitleParams struct {
+	TenantID uuid.UUID   `json:"tenant_id"`
+	ToDate   pgtype.Date `json:"to_date"`
+	FromDate pgtype.Date `json:"from_date"`
+	BranchID *uuid.UUID  `json:"branch_id"`
+}
+
+type ListClosuresWithTitleRow struct {
+	StartDate pgtype.Date `json:"start_date"`
+	EndDate   pgtype.Date `json:"end_date"`
+	Title     string      `json:"title"`
+}
+
+// Non-working events (holidays, vacations) touching [from, to] for one branch.
+func (q *Queries) ListClosuresWithTitle(ctx context.Context, arg ListClosuresWithTitleParams) ([]ListClosuresWithTitleRow, error) {
+	rows, err := q.db.Query(ctx, listClosuresWithTitle,
+		arg.TenantID,
+		arg.ToDate,
+		arg.FromDate,
+		arg.BranchID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListClosuresWithTitleRow{}
+	for rows.Next() {
+		var i ListClosuresWithTitleRow
+		if err := rows.Scan(&i.StartDate, &i.EndDate, &i.Title); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDepartments = `-- name: ListDepartments :many
+SELECT id, name, code, head_employee_id FROM departments
+WHERE tenant_id = $1 AND deleted_at IS NULL ORDER BY name
+`
+
+type ListDepartmentsRow struct {
+	ID             uuid.UUID  `json:"id"`
+	Name           string     `json:"name"`
+	Code           string     `json:"code"`
+	HeadEmployeeID *uuid.UUID `json:"head_employee_id"`
+}
+
+// ── Departments & designations ──────────────────────────────────────────
+func (q *Queries) ListDepartments(ctx context.Context, tenantID uuid.UUID) ([]ListDepartmentsRow, error) {
+	rows, err := q.db.Query(ctx, listDepartments, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDepartmentsRow{}
+	for rows.Next() {
+		var i ListDepartmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Code,
+			&i.HeadEmployeeID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDesignations = `-- name: ListDesignations :many
+SELECT id, name, code, is_teaching FROM designations
+WHERE tenant_id = $1 AND deleted_at IS NULL ORDER BY name
+`
+
+type ListDesignationsRow struct {
+	ID         uuid.UUID `json:"id"`
+	Name       string    `json:"name"`
+	Code       string    `json:"code"`
+	IsTeaching bool      `json:"is_teaching"`
+}
+
+func (q *Queries) ListDesignations(ctx context.Context, tenantID uuid.UUID) ([]ListDesignationsRow, error) {
+	rows, err := q.db.Query(ctx, listDesignations, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDesignationsRow{}
+	for rows.Next() {
+		var i ListDesignationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Code,
+			&i.IsTeaching,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNumberSequences = `-- name: ListNumberSequences :many
 SELECT s.id, s.branch_id, s.academic_year_id, s.kind, s.prefix, s.next_value, s.padding
 FROM number_sequences s
@@ -556,6 +1169,71 @@ func (q *Queries) ListNumberSequences(ctx context.Context, arg ListNumberSequenc
 			&i.Prefix,
 			&i.NextValue,
 			&i.Padding,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRooms = `-- name: ListRooms :many
+SELECT r.id, r.branch_id, r.building_id, COALESCE(b.name, '')::text AS building_name, r.name, r.code, r.type, r.capacity
+FROM rooms r LEFT JOIN buildings b ON b.id = r.building_id
+WHERE r.tenant_id = $1 AND r.deleted_at IS NULL
+  AND ($2::uuid IS NULL OR r.branch_id = $2::uuid)
+  AND ($3::uuid[] IS NULL OR r.branch_id = ANY($3::uuid[]))
+  AND ($4::uuid IS NULL OR r.building_id = $4::uuid)
+  AND ($5::text IS NULL OR r.type = $5::text)
+ORDER BY r.code
+`
+
+type ListRoomsParams struct {
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	BranchID   *uuid.UUID  `json:"branch_id"`
+	BranchIds  []uuid.UUID `json:"branch_ids"`
+	BuildingID *uuid.UUID  `json:"building_id"`
+	Type       *string     `json:"type"`
+}
+
+type ListRoomsRow struct {
+	ID           uuid.UUID  `json:"id"`
+	BranchID     uuid.UUID  `json:"branch_id"`
+	BuildingID   *uuid.UUID `json:"building_id"`
+	BuildingName string     `json:"building_name"`
+	Name         string     `json:"name"`
+	Code         string     `json:"code"`
+	Type         string     `json:"type"`
+	Capacity     *int32     `json:"capacity"`
+}
+
+func (q *Queries) ListRooms(ctx context.Context, arg ListRoomsParams) ([]ListRoomsRow, error) {
+	rows, err := q.db.Query(ctx, listRooms,
+		arg.TenantID,
+		arg.BranchID,
+		arg.BranchIds,
+		arg.BuildingID,
+		arg.Type,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRoomsRow{}
+	for rows.Next() {
+		var i ListRoomsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.BuildingID,
+			&i.BuildingName,
+			&i.Name,
+			&i.Code,
+			&i.Type,
+			&i.Capacity,
 		); err != nil {
 			return nil, err
 		}
@@ -650,6 +1328,42 @@ func (q *Queries) ListTerms(ctx context.Context, arg ListTermsParams) ([]ListTer
 	return items, nil
 }
 
+const listWeeklyOffs = `-- name: ListWeeklyOffs :many
+SELECT branch_id, weekday FROM weekly_offs
+WHERE tenant_id = $1 AND ($2::uuid IS NULL OR branch_id = $2::uuid)
+ORDER BY branch_id, weekday
+`
+
+type ListWeeklyOffsParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	BranchID *uuid.UUID `json:"branch_id"`
+}
+
+type ListWeeklyOffsRow struct {
+	BranchID uuid.UUID `json:"branch_id"`
+	Weekday  int16     `json:"weekday"`
+}
+
+func (q *Queries) ListWeeklyOffs(ctx context.Context, arg ListWeeklyOffsParams) ([]ListWeeklyOffsRow, error) {
+	rows, err := q.db.Query(ctx, listWeeklyOffs, arg.TenantID, arg.BranchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWeeklyOffsRow{}
+	for rows.Next() {
+		var i ListWeeklyOffsRow
+		if err := rows.Scan(&i.BranchID, &i.Weekday); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextNumber = `-- name: NextNumber :one
 UPDATE number_sequences SET next_value = next_value + 1
 WHERE id = (
@@ -708,6 +1422,66 @@ func (q *Queries) SetAcademicYearStatus(ctx context.Context, arg SetAcademicYear
 		arg.TenantID,
 		arg.ID,
 	)
+	return err
+}
+
+const softDeleteBuilding = `-- name: SoftDeleteBuilding :exec
+UPDATE buildings SET deleted_at = now(), updated_by = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type SoftDeleteBuildingParams struct {
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	ID        uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) SoftDeleteBuilding(ctx context.Context, arg SoftDeleteBuildingParams) error {
+	_, err := q.db.Exec(ctx, softDeleteBuilding, arg.UpdatedBy, arg.TenantID, arg.ID)
+	return err
+}
+
+const softDeleteDepartment = `-- name: SoftDeleteDepartment :exec
+UPDATE departments SET deleted_at = now(), updated_by = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type SoftDeleteDepartmentParams struct {
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	ID        uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) SoftDeleteDepartment(ctx context.Context, arg SoftDeleteDepartmentParams) error {
+	_, err := q.db.Exec(ctx, softDeleteDepartment, arg.UpdatedBy, arg.TenantID, arg.ID)
+	return err
+}
+
+const softDeleteDesignation = `-- name: SoftDeleteDesignation :exec
+UPDATE designations SET deleted_at = now(), updated_by = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type SoftDeleteDesignationParams struct {
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	ID        uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) SoftDeleteDesignation(ctx context.Context, arg SoftDeleteDesignationParams) error {
+	_, err := q.db.Exec(ctx, softDeleteDesignation, arg.UpdatedBy, arg.TenantID, arg.ID)
+	return err
+}
+
+const softDeleteRoom = `-- name: SoftDeleteRoom :exec
+UPDATE rooms SET deleted_at = now(), updated_by = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type SoftDeleteRoomParams struct {
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	ID        uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) SoftDeleteRoom(ctx context.Context, arg SoftDeleteRoomParams) error {
+	_, err := q.db.Exec(ctx, softDeleteRoom, arg.UpdatedBy, arg.TenantID, arg.ID)
 	return err
 }
 
@@ -770,6 +1544,120 @@ func (q *Queries) UpdateBranch(ctx context.Context, arg UpdateBranchParams) erro
 	return err
 }
 
+const updateBuilding = `-- name: UpdateBuilding :exec
+UPDATE buildings SET name = $1, floors = $2, updated_by = $3 WHERE tenant_id = $4 AND id = $5
+`
+
+type UpdateBuildingParams struct {
+	Name      string     `json:"name"`
+	Floors    *int16     `json:"floors"`
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	ID        uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) UpdateBuilding(ctx context.Context, arg UpdateBuildingParams) error {
+	_, err := q.db.Exec(ctx, updateBuilding,
+		arg.Name,
+		arg.Floors,
+		arg.UpdatedBy,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const updateCalendarEvent = `-- name: UpdateCalendarEvent :exec
+UPDATE calendar_events SET branch_id = $1, academic_year_id = $2, type = $3, title = $4,
+    description = $5, start_date = $6, end_date = $7, all_day = $8, audience = $9,
+    is_working_day = $10, updated_by = $11
+WHERE tenant_id = $12 AND id = $13
+`
+
+type UpdateCalendarEventParams struct {
+	BranchID       *uuid.UUID  `json:"branch_id"`
+	AcademicYearID *uuid.UUID  `json:"academic_year_id"`
+	Type           string      `json:"type"`
+	Title          string      `json:"title"`
+	Description    *string     `json:"description"`
+	StartDate      pgtype.Date `json:"start_date"`
+	EndDate        pgtype.Date `json:"end_date"`
+	AllDay         bool        `json:"all_day"`
+	Audience       []byte      `json:"audience"`
+	IsWorkingDay   bool        `json:"is_working_day"`
+	UpdatedBy      *uuid.UUID  `json:"updated_by"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	ID             uuid.UUID   `json:"id"`
+}
+
+func (q *Queries) UpdateCalendarEvent(ctx context.Context, arg UpdateCalendarEventParams) error {
+	_, err := q.db.Exec(ctx, updateCalendarEvent,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.Type,
+		arg.Title,
+		arg.Description,
+		arg.StartDate,
+		arg.EndDate,
+		arg.AllDay,
+		arg.Audience,
+		arg.IsWorkingDay,
+		arg.UpdatedBy,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const updateDepartment = `-- name: UpdateDepartment :exec
+UPDATE departments SET name = $1, code = $2, updated_by = $3 WHERE tenant_id = $4 AND id = $5
+`
+
+type UpdateDepartmentParams struct {
+	Name      string     `json:"name"`
+	Code      string     `json:"code"`
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	ID        uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) error {
+	_, err := q.db.Exec(ctx, updateDepartment,
+		arg.Name,
+		arg.Code,
+		arg.UpdatedBy,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const updateDesignation = `-- name: UpdateDesignation :exec
+UPDATE designations SET name = $1, code = $2, is_teaching = $3, updated_by = $4
+WHERE tenant_id = $5 AND id = $6
+`
+
+type UpdateDesignationParams struct {
+	Name       string     `json:"name"`
+	Code       string     `json:"code"`
+	IsTeaching bool       `json:"is_teaching"`
+	UpdatedBy  *uuid.UUID `json:"updated_by"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	ID         uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) UpdateDesignation(ctx context.Context, arg UpdateDesignationParams) error {
+	_, err := q.db.Exec(ctx, updateDesignation,
+		arg.Name,
+		arg.Code,
+		arg.IsTeaching,
+		arg.UpdatedBy,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
 const updateNumberSequence = `-- name: UpdateNumberSequence :exec
 UPDATE number_sequences SET prefix = $1, padding = $2, next_value = $3
 WHERE tenant_id = $4 AND id = $5
@@ -788,6 +1676,36 @@ func (q *Queries) UpdateNumberSequence(ctx context.Context, arg UpdateNumberSequ
 		arg.Prefix,
 		arg.Padding,
 		arg.NextValue,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const updateRoom = `-- name: UpdateRoom :exec
+UPDATE rooms SET building_id = $1, name = $2, code = $3, type = $4, capacity = $5, updated_by = $6
+WHERE tenant_id = $7 AND id = $8
+`
+
+type UpdateRoomParams struct {
+	BuildingID *uuid.UUID `json:"building_id"`
+	Name       string     `json:"name"`
+	Code       string     `json:"code"`
+	Type       string     `json:"type"`
+	Capacity   *int32     `json:"capacity"`
+	UpdatedBy  *uuid.UUID `json:"updated_by"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	ID         uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) UpdateRoom(ctx context.Context, arg UpdateRoomParams) error {
+	_, err := q.db.Exec(ctx, updateRoom,
+		arg.BuildingID,
+		arg.Name,
+		arg.Code,
+		arg.Type,
+		arg.Capacity,
+		arg.UpdatedBy,
 		arg.TenantID,
 		arg.ID,
 	)

@@ -176,3 +176,138 @@ type SequenceResponse struct {
 	Padding        int16      `json:"padding"`
 	Preview        string     `json:"preview"`
 }
+
+// ── Calendar & infrastructure ────────────────────────────────────────────
+
+type eventRequest struct {
+	BranchID       *string         `json:"branch_id" validate:"omitempty,uuid"`
+	AcademicYearID *string         `json:"academic_year_id" validate:"omitempty,uuid"`
+	Type           string          `json:"type" validate:"required,oneof=holiday event exam ptm vacation other"`
+	Title          string          `json:"title" validate:"required,min=2,max=160"`
+	Description    *string         `json:"description" validate:"omitempty,max=2000"`
+	StartDate      string          `json:"start_date" validate:"required,datetime=2006-01-02"`
+	EndDate        string          `json:"end_date" validate:"required,datetime=2006-01-02"`
+	AllDay         *bool           `json:"all_day"`
+	Audience       json.RawMessage `json:"audience"`
+	// IsWorkingDay defaults to false for holidays and vacations, true otherwise.
+	IsWorkingDay *bool `json:"is_working_day"`
+}
+
+type weeklyOffsRequest struct {
+	Weekdays []int16 `json:"weekdays" validate:"max=6,dive,min=0,max=6"`
+}
+
+type buildingRequest struct {
+	BranchID string `json:"branch_id" validate:"required,uuid"`
+	Name     string `json:"name" validate:"required,min=1,max=80"`
+	Floors   *int16 `json:"floors" validate:"omitempty,min=1,max=200"`
+}
+
+type buildingUpdateRequest struct {
+	Name   *string `json:"name" validate:"omitempty,min=1,max=80"`
+	Floors *int16  `json:"floors" validate:"omitempty,min=1,max=200"`
+}
+
+type roomRequest struct {
+	BranchID   string  `json:"branch_id" validate:"required,uuid"`
+	BuildingID *string `json:"building_id" validate:"omitempty,uuid"`
+	Name       string  `json:"name" validate:"required,min=1,max=80"`
+	Code       string  `json:"code" validate:"required,min=1,max=20"`
+	Type       string  `json:"type" validate:"omitempty,oneof=classroom lab hall library office other"`
+	Capacity   *int32  `json:"capacity" validate:"omitempty,min=1,max=100000"`
+}
+
+type roomUpdateRequest struct {
+	// BuildingID: "" clears the building.
+	BuildingID *string `json:"building_id" validate:"omitempty,max=36"`
+	Name       *string `json:"name" validate:"omitempty,min=1,max=80"`
+	Code       *string `json:"code" validate:"omitempty,min=1,max=20"`
+	Type       *string `json:"type" validate:"omitempty,oneof=classroom lab hall library office other"`
+	Capacity   *int32  `json:"capacity" validate:"omitempty,min=1,max=100000"`
+}
+
+type lookupRequest struct {
+	Name       string `json:"name" validate:"required,min=2,max=80"`
+	Code       string `json:"code" validate:"required,min=1,max=20"`
+	IsTeaching *bool  `json:"is_teaching"`
+}
+
+type lookupUpdateRequest struct {
+	Name       *string `json:"name" validate:"omitempty,min=2,max=80"`
+	Code       *string `json:"code" validate:"omitempty,min=1,max=20"`
+	IsTeaching *bool   `json:"is_teaching"`
+}
+
+// EventResponse is a calendar entry.
+type EventResponse struct {
+	ID             uuid.UUID       `json:"id"`
+	BranchID       *uuid.UUID      `json:"branch_id"`
+	AcademicYearID *uuid.UUID      `json:"academic_year_id"`
+	Type           string          `json:"type"`
+	Title          string          `json:"title"`
+	Description    *string         `json:"description"`
+	StartDate      Date            `json:"start_date"`
+	EndDate        Date            `json:"end_date"`
+	AllDay         bool            `json:"all_day"`
+	Audience       json.RawMessage `json:"audience"`
+	IsWorkingDay   bool            `json:"is_working_day"`
+	CreatedAt      time.Time       `json:"created_at"`
+}
+
+// WeeklyOffsResponse lists a branch's weekly days off (0 = Sunday).
+type WeeklyOffsResponse struct {
+	BranchID uuid.UUID `json:"branch_id"`
+	Weekdays []int16   `json:"weekdays"`
+}
+
+// ClosedDay is a non-working date and why.
+type ClosedDay struct {
+	Date   Date   `json:"date"`
+	Reason string `json:"reason"` // weekly_off | event title
+}
+
+// WorkingDaysResponse summarises a date range for a branch.
+type WorkingDaysResponse struct {
+	BranchID    uuid.UUID   `json:"branch_id"`
+	From        Date        `json:"from"`
+	To          Date        `json:"to"`
+	WorkingDays int         `json:"working_days"`
+	Closed      []ClosedDay `json:"closed"`
+}
+
+// BuildingResponse is a building.
+type BuildingResponse struct {
+	ID        uuid.UUID `json:"id"`
+	BranchID  uuid.UUID `json:"branch_id"`
+	Name      string    `json:"name"`
+	Floors    *int16    `json:"floors"`
+	RoomCount int32     `json:"room_count"`
+}
+
+// RoomResponse is a room.
+type RoomResponse struct {
+	ID           uuid.UUID  `json:"id"`
+	BranchID     uuid.UUID  `json:"branch_id"`
+	BuildingID   *uuid.UUID `json:"building_id"`
+	BuildingName string     `json:"building_name,omitempty"`
+	Name         string     `json:"name"`
+	Code         string     `json:"code"`
+	Type         string     `json:"type"`
+	Capacity     *int32     `json:"capacity"`
+}
+
+// DepartmentResponse is a department.
+type DepartmentResponse struct {
+	ID             uuid.UUID  `json:"id"`
+	Name           string     `json:"name"`
+	Code           string     `json:"code"`
+	HeadEmployeeID *uuid.UUID `json:"head_employee_id"`
+}
+
+// DesignationResponse is a job title.
+type DesignationResponse struct {
+	ID         uuid.UUID `json:"id"`
+	Name       string    `json:"name"`
+	Code       string    `json:"code"`
+	IsTeaching bool      `json:"is_teaching"`
+}

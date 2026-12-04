@@ -141,3 +141,29 @@ func lookupSetting(key string) (settingDef, bool) {
 	}
 	return settingsRegistry[i], true
 }
+
+// defaultWeeklyOffs for a new branch (Sunday).
+var defaultWeeklyOffs = []int16{int16(time.Sunday)}
+
+// defaultDepartments and defaultDesignations are seeded for a new school; schools edit them freely.
+var defaultDepartments = []struct{ name, code string }{
+	{"Administration", "ADMIN"}, {"Academics", "ACAD"}, {"Accounts", "ACCT"}, {"Support Staff", "SUPPORT"},
+}
+
+var defaultDesignations = []struct {
+	name, code string
+	teaching   bool
+}{
+	{"Principal", "PRINCIPAL", false}, {"Vice Principal", "VP", false}, {"Teacher", "TEACHER", true},
+	{"Senior Teacher", "SR_TEACHER", true}, {"Accountant", "ACCOUNTANT", false}, {"Clerk", "CLERK", false},
+	{"Librarian", "LIBRARIAN", false}, {"Driver", "DRIVER", false}, {"Peon", "PEON", false},
+}
+
+// maxRangeDays bounds calendar queries.
+const maxRangeDays = 400
+
+// normCode upper-cases a code and turns spaces/hyphens into underscores ("sr teacher" → "SR_TEACHER").
+func normCode(s string) string {
+	s = strings.ToUpper(strings.TrimSpace(s))
+	return strings.NewReplacer(" ", "_", "-", "_").Replace(s)
+}

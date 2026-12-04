@@ -73,6 +73,64 @@ type Branch struct {
 	DeletedAt           *time.Time `json:"deleted_at"`
 }
 
+type Building struct {
+	ID        uuid.UUID  `json:"id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	BranchID  uuid.UUID  `json:"branch_id"`
+	Name      string     `json:"name"`
+	Floors    *int16     `json:"floors"`
+	CreatedBy *uuid.UUID `json:"created_by"`
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	DeletedAt *time.Time `json:"deleted_at"`
+}
+
+type CalendarEvent struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       *uuid.UUID  `json:"branch_id"`
+	AcademicYearID *uuid.UUID  `json:"academic_year_id"`
+	Type           string      `json:"type"`
+	Title          string      `json:"title"`
+	Description    *string     `json:"description"`
+	StartDate      pgtype.Date `json:"start_date"`
+	EndDate        pgtype.Date `json:"end_date"`
+	AllDay         bool        `json:"all_day"`
+	Audience       []byte      `json:"audience"`
+	IsWorkingDay   bool        `json:"is_working_day"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	UpdatedBy      *uuid.UUID  `json:"updated_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
+type Department struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	Name           string     `json:"name"`
+	Code           string     `json:"code"`
+	HeadEmployeeID *uuid.UUID `json:"head_employee_id"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	UpdatedBy      *uuid.UUID `json:"updated_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	DeletedAt      *time.Time `json:"deleted_at"`
+}
+
+type Designation struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	Name       string     `json:"name"`
+	Code       string     `json:"code"`
+	IsTeaching bool       `json:"is_teaching"`
+	CreatedBy  *uuid.UUID `json:"created_by"`
+	UpdatedBy  *uuid.UUID `json:"updated_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	DeletedAt  *time.Time `json:"deleted_at"`
+}
+
 type FeatureFlag struct {
 	ID        uuid.UUID  `json:"id"`
 	Key       string     `json:"key"`
@@ -171,6 +229,22 @@ type RolePermission struct {
 	TenantID       uuid.UUID `json:"tenant_id"`
 	RoleID         uuid.UUID `json:"role_id"`
 	PermissionCode string    `json:"permission_code"`
+}
+
+type Room struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	BranchID   uuid.UUID  `json:"branch_id"`
+	BuildingID *uuid.UUID `json:"building_id"`
+	Name       string     `json:"name"`
+	Code       string     `json:"code"`
+	Type       string     `json:"type"`
+	Capacity   *int32     `json:"capacity"`
+	CreatedBy  *uuid.UUID `json:"created_by"`
+	UpdatedBy  *uuid.UUID `json:"updated_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	DeletedAt  *time.Time `json:"deleted_at"`
 }
 
 type Setting struct {
@@ -282,4 +356,13 @@ type UserRole struct {
 	BranchID     *uuid.UUID `json:"branch_id"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
+type WeeklyOff struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	BranchID  uuid.UUID `json:"branch_id"`
+	Weekday   int16     `json:"weekday"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }

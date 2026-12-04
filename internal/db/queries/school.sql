@@ -129,3 +129,135 @@ WHERE id = (
     LIMIT 1
 )
 RETURNING prefix, (next_value - 1)::bigint AS value, padding;
+
+-- ── Calendar ────────────────────────────────────────────────────────────
+-- Events overlapping [from, to] for a branch (incl. all-branch events), or all events when branch is NULL.
+-- name: ListCalendarEvents :many
+SELECT id, branch_id, academic_year_id, type, title, description, start_date, end_date, all_day, audience, is_working_day, created_at
+FROM calendar_events
+WHERE tenant_id = @tenant_id AND start_date <= @to_date AND end_date >= @from_date
+  AND (sqlc.narg(branch_id)::uuid IS NULL OR branch_id IS NULL OR branch_id = sqlc.narg(branch_id)::uuid)
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR branch_id IS NULL OR branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+ORDER BY start_date, title;
+
+-- name: GetCalendarEvent :one
+SELECT id, branch_id, academic_year_id, type, title, description, start_date, end_date, all_day, audience, is_working_day, created_at
+FROM calendar_events WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: InsertCalendarEvent :exec
+INSERT INTO calendar_events (id, tenant_id, branch_id, academic_year_id, type, title, description, start_date, end_date,
+                             all_day, audience, is_working_day, created_by)
+VALUES (@id, @tenant_id, @branch_id, @academic_year_id, @type, @title, @description, @start_date, @end_date,
+        @all_day, @audience, @is_working_day, @created_by);
+
+-- name: UpdateCalendarEvent :exec
+UPDATE calendar_events SET branch_id = @branch_id, academic_year_id = @academic_year_id, type = @type, title = @title,
+    description = @description, start_date = @start_date, end_date = @end_date, all_day = @all_day, audience = @audience,
+    is_working_day = @is_working_day, updated_by = @updated_by
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: DeleteCalendarEvent :exec
+DELETE FROM calendar_events WHERE tenant_id = @tenant_id AND id = @id;
+
+-- Non-working events (holidays, vacations) touching [from, to] for one branch.
+-- name: ListClosuresWithTitle :many
+SELECT start_date, end_date, title FROM calendar_events
+WHERE tenant_id = @tenant_id AND NOT is_working_day AND start_date <= @to_date AND end_date >= @from_date
+  AND (branch_id IS NULL OR branch_id = @branch_id);
+
+-- name: ListWeeklyOffs :many
+SELECT branch_id, weekday FROM weekly_offs
+WHERE tenant_id = @tenant_id AND (sqlc.narg(branch_id)::uuid IS NULL OR branch_id = sqlc.narg(branch_id)::uuid)
+ORDER BY branch_id, weekday;
+
+-- name: DeleteWeeklyOffs :exec
+DELETE FROM weekly_offs WHERE tenant_id = @tenant_id AND branch_id = @branch_id;
+
+-- name: InsertWeeklyOff :exec
+INSERT INTO weekly_offs (id, tenant_id, branch_id, weekday) VALUES (@id, @tenant_id, @branch_id, @weekday);
+
+-- ── Buildings & rooms ───────────────────────────────────────────────────
+-- name: ListBuildings :many
+SELECT b.id, b.branch_id, b.name, b.floors,
+       (SELECT count(*) FROM rooms r WHERE r.building_id = b.id AND r.deleted_at IS NULL)::int AS room_count
+FROM buildings b
+WHERE b.tenant_id = @tenant_id AND b.deleted_at IS NULL
+  AND (sqlc.narg(branch_id)::uuid IS NULL OR b.branch_id = sqlc.narg(branch_id)::uuid)
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR b.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+ORDER BY b.name;
+
+-- name: GetBuilding :one
+SELECT b.id, b.branch_id, b.name, b.floors,
+       (SELECT count(*) FROM rooms r WHERE r.building_id = b.id AND r.deleted_at IS NULL)::int AS room_count
+FROM buildings b WHERE b.tenant_id = @tenant_id AND b.id = @id AND b.deleted_at IS NULL;
+
+-- name: InsertBuilding :exec
+INSERT INTO buildings (id, tenant_id, branch_id, name, floors, created_by)
+VALUES (@id, @tenant_id, @branch_id, @name, @floors, @created_by);
+
+-- name: UpdateBuilding :exec
+UPDATE buildings SET name = @name, floors = @floors, updated_by = @updated_by WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: SoftDeleteBuilding :exec
+UPDATE buildings SET deleted_at = now(), updated_by = @updated_by WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ListRooms :many
+SELECT r.id, r.branch_id, r.building_id, COALESCE(b.name, '')::text AS building_name, r.name, r.code, r.type, r.capacity
+FROM rooms r LEFT JOIN buildings b ON b.id = r.building_id
+WHERE r.tenant_id = @tenant_id AND r.deleted_at IS NULL
+  AND (sqlc.narg(branch_id)::uuid IS NULL OR r.branch_id = sqlc.narg(branch_id)::uuid)
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR r.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+  AND (sqlc.narg(building_id)::uuid IS NULL OR r.building_id = sqlc.narg(building_id)::uuid)
+  AND (sqlc.narg(type)::text IS NULL OR r.type = sqlc.narg(type)::text)
+ORDER BY r.code;
+
+-- name: GetRoom :one
+SELECT r.id, r.branch_id, r.building_id, COALESCE(b.name, '')::text AS building_name, r.name, r.code, r.type, r.capacity
+FROM rooms r LEFT JOIN buildings b ON b.id = r.building_id
+WHERE r.tenant_id = @tenant_id AND r.id = @id AND r.deleted_at IS NULL;
+
+-- name: InsertRoom :exec
+INSERT INTO rooms (id, tenant_id, branch_id, building_id, name, code, type, capacity, created_by)
+VALUES (@id, @tenant_id, @branch_id, @building_id, @name, @code, @type, @capacity, @created_by);
+
+-- name: UpdateRoom :exec
+UPDATE rooms SET building_id = @building_id, name = @name, code = @code, type = @type, capacity = @capacity, updated_by = @updated_by
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: SoftDeleteRoom :exec
+UPDATE rooms SET deleted_at = now(), updated_by = @updated_by WHERE tenant_id = @tenant_id AND id = @id;
+
+-- ── Departments & designations ──────────────────────────────────────────
+-- name: ListDepartments :many
+SELECT id, name, code, head_employee_id FROM departments
+WHERE tenant_id = @tenant_id AND deleted_at IS NULL ORDER BY name;
+
+-- name: GetDepartment :one
+SELECT id, name, code, head_employee_id FROM departments WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
+
+-- name: InsertDepartment :exec
+INSERT INTO departments (id, tenant_id, name, code, created_by) VALUES (@id, @tenant_id, @name, @code, @created_by);
+
+-- name: UpdateDepartment :exec
+UPDATE departments SET name = @name, code = @code, updated_by = @updated_by WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: SoftDeleteDepartment :exec
+UPDATE departments SET deleted_at = now(), updated_by = @updated_by WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ListDesignations :many
+SELECT id, name, code, is_teaching FROM designations
+WHERE tenant_id = @tenant_id AND deleted_at IS NULL ORDER BY name;
+
+-- name: GetDesignation :one
+SELECT id, name, code, is_teaching FROM designations WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
+
+-- name: InsertDesignation :exec
+INSERT INTO designations (id, tenant_id, name, code, is_teaching, created_by)
+VALUES (@id, @tenant_id, @name, @code, @is_teaching, @created_by);
+
+-- name: UpdateDesignation :exec
+UPDATE designations SET name = @name, code = @code, is_teaching = @is_teaching, updated_by = @updated_by
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: SoftDeleteDesignation :exec
+UPDATE designations SET deleted_at = now(), updated_by = @updated_by WHERE tenant_id = @tenant_id AND id = @id;

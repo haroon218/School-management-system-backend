@@ -121,3 +121,23 @@ func TestEffectiveSettings(t *testing.T) {
 		t.Errorf("school-level key overridden per branch: %+v", s)
 	}
 }
+
+func TestClosedDays(t *testing.T) {
+	d := func(s string) time.Time { v, _ := time.Parse(time.DateOnly, s); return v }
+	// 2026-12-20 is a Sunday.
+	got := closedDays(d("2026-12-19"), d("2026-12-27"), []int16{0}, []closure{
+		{start: d("2026-12-25"), end: d("2026-12-26"), title: "Winter break"},
+	})
+	want := map[string]string{"2026-12-20": "weekly_off", "2026-12-25": "Winter break", "2026-12-26": "Winter break", "2026-12-27": "weekly_off"}
+	if len(got) != len(want) {
+		t.Fatalf("got %d closed days: %+v", len(got), got)
+	}
+	for _, c := range got {
+		if want[c.Date.Format(time.DateOnly)] != c.Reason {
+			t.Errorf("%s: %s", c.Date.Format(time.DateOnly), c.Reason)
+		}
+	}
+	if normCode(" sr teacher-1 ") != "SR_TEACHER_1" {
+		t.Error("normCode")
+	}
+}

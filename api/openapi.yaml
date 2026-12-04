@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -599,6 +599,181 @@ paths:
                 next_value: { type: integer, format: int64, minimum: 1 }
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/NumberSequence" } } } } } }
+  /api/v1/branches/{id}/weekly-offs:
+    put:
+      tags: [school]
+      summary: Replace a branch's weekly days off (school.calendar.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { weekdays: { type: array, maxItems: 6, items: { type: integer, minimum: 0, maximum: 6 }, description: 0 = Sunday } } } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/WeeklyOffs" } } } } } }
+  /api/v1/calendar/events:
+    get:
+      tags: [calendar]
+      summary: Events overlapping [from, to] (any member; with branch_id, all-school events are included)
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date }, description: At most 400 days after from }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Events, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/CalendarEvent" } } } } } } }
+    post:
+      tags: [calendar]
+      summary: Create an event (school.calendar.manage)
+      description: Holidays and vacations default to is_working_day=false. No branch_id = all branches (school-wide admins only).
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CalendarEventInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/CalendarEvent" } } } } } }
+  /api/v1/calendar/events/{id}:
+    put:
+      tags: [calendar]
+      summary: Replace an event (school.calendar.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CalendarEventInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/CalendarEvent" } } } } } }
+    delete:
+      tags: [calendar]
+      summary: Delete an event (school.calendar.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+  /api/v1/calendar/weekly-offs:
+    get:
+      tags: [calendar]
+      summary: Weekly days off per branch (any member)
+      parameters: [{ name: branch_id, in: query, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Weekly offs, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/WeeklyOffs" } } } } } } }
+  /api/v1/calendar/working-days:
+    get:
+      tags: [calendar]
+      summary: Working-day count and closed dates for a branch (weekly offs + non-working events)
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: from, in: query, required: true, schema: { type: string, format: date } }
+        - { name: to, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200": { description: Summary, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/WorkingDays" } } } } } }
+  /api/v1/buildings:
+    get:
+      tags: [infrastructure]
+      summary: List buildings (any member)
+      parameters: [{ name: branch_id, in: query, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: List, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Building" } } } } } } }
+    post:
+      tags: [infrastructure]
+      summary: Create (school.infrastructure.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BuildingInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Building" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/buildings/{id}:
+    patch:
+      tags: [infrastructure]
+      summary: Update; send only changed fields (school.infrastructure.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BuildingInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Building" } } } } } }
+    delete:
+      tags: [infrastructure]
+      summary: Delete (school.infrastructure.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/rooms:
+    get:
+      tags: [infrastructure]
+      summary: List rooms (any member)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: building_id, in: query, schema: { type: string, format: uuid } }
+        - { name: type, in: query, schema: { type: string, enum: [classroom, lab, hall, library, office, other] } }
+      responses:
+        "200": { description: List, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Room" } } } } } } }
+    post:
+      tags: [infrastructure]
+      summary: Create (school.infrastructure.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RoomInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Room" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/rooms/{id}:
+    patch:
+      tags: [infrastructure]
+      summary: Update; send only changed fields (school.infrastructure.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RoomInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Room" } } } } } }
+    delete:
+      tags: [infrastructure]
+      summary: Delete (school.infrastructure.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/departments:
+    get:
+      tags: [infrastructure]
+      summary: List departments (any member)
+      responses:
+        "200": { description: List, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Department" } } } } } } }
+    post:
+      tags: [infrastructure]
+      summary: Create (school.infrastructure.manage, school-wide admins)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LookupInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Department" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/departments/{id}:
+    patch:
+      tags: [infrastructure]
+      summary: Update; send only changed fields (school.infrastructure.manage, school-wide admins)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LookupInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Department" } } } } } }
+    delete:
+      tags: [infrastructure]
+      summary: Delete (school.infrastructure.manage, school-wide admins)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/designations:
+    get:
+      tags: [infrastructure]
+      summary: List designations (any member)
+      responses:
+        "200": { description: List, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Designation" } } } } } } }
+    post:
+      tags: [infrastructure]
+      summary: Create (school.infrastructure.manage, school-wide admins)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LookupInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Designation" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/designations/{id}:
+    patch:
+      tags: [infrastructure]
+      summary: Update; send only changed fields (school.infrastructure.manage, school-wide admins)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LookupInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Designation" } } } } } }
+    delete:
+      tags: [infrastructure]
+      summary: Delete (school.infrastructure.manage, school-wide admins)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -626,6 +801,96 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    CalendarEventInput:
+      type: object
+      required: [type, title, start_date, end_date]
+      properties:
+        branch_id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid }
+        type: { type: string, enum: [holiday, event, exam, ptm, vacation, other] }
+        title: { type: string }
+        description: { type: string }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        all_day: { type: boolean, default: true }
+        audience: { type: object }
+        is_working_day: { type: boolean }
+    CalendarEvent:
+      allOf:
+        - { $ref: "#/components/schemas/CalendarEventInput" }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            created_at: { type: string, format: date-time }
+    WeeklyOffs:
+      type: object
+      properties:
+        branch_id: { type: string, format: uuid }
+        weekdays: { type: array, items: { type: integer } }
+    WorkingDays:
+      type: object
+      properties:
+        branch_id: { type: string, format: uuid }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        working_days: { type: integer }
+        closed:
+          type: array
+          items: { type: object, properties: { date: { type: string, format: date }, reason: { type: string, description: weekly_off or the event title } } }
+    BuildingInput:
+      type: object
+      properties:
+        branch_id: { type: string, format: uuid, description: Required on create }
+        name: { type: string }
+        floors: { type: integer }
+    Building:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        name: { type: string }
+        floors: { type: [integer, "null"] }
+        room_count: { type: integer }
+    RoomInput:
+      type: object
+      properties:
+        branch_id: { type: string, format: uuid, description: Required on create }
+        building_id: { type: string, description: UUID; "" clears it on update }
+        name: { type: string }
+        code: { type: string, description: Stored upper-case }
+        type: { type: string, enum: [classroom, lab, hall, library, office, other] }
+        capacity: { type: integer }
+    Room:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        building_id: { type: [string, "null"], format: uuid }
+        building_name: { type: string }
+        name: { type: string }
+        code: { type: string }
+        type: { type: string }
+        capacity: { type: [integer, "null"] }
+    LookupInput:
+      type: object
+      properties:
+        name: { type: string }
+        code: { type: string, description: Upper-cased, spaces/hyphens → underscores }
+        is_teaching: { type: boolean, description: Designations only }
+    Department:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        code: { type: string }
+        head_employee_id: { type: [string, "null"], format: uuid }
+    Designation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        code: { type: string }
+        is_teaching: { type: boolean }
     Address:
       type: object
       properties:

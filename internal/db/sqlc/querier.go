@@ -21,18 +21,24 @@ type Querier interface {
 	// Years in the same branch whose dates overlap [start, end].
 	CountOverlappingYears(ctx context.Context, arg CountOverlappingYearsParams) (int32, error)
 	CountRoleAssignments(ctx context.Context, arg CountRoleAssignmentsParams) (int32, error)
+	DeleteCalendarEvent(ctx context.Context, arg DeleteCalendarEventParams) error
 	DeleteInvitedMembership(ctx context.Context, arg DeleteInvitedMembershipParams) (int64, error)
 	DeleteMemberRoles(ctx context.Context, arg DeleteMemberRolesParams) error
 	DeleteRole(ctx context.Context, arg DeleteRoleParams) (int64, error)
 	DeleteRolePermissions(ctx context.Context, arg DeleteRolePermissionsParams) error
 	DeleteSetting(ctx context.Context, arg DeleteSettingParams) (int64, error)
 	DeleteTerms(ctx context.Context, arg DeleteTermsParams) error
+	DeleteWeeklyOffs(ctx context.Context, arg DeleteWeeklyOffsParams) error
 	EmailExists(ctx context.Context, email *string) (bool, error)
 	ExpireInviteTokens(ctx context.Context, arg ExpireInviteTokensParams) error
 	GetAcademicYear(ctx context.Context, arg GetAcademicYearParams) (GetAcademicYearRow, error)
 	GetActiveAcademicYear(ctx context.Context, arg GetActiveAcademicYearParams) (GetActiveAcademicYearRow, error)
 	GetActiveMembership(ctx context.Context, arg GetActiveMembershipParams) (GetActiveMembershipRow, error)
 	GetBranch(ctx context.Context, arg GetBranchParams) (GetBranchRow, error)
+	GetBuilding(ctx context.Context, arg GetBuildingParams) (GetBuildingRow, error)
+	GetCalendarEvent(ctx context.Context, arg GetCalendarEventParams) (GetCalendarEventRow, error)
+	GetDepartment(ctx context.Context, arg GetDepartmentParams) (GetDepartmentRow, error)
+	GetDesignation(ctx context.Context, arg GetDesignationParams) (GetDesignationRow, error)
 	// ── Invites (auth_tokens, purpose = invite, meta.tenant_id) ─────────────
 	GetInviteToken(ctx context.Context, tokenHash []byte) (GetInviteTokenRow, error)
 	GetMember(ctx context.Context, arg GetMemberParams) (GetMemberRow, error)
@@ -43,6 +49,7 @@ type Querier interface {
 	GetRefreshTokenByHash(ctx context.Context, tokenHash []byte) (GetRefreshTokenByHashRow, error)
 	GetRole(ctx context.Context, arg GetRoleParams) (GetRoleRow, error)
 	GetRolesByIDs(ctx context.Context, arg GetRolesByIDsParams) ([]GetRolesByIDsRow, error)
+	GetRoom(ctx context.Context, arg GetRoomParams) (GetRoomRow, error)
 	// M02 School setup. Tenant tables (RLS); tenants is global, so every tenants query filters by id.
 	// ── Profile ─────────────────────────────────────────────────────────────
 	GetSchoolProfile(ctx context.Context, id uuid.UUID) (GetSchoolProfileRow, error)
@@ -60,6 +67,10 @@ type Querier interface {
 	InsertAuthToken(ctx context.Context, arg InsertAuthTokenParams) error
 	// ── Branches ────────────────────────────────────────────────────────────
 	InsertBranch(ctx context.Context, arg InsertBranchParams) error
+	InsertBuilding(ctx context.Context, arg InsertBuildingParams) error
+	InsertCalendarEvent(ctx context.Context, arg InsertCalendarEventParams) error
+	InsertDepartment(ctx context.Context, arg InsertDepartmentParams) error
+	InsertDesignation(ctx context.Context, arg InsertDesignationParams) error
 	InsertInvitedMembership(ctx context.Context, arg InsertInvitedMembershipParams) error
 	InsertMembership(ctx context.Context, arg InsertMembershipParams) error
 	// ── Number sequences ────────────────────────────────────────────────────
@@ -68,11 +79,13 @@ type Querier interface {
 	InsertRefreshToken(ctx context.Context, arg InsertRefreshTokenParams) error
 	InsertRole(ctx context.Context, arg InsertRoleParams) error
 	InsertRolePermissions(ctx context.Context, arg InsertRolePermissionsParams) error
+	InsertRoom(ctx context.Context, arg InsertRoomParams) error
 	InsertSubscription(ctx context.Context, arg InsertSubscriptionParams) error
 	InsertTenant(ctx context.Context, arg InsertTenantParams) error
 	InsertTerm(ctx context.Context, arg InsertTermParams) error
 	InsertUser(ctx context.Context, arg InsertUserParams) error
 	InsertUserRole(ctx context.Context, arg InsertUserRoleParams) error
+	InsertWeeklyOff(ctx context.Context, arg InsertWeeklyOffParams) error
 	IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
 	ListAcademicYears(ctx context.Context, arg ListAcademicYearsParams) ([]ListAcademicYearsRow, error)
 	ListAcademicYearsSummary(ctx context.Context, tenantID uuid.UUID) ([]ListAcademicYearsSummaryRow, error)
@@ -80,6 +93,16 @@ type Querier interface {
 	ListAuditLogs(ctx context.Context, arg ListAuditLogsParams) ([]ListAuditLogsRow, error)
 	ListBranches(ctx context.Context, arg ListBranchesParams) ([]ListBranchesRow, error)
 	ListBranchesSummary(ctx context.Context, tenantID uuid.UUID) ([]ListBranchesSummaryRow, error)
+	// ── Buildings & rooms ───────────────────────────────────────────────────
+	ListBuildings(ctx context.Context, arg ListBuildingsParams) ([]ListBuildingsRow, error)
+	// ── Calendar ────────────────────────────────────────────────────────────
+	// Events overlapping [from, to] for a branch (incl. all-branch events), or all events when branch is NULL.
+	ListCalendarEvents(ctx context.Context, arg ListCalendarEventsParams) ([]ListCalendarEventsRow, error)
+	// Non-working events (holidays, vacations) touching [from, to] for one branch.
+	ListClosuresWithTitle(ctx context.Context, arg ListClosuresWithTitleParams) ([]ListClosuresWithTitleRow, error)
+	// ── Departments & designations ──────────────────────────────────────────
+	ListDepartments(ctx context.Context, tenantID uuid.UUID) ([]ListDepartmentsRow, error)
+	ListDesignations(ctx context.Context, tenantID uuid.UUID) ([]ListDesignationsRow, error)
 	ListMemberRoles(ctx context.Context, arg ListMemberRolesParams) ([]ListMemberRolesRow, error)
 	// M01 administration: users (memberships), invites, roles, audit log. All tenant-scoped (RLS).
 	// ── Members ─────────────────────────────────────────────────────────────
@@ -90,11 +113,13 @@ type Querier interface {
 	ListRolePermissions(ctx context.Context, arg ListRolePermissionsParams) ([]ListRolePermissionsRow, error)
 	// ── Roles ───────────────────────────────────────────────────────────────
 	ListRoles(ctx context.Context, tenantID uuid.UUID) ([]ListRolesRow, error)
+	ListRooms(ctx context.Context, arg ListRoomsParams) ([]ListRoomsRow, error)
 	// ── Settings ────────────────────────────────────────────────────────────
 	ListSettings(ctx context.Context, arg ListSettingsParams) ([]ListSettingsRow, error)
 	ListTerms(ctx context.Context, arg ListTermsParams) ([]ListTermsRow, error)
 	// Requires app.user_id (self_access policy) — lists memberships across tenants.
 	ListUserMemberships(ctx context.Context, userID uuid.UUID) ([]ListUserMembershipsRow, error)
+	ListWeeklyOffs(ctx context.Context, arg ListWeeklyOffsParams) ([]ListWeeklyOffsRow, error)
 	// Takes the next number atomically. The most specific sequence wins: (branch, year) > (branch) > (tenant).
 	// Runs inside the caller's business transaction, so a rollback returns the number (gap-free).
 	NextNumber(ctx context.Context, arg NextNumberParams) (NextNumberRow, error)
@@ -106,11 +131,20 @@ type Querier interface {
 	RevokeUserTenantRefreshTokens(ctx context.Context, arg RevokeUserTenantRefreshTokensParams) error
 	SetAcademicYearStatus(ctx context.Context, arg SetAcademicYearStatusParams) error
 	SlugExists(ctx context.Context, slug string) (bool, error)
+	SoftDeleteBuilding(ctx context.Context, arg SoftDeleteBuildingParams) error
+	SoftDeleteDepartment(ctx context.Context, arg SoftDeleteDepartmentParams) error
+	SoftDeleteDesignation(ctx context.Context, arg SoftDeleteDesignationParams) error
+	SoftDeleteRoom(ctx context.Context, arg SoftDeleteRoomParams) error
 	UpdateAcademicYear(ctx context.Context, arg UpdateAcademicYearParams) error
 	UpdateBranch(ctx context.Context, arg UpdateBranchParams) error
+	UpdateBuilding(ctx context.Context, arg UpdateBuildingParams) error
+	UpdateCalendarEvent(ctx context.Context, arg UpdateCalendarEventParams) error
+	UpdateDepartment(ctx context.Context, arg UpdateDepartmentParams) error
+	UpdateDesignation(ctx context.Context, arg UpdateDesignationParams) error
 	UpdateMembershipStatus(ctx context.Context, arg UpdateMembershipStatusParams) (int64, error)
 	UpdateNumberSequence(ctx context.Context, arg UpdateNumberSequenceParams) error
 	UpdateRole(ctx context.Context, arg UpdateRoleParams) error
+	UpdateRoom(ctx context.Context, arg UpdateRoomParams) error
 	UpdateSchoolProfile(ctx context.Context, arg UpdateSchoolProfileParams) error
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	UpsertPermissions(ctx context.Context, arg UpsertPermissionsParams) error

@@ -55,6 +55,43 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(req("school.settings.manage")).Put("/{key}", m.h.putSetting)
 		r.With(req("school.settings.manage")).Delete("/{key}", m.h.resetSetting)
 	})
+	r.With(req("school.calendar.manage")).Put("/branches/{id}/weekly-offs", m.h.setWeeklyOffs)
+
+	// Calendar and lookup lists are readable by every member (staff, parents and students see the
+	// school calendar; HR and academics pick departments, designations and rooms). Changes need permissions.
+	r.Route("/calendar", func(r chi.Router) {
+		r.Get("/events", m.h.listEvents)
+		r.With(req("school.calendar.manage")).Post("/events", m.h.createEvent)
+		r.With(req("school.calendar.manage")).Put("/events/{id}", m.h.updateEvent)
+		r.With(req("school.calendar.manage")).Delete("/events/{id}", m.h.deleteEvent)
+		r.Get("/weekly-offs", m.h.listWeeklyOffs)
+		r.Get("/working-days", m.h.workingDays)
+	})
+	infra := req("school.infrastructure.manage")
+	r.Route("/buildings", func(r chi.Router) {
+		r.Get("/", m.h.listBuildings)
+		r.With(infra).Post("/", m.h.createBuilding)
+		r.With(infra).Patch("/{id}", m.h.updateBuilding)
+		r.With(infra).Delete("/{id}", m.h.deleteBuilding)
+	})
+	r.Route("/rooms", func(r chi.Router) {
+		r.Get("/", m.h.listRooms)
+		r.With(infra).Post("/", m.h.createRoom)
+		r.With(infra).Patch("/{id}", m.h.updateRoom)
+		r.With(infra).Delete("/{id}", m.h.deleteRoom)
+	})
+	r.Route("/departments", func(r chi.Router) {
+		r.Get("/", m.h.listDepartments)
+		r.With(infra).Post("/", m.h.createDepartment)
+		r.With(infra).Patch("/{id}", m.h.updateDepartment)
+		r.With(infra).Delete("/{id}", m.h.deleteDepartment)
+	})
+	r.Route("/designations", func(r chi.Router) {
+		r.Get("/", m.h.listDesignations)
+		r.With(infra).Post("/", m.h.createDesignation)
+		r.With(infra).Patch("/{id}", m.h.updateDesignation)
+		r.With(infra).Delete("/{id}", m.h.deleteDesignation)
+	})
 	r.Route("/number-sequences", func(r chi.Router) {
 		r.With(req("school.settings.manage")).Get("/", m.h.listSequences)
 		r.With(req("school.settings.manage")).Patch("/{id}", m.h.updateSequence)
