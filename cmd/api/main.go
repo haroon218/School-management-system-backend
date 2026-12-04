@@ -14,18 +14,21 @@ import (
 )
 
 func main() {
-	cfg, err := config.Load()
-	if err != nil {
-		slog.Error("load config", "err", err)
+	if err := run(); err != nil {
+		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
 	log := logger.New(cfg.Env, cfg.LogLevel)
+	slog.SetDefault(log)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
-	if err := app.Run(ctx, cfg, log); err != nil {
-		log.Error("fatal", "err", err)
-		os.Exit(1)
-	}
+	return app.Run(ctx, cfg, log)
 }

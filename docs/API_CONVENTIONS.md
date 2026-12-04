@@ -64,7 +64,12 @@ Offset pagination (small admin tables, opt-in with `?page=`): `"meta": { "page":
 | POST | `/auth/forgot-password`, `/auth/reset-password` | — |
 | GET | `/me` | Profile, memberships, permissions, branches |
 
-Web clients receive the refresh token as an `HttpOnly; Secure; SameSite=Strict` cookie on path `/api/v1/auth`. Mobile clients receive it in the body.
+Web clients receive the refresh token as an `HttpOnly; Secure; SameSite=Strict` cookie named `sms_refresh` on path `/api/v1/auth`. Mobile clients send `X-Client-Type: mobile` and receive/send `refresh_token` in the JSON body.
+Token body: `{access_token, token_type: "Bearer", expires_in, refresh_token?}`.
+
+Public sign-up: `POST /public/signup` → `201 {…tokens, tenant:{id,slug,name}}`; `GET /public/slug-available?slug=` → `{slug, available, reason?: invalid|reserved|taken}`.
+Auth error codes: `invalid_credentials`, `account_locked` (401), `account_disabled`, `no_membership`, `tenant_inactive` (403), `missing_refresh_token`, `invalid_refresh_token` (401), `invalid_reset_token` (422), `slug_taken`, `slug_reserved`, `email_taken`, `phone_taken` (409), `rate_limited` (429).
+`/me` and `/auth/switch-tenant` need a token but no permission (they act only on the caller).
 
 ## Long-running operations
 `POST /invoice-batches` → `202 Accepted` + `{ "data": { "task_id": "…" } }`. Poll `GET /tasks/{id}` or subscribe to `GET /tasks/{id}/events` (SSE).

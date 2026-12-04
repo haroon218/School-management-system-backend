@@ -19,6 +19,9 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
 	"github.com/haroon218/school-management-system-backend/internal/core/deps"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
+	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
+	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
+	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
 	"github.com/haroon218/school-management-system-backend/migrations"
 )
 
@@ -58,10 +61,14 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		log.Warn("JWT_PRIVATE_KEY_B64 not set: using an ephemeral signing key (tokens die on restart)")
 	}
 
-	d := deps.Deps{Cfg: cfg, Log: log, DB: pool, Tokens: tokens, Clock: clock.System{}}
+	d := deps.Deps{Cfg: cfg, Log: log, DB: pool, Tokens: tokens, Clock: clock.System{}, Mailer: mailer.Log{L: log}}
+	mods, err := modules(ctx, d)
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           NewRouter(d, modules(d)),
+		Handler:           NewRouter(d, mods),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       cfg.RequestTimeout,
 		WriteTimeout:      cfg.RequestTimeout + 5*time.Second,
@@ -88,21 +95,31 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	return srv.Shutdown(shutdownCtx)
 }
 
-// modules lists every business module. Add new modules here (one line each).
-func modules(_ deps.Deps) []Module {
-	return []Module{
-		// iam.New(deps), platform.New(deps), school.New(deps), …
+// modules builds every business module and runs their startup tasks. Add new modules here.
+// Cross-module dependencies are passed as consumer-declared interfaces (see wiring.go).
+func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
+	iamMod := iam.New(d)
+	if err := iamMod.Service.SyncPermissions(ctx); err != nil {
+		return nil, fmt.Errorf("sync permissions: %w", err)
 	}
+	return []Module{
+		iamMod,
+		platform.New(d, identityAdapter{iamMod.Service}),
+	}, nil
 }
 
 // NewRouter builds the HTTP router with the global middleware stack.
 func NewRouter(d deps.Deps, mods []Module) http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, httpx.AccessLog(d.Log), middleware.Recoverer)
+	r.Use(middleware.RequestID)
+	if d.Cfg.TrustedProxyHops > 0 {
+		r.Use(httpx.TrustedProxyIP(d.Cfg.TrustedProxyHops))
+	}
+	r.Use(httpx.AccessLog(d.Log), middleware.Recoverer)
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins:   d.Cfg.CORSAllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
-		AllowedHeaders:   []string{"Authorization", "Content-Type", "Idempotency-Key", "X-Request-Id"},
+		AllowedHeaders:   []string{"Authorization", "Content-Type", "Idempotency-Key", "X-Request-Id", auth.ClientTypeHeader},
 		ExposedHeaders:   []string{"X-Request-Id"},
 		AllowCredentials: true,
 		MaxAge:           600,

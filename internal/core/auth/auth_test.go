@@ -94,7 +94,7 @@ func TestRequireMiddleware(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/", nil)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
 			if tc.p != nil {
 				req = req.WithContext(WithPrincipal(req.Context(), tc.p))
 			}

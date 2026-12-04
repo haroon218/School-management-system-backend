@@ -75,3 +75,14 @@ func Decode(v string) (Set, error) {
 	}
 	return Set(b), nil
 }
+
+// Codes lists the permissions in the set, in catalog order.
+func (s Set) Codes() []Permission {
+	out := make([]Permission, 0, 16)
+	for _, d := range Catalog {
+		if s.Has(d.Code) {
+			out = append(out, d.Code)
+		}
+	}
+	return out
+}

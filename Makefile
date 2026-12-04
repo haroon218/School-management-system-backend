@@ -15,7 +15,7 @@ build:          ## build static binary into ./bin
 test:           ## unit tests with race detector
 	go test -race -count=1 ./...
 
-test-integration: ## integration tests (needs Docker)
+test-integration: ## integration tests (needs TEST_DATABASE_ADMIN_URL=postgres superuser URL)
 	go test -race -count=1 -tags=integration ./...
 
 lint:

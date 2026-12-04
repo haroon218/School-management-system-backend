@@ -110,3 +110,8 @@ func RateLimited() *Error {
 func Internal(err error) *Error {
 	return &Error{Kind: KindInternal, Code: "internal_error", Message: "An unexpected error occurred.", Err: err}
 }
+
+// ForbiddenCode is a 403 with a specific code (e.g. "no_membership", "tenant_suspended").
+func ForbiddenCode(code, msg string) *Error {
+	return &Error{Kind: KindForbidden, Code: code, Message: msg}
+}

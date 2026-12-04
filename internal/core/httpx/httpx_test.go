@@ -33,7 +33,7 @@ func TestDecodeAndValidate(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", "application/json")
 			rec := httptest.NewRecorder()
 			var dst createReq
@@ -61,7 +61,7 @@ func TestDecodeAndValidate(t *testing.T) {
 
 func TestErrorHidesInternalDetails(t *testing.T) {
 	rec := httptest.NewRecorder()
-	Error(rec, httptest.NewRequest(http.MethodGet, "/", nil), apperr.Internal(errFake("pq: secret sql")))
+	Error(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), apperr.Internal(errFake("pq: secret sql")))
 	require.Equal(t, 500, rec.Code)
 	require.NotContains(t, rec.Body.String(), "secret sql")
 }
@@ -72,9 +72,23 @@ func (e errFake) Error() string { return string(e) }
 
 func TestCursorRoundTrip(t *testing.T) {
 	c := Cursor{ID: [16]byte{1, 2, 3}}
-	req := httptest.NewRequest(http.MethodGet, "/?limit=500&cursor="+c.Encode(), nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?limit=500&cursor="+c.Encode(), nil)
 	p, err := ParsePage(req)
 	require.NoError(t, err)
 	require.Equal(t, MaxLimit, p.Limit)
 	require.Equal(t, c.ID, p.Cursor.ID)
+}
+
+func TestTrustedProxyIP(t *testing.T) {
+	var got string
+	h := TrustedProxyIP(1)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		got = ClientIP(r).String()
+	}))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+	req.RemoteAddr = "10.0.0.1:1234"                          // the load balancer
+	req.Header.Set("X-Forwarded-For", "6.6.6.6, 203.0.113.7") // client spoofed 6.6.6.6; LB appended the real IP
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	if got != "203.0.113.7" {
+		t.Fatalf("client IP = %s, want 203.0.113.7", got)
+	}
 }

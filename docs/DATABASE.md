@@ -33,7 +33,7 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 
 **plans** *(global)* — `code text UQ`, `name text`, `price_monthly_minor bigint`, `price_yearly_minor bigint`, `currency char(3)`, `limits jsonb` (`{"students":500,"branches":1,"storage_mb":5120,"sms_credits":1000}`), `features text[]` (module codes), `is_public bool`, `sort int`
 
-**tenants** *(global)* — `slug citext UQ`, `name text`, `legal_name text?`, `status text CHECK(trial|active|past_due|suspended|cancelled|purged)`, `plan_id → plans`, `trial_ends_at timestamptz?`, `country char(2)`, `currency char(3)`, `timezone text`, `locale text`, `custom_domain citext? UQ`, `logo_file_id uuid?`, `brand_color text?`, `settings jsonb`, `deleted_at?`
+**tenants** *(global)* — `slug citext UQ`, `name text`, `legal_name text?`, `status text CHECK(trial|active|past_due|suspended|cancelled|purged)`, `plan_id → plans`, `trial_ends_at timestamptz?`, `country char(2)`, `currency char(3)`, `timezone text`, `locale text`, `custom_domain citext? UQ`, `logo_file_id uuid?`, `brand_color text?`, `brand_hue smallint? CHECK(0..360)` (OKLCH hue for the frontend theme), `settings jsonb`, `deleted_at?`
 
 **subscriptions** — `plan_id → plans`, `status text CHECK(trialing|active|past_due|cancelled)`, `billing_cycle text CHECK(monthly|yearly)`, `current_period_start date`, `current_period_end date`, `cancel_at timestamptz?`, `gateway text?`, `gateway_ref text?`
 
@@ -48,6 +48,8 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 ---
 
 ## M01 Identity & Access
+
+> **tenant_memberships** has a second permissive RLS policy `self_access` (`user_id = current_app_user_id()`, from `app.user_id`) so login can list a user's schools before a tenant is chosen (migration 00004).
 
 **users** *(global — one person, many tenants)* — `email citext? UQ`, `phone text? UQ` (E.164), `password_hash text?` (argon2id), `full_name text`, `avatar_file_id uuid?`, `locale text?`, `email_verified_at?`, `phone_verified_at?`, `mfa_secret_enc bytea?`, `mfa_enabled bool`, `status text CHECK(active|locked|disabled)`, `failed_login_count int`, `locked_until timestamptz?`, `last_login_at?`, `deleted_at?`. CHECK: `email IS NOT NULL OR phone IS NOT NULL`
 

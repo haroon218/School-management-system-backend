@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -23,10 +23,253 @@ paths:
       responses:
         "200": { description: Ready }
         "503": { description: A dependency is down }
+  /api/v1/public/signup:
+    post:
+      tags: [platform]
+      summary: Register a new school (tenant) and sign the owner in
+      description: |
+        Creates the tenant (30-day trial), subscription, "Main Campus" branch, an active academic year,
+        number sequences, the system roles and the owner user, in one transaction. Rate-limited (5/min/IP).
+        Web clients receive the refresh token as a cookie; send `X-Client-Type: mobile` to get it in the body.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignupRequest" }
+      responses:
+        "201":
+          description: School created; owner signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    allOf:
+                      - $ref: "#/components/schemas/TokenResponse"
+                      - type: object
+                        properties:
+                          tenant: { $ref: "#/components/schemas/TenantRef" }
+        "409": { $ref: "#/components/responses/Problem" }  # slug_taken | slug_reserved | email_taken | phone_taken
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+  /api/v1/public/slug-available:
+    get:
+      tags: [platform]
+      summary: Check whether a school address (slug) is free
+      security: []
+      parameters:
+        - { name: slug, in: query, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Availability
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    required: [slug, available]
+                    properties:
+                      slug: { type: string }
+                      available: { type: boolean }
+                      reason: { type: string, enum: [invalid, reserved, taken] }
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: Sign in with email or phone
+      description: Locks the account for 15 minutes after 10 failed attempts. Rate-limited (10/min/IP).
+      security: []
+      parameters: [{ $ref: "#/components/parameters/ClientType" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [login, password]
+              properties:
+                login: { type: string, description: Email or E.164 phone }
+                password: { type: string }
+                tenant_slug: { type: string, description: School to open; defaults to the first membership }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+        "401": { $ref: "#/components/responses/Problem" }  # invalid_credentials | account_locked
+        "403": { $ref: "#/components/responses/Problem" }  # no_membership | account_disabled | tenant_inactive
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotate the refresh token
+      description: |
+        Reads the `sms_refresh` cookie (web) or `refresh_token` in the body (mobile). Re-loads roles, so
+        permission changes apply here. Presenting an already-rotated token revokes the whole session family.
+      security: []
+      parameters: [{ $ref: "#/components/parameters/ClientType" }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { refresh_token: { type: string } } }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+        "401": { $ref: "#/components/responses/Problem" }  # missing_refresh_token | invalid_refresh_token
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: End the session (revokes the refresh-token family)
+      security: []
+      responses:
+        "204": { description: Signed out }
+  /api/v1/auth/switch-tenant:
+    post:
+      tags: [auth]
+      summary: Open a session in another school the user belongs to
+      parameters: [{ $ref: "#/components/parameters/ClientType" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant_id]
+              properties:
+                tenant_id: { type: string, format: uuid }
+                refresh_token: { type: string, description: Mobile only; current token to revoke }
+      responses:
+        "200": { $ref: "#/components/responses/Session" }
+        "403": { $ref: "#/components/responses/Problem" }
+  /api/v1/auth/forgot-password:
+    post:
+      tags: [auth]
+      summary: Email a password-reset link (always 202, never reveals whether the email exists)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [email], properties: { email: { type: string, format: email } } }
+      responses:
+        "202": { description: Accepted }
+  /api/v1/auth/reset-password:
+    post:
+      tags: [auth]
+      summary: Set a new password from a reset token (signs out all sessions)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 8, maxLength: 128 }
+      responses:
+        "204": { description: Password changed }
+        "422": { $ref: "#/components/responses/Problem" }  # invalid_reset_token | validation_failed
+  /api/v1/me:
+    get:
+      tags: [auth]
+      summary: Current user, schools, permissions, accessible branches and academic years
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    ClientType:
+      name: X-Client-Type
+      in: header
+      description: Send `mobile` to receive/send the refresh token in the JSON body instead of a cookie.
+      schema: { type: string, enum: [mobile] }
+  responses:
+    Problem:
+      description: Error (RFC 9457)
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Session:
+      description: Tokens issued. Web clients also get a `sms_refresh` HttpOnly cookie (path /api/v1/auth).
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, enum: [Bearer] }
+        expires_in: { type: integer, description: Seconds }
+        refresh_token: { type: string, description: Mobile clients only }
+    TenantRef:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+    SignupRequest:
+      type: object
+      required: [school_name, slug, owner_name, email, password, country, currency, timezone]
+      properties:
+        school_name: { type: string, minLength: 2, maxLength: 120 }
+        slug: { type: string, pattern: "^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$" }
+        owner_name: { type: string, minLength: 2, maxLength: 120 }
+        email: { type: string, format: email }
+        phone: { type: string, description: E.164 }
+        password: { type: string, minLength: 8, maxLength: 128 }
+        country: { type: string, description: ISO 3166-1 alpha-2 }
+        currency: { type: string, description: ISO 4217 }
+        timezone: { type: string, description: IANA zone, e.g. Asia/Karachi }
+        locale: { type: string, default: en }
+        plan_code: { type: string, enum: [trial, starter, growth], default: trial }
+    Me:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        full_name: { type: string }
+        email: { type: [string, "null"] }
+        phone: { type: [string, "null"] }
+        avatar_url: { type: [string, "null"] }
+        user_type: { type: string, enum: [owner, staff, guardian, student, platform_admin] }
+        tenant:
+          oneOf:
+            - type: "null"
+            - type: object
+              properties:
+                id: { type: string, format: uuid }
+                slug: { type: string }
+                name: { type: string }
+                currency: { type: string }
+                locale: { type: string }
+                timezone: { type: string }
+                brand_hue: { type: [integer, "null"], minimum: 0, maximum: 360 }
+                status: { type: string }
+        tenants: { type: array, items: { $ref: "#/components/schemas/TenantRef" } }
+        permissions: { type: array, items: { type: string } }
+        branches:
+          type: array
+          items:
+            type: object
+            properties: { id: { type: string }, name: { type: string }, code: { type: string }, is_main: { type: boolean } }
+        academic_years:
+          type: array
+          items:
+            type: object
+            properties: { id: { type: string }, branch_id: { type: string }, name: { type: string }, status: { type: string } }
     Problem:
       type: object
       required: [type, title, status, code]

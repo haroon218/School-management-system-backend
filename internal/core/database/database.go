@@ -81,8 +81,8 @@ func WithTenantTx(ctx context.Context, pool *pgxpool.Pool, tenantID uuid.UUID, f
 	}
 	return WithTx(ctx, pool, func(ctx context.Context, tx pgx.Tx) error {
 		// set_config(..., true) == SET LOCAL: scoped to this transaction only.
-		if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenantID.String()); err != nil {
-			return fmt.Errorf("set tenant: %w", err)
+		if err := SetTenant(ctx, tx, tenantID); err != nil {
+			return err
 		}
 		return fn(ctx, tx)
 	})
@@ -99,3 +99,20 @@ func IsUniqueViolation(err error) (string, bool) {
 
 // IsNoRows reports whether err means "no rows".
 func IsNoRows(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
+
+// SetUser sets `app.user_id` for the current transaction (enables the self_access RLS policy
+// so a user can list their own memberships across tenants).
+func SetUser(ctx context.Context, tx pgx.Tx, userID uuid.UUID) error {
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.user_id', $1, true)", userID.String()); err != nil {
+		return fmt.Errorf("set user: %w", err)
+	}
+	return nil
+}
+
+// SetTenant sets `app.tenant_id` for the current transaction (used when a tenant is created mid-transaction).
+func SetTenant(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID) error {
+	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenantID.String()); err != nil {
+		return fmt.Errorf("set tenant: %w", err)
+	}
+	return nil
+}

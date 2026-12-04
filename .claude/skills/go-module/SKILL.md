@@ -16,7 +16,7 @@ Work in this order. Read only the doc sections named, to save tokens.
 
 ## 2. Permissions
 - **Append** any missing codes to the end of `internal/core/rbac/catalog.go`. Never insert in the middle.
-- Add them to the right system role templates (in the IAM seed).
+- Add them to the right system role templates in `internal/core/rbac/templates.go` (they are synced to `permissions` at startup; `templates_test.go` validates them).
 
 ## 3. Queries → `internal/db/queries/<module>.sql`
 ```sql
@@ -59,7 +59,7 @@ Register the module in `internal/app/app.go → modules()`. Modules import `inte
 
 ## 5. Tests (required)
 - `service_test.go`: table-driven tests of the business rules using a fake clock (money/marks math must be at 100 %).
-- `//go:build integration` test: create two tenants, write as A, assert B cannot read it (RLS).
+- `//go:build integration` test (uses `internal/testutil/testdb`; run with `TEST_DATABASE_ADMIN_URL=… make test-integration`): create two tenants, write as A, assert B cannot read it (RLS). See `internal/app/integration_test.go`.
 - `handler_test.go` for permission-denied (403) and validation (422) paths.
 
 ## 6. Contract and docs

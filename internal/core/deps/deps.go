@@ -10,6 +10,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
 	"github.com/haroon218/school-management-system-backend/internal/core/config"
+	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
 )
 
 // Deps are shared, long-lived dependencies.
@@ -19,4 +20,5 @@ type Deps struct {
 	DB     *pgxpool.Pool
 	Tokens *auth.TokenManager
 	Clock  clock.Clock
+	Mailer mailer.Mailer
 }

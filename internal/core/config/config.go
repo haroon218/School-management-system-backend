@@ -30,6 +30,15 @@ type Config struct {
 	JWTPrivateKeyB64 string        `env:"JWT_PRIVATE_KEY_B64"` // Ed25519 seed (32 bytes) base64; dev key generated if empty
 	AccessTokenTTL   time.Duration `env:"ACCESS_TOKEN_TTL" envDefault:"15m"`
 	RefreshTokenTTL  time.Duration `env:"REFRESH_TOKEN_TTL" envDefault:"720h"`
+
+	// CookieSecure sets the Secure flag on auth cookies. Defaults to true in production.
+	CookieSecure bool `env:"COOKIE_SECURE" envDefault:"false"`
+	// AppBaseURL is the frontend origin used in emailed links (password reset, invites).
+	AppBaseURL string `env:"APP_BASE_URL" envDefault:"http://localhost:4200"`
+	// TrustedProxyHops is the number of reverse proxies WE run in front of the API (0 = none).
+	// The client IP is then read from X-Forwarded-For counting from the right, so spoofed
+	// left-most entries are ignored. Wrong values let clients bypass per-IP rate limits.
+	TrustedProxyHops int `env:"TRUSTED_PROXY_HOPS" envDefault:"0"`
 }
 
 // IsProduction reports whether the app runs in production.
@@ -43,6 +52,9 @@ func Load() (Config, error) {
 	}
 	if cfg.MigrationDBURL == "" {
 		cfg.MigrationDBURL = cfg.DatabaseURL
+	}
+	if cfg.IsProduction() {
+		cfg.CookieSecure = true
 	}
 	if cfg.IsProduction() && cfg.JWTPrivateKeyB64 == "" {
 		return Config{}, fmt.Errorf("JWT_PRIVATE_KEY_B64 is required in production")

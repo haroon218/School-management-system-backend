@@ -1,0 +1,62 @@
+// Package platform implements M00 Platform: public school sign-up and slug checks.
+// (Platform console — tenant list, plans, impersonation — arrives in Phase 5.)
+package platform
+
+import (
+	"context"
+	"regexp"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/haroon218/school-management-system-backend/internal/core/audit"
+	"github.com/haroon218/school-management-system-backend/internal/core/auth"
+)
+
+// Identity is what sign-up needs from IAM. Declared here (consumer side) and wired in internal/app,
+// so platform never imports the iam module.
+type Identity interface {
+	EmailTaken(ctx context.Context, email string) (bool, error)
+	// BootstrapOwner creates roles, the owner user and membership inside tx (app.tenant_id already set).
+	BootstrapOwner(ctx context.Context, tx pgx.Tx, o Owner) (userID uuid.UUID, err error)
+	IssueSession(ctx context.Context, userID, tenantID uuid.UUID, m audit.Meta) (auth.Session, error)
+}
+
+// Owner is the first user of a new school.
+type Owner struct {
+	TenantID uuid.UUID
+	FullName string
+	Email    string
+	Phone    *string
+	Password string
+}
+
+// Sign-up defaults.
+const (
+	defaultPlan     = "trial"
+	trialDays       = 30
+	mainBranchName  = "Main Campus"
+	mainBranchCode  = "MAIN"
+	defaultLocale   = "en"
+	sequencePadding = 5
+)
+
+// slugPattern matches the tenants.ck_tenants__slug constraint (3–40 chars).
+var slugPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`)
+
+// reservedSlugs can't be used as school slugs (they collide with subdomains/routes we own).
+var reservedSlugs = map[string]bool{
+	"www": true, "api": true, "app": true, "admin": true, "platform": true, "console": true, "dashboard": true,
+	"auth": true, "login": true, "signup": true, "register": true, "account": true, "billing": true,
+	"help": true, "support": true, "docs": true, "status": true, "blog": true, "mail": true, "email": true,
+	"static": true, "assets": true, "cdn": true, "files": true, "media": true, "dev": true, "staging": true,
+	"test": true, "demo": true, "root": true, "system": true, "school": true, "schools": true, "campus": true,
+}
+
+// sequenceKinds get a number sequence on sign-up, with their default prefixes.
+var sequenceKinds = []struct{ kind, prefix string }{
+	{"admission", "ADM-"},
+	{"invoice", "INV-"},
+	{"receipt", "RCT-"},
+	{"employee", "EMP-"},
+}

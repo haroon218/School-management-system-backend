@@ -1,0 +1,81 @@
+package rbac
+
+import "strings"
+
+// RoleTemplate is a system role cloned into every new tenant. Schools can edit the clones (not delete them).
+type RoleTemplate struct {
+	Code        string
+	Name        string
+	Description string
+	Permissions []Permission
+}
+
+// Template role codes referenced from code.
+const (
+	RoleOwner        = "owner"
+	RolePrincipal    = "principal"
+	RoleBranchAdmin  = "branch_admin"
+	RoleAccountant   = "accountant"
+	RoleHRManager    = "hr_manager"
+	RoleTeacher      = "teacher"
+	RoleClassTeacher = "class_teacher"
+	RoleParent       = "parent"
+	RoleStudent      = "student"
+	RoleReceptionist = "receptionist"
+)
+
+// tenantPermissions = every non-platform, non-deprecated permission.
+func tenantPermissions(exclude ...Permission) []Permission {
+	skip := map[Permission]bool{}
+	for _, p := range exclude {
+		skip[p] = true
+	}
+	out := make([]Permission, 0, len(Catalog))
+	for _, d := range Catalog {
+		if d.Deprecated || d.Module == "platform" || skip[d.Code] {
+			continue
+		}
+		out = append(out, d.Code)
+	}
+	return out
+}
+
+// withPrefix returns all tenant permissions whose code starts with one of the prefixes.
+func withPrefix(prefixes ...string) []Permission {
+	var out []Permission
+	for _, p := range tenantPermissions() {
+		for _, pre := range prefixes {
+			if strings.HasPrefix(string(p), pre) {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// RoleTemplates returns the system roles. Called at tenant sign-up.
+// When you add permissions to the catalog, add them to the right templates here
+// (existing tenants are updated by a migration or the roles UI, not automatically).
+func RoleTemplates() []RoleTemplate {
+	return []RoleTemplate{
+		{RoleOwner, "Owner", "Full access to the school, including billing.", tenantPermissions()},
+		{RolePrincipal, "Principal", "Runs the school; everything except subscription changes.",
+			tenantPermissions("school.subscription.manage")},
+		{RoleBranchAdmin, "Branch Admin", "Day-to-day administration of a branch.", append(
+			withPrefix("students.", "academics.", "hr.employee.view", "school.branch.view", "school.academic_year.view", "school.calendar."),
+			"fees.invoice.view", "reports.dashboard.view", "iam.user.view")},
+		{RoleAccountant, "Accountant", "Fees, payments and finance reports.", append(
+			withPrefix("fees."), "students.student.view", "academics.structure.view", "reports.dashboard.view")},
+		{RoleHRManager, "HR Manager", "Staff records and HR.", append(
+			withPrefix("hr."), "reports.dashboard.view")},
+		{RoleTeacher, "Teacher", "Teaches assigned sections and subjects.", []Permission{
+			"students.student.view", "academics.structure.view"}},
+		{RoleClassTeacher, "Class Teacher", "Teacher responsible for a section.", []Permission{
+			"students.student.view", "students.student.update", "academics.structure.view"}},
+		{RoleParent, "Parent", "Guardian portal access (own children only).", nil},
+		{RoleStudent, "Student", "Student portal access (own records only).", nil},
+		{RoleReceptionist, "Receptionist", "Front office: enquiries, visitors, basic student lookup.", []Permission{
+			"students.student.view"}},
+	}
+}
