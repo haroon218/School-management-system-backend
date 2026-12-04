@@ -39,6 +39,14 @@ type Config struct {
 	// The client IP is then read from X-Forwarded-For counting from the right, so spoofed
 	// left-most entries are ignored. Wrong values let clients bypass per-IP rate limits.
 	TrustedProxyHops int `env:"TRUSTED_PROXY_HOPS" envDefault:"0"`
+
+	// Object storage (S3-compatible). Uploads are disabled (503) while S3_BUCKET is empty.
+	S3Endpoint  string `env:"S3_ENDPOINT"` // host[:port], e.g. s3.amazonaws.com or localhost:9000
+	S3Region    string `env:"S3_REGION" envDefault:"us-east-1"`
+	S3Bucket    string `env:"S3_BUCKET"`
+	S3AccessKey string `env:"S3_ACCESS_KEY"`
+	S3SecretKey string `env:"S3_SECRET_KEY"`
+	S3UseSSL    bool   `env:"S3_USE_SSL" envDefault:"true"`
 }
 
 // IsProduction reports whether the app runs in production.

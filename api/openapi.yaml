@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.14.0
+  version: 0.15.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1723,6 +1723,73 @@ paths:
                       defaulters: { type: array, items: { type: object, properties: { student_id: { type: string, format: uuid }, full_name: { type: string }, admission_no: { type: string }, branch_id: { type: string, format: uuid }, overdue_minor: { type: integer, format: int64 }, oldest_due_date: { type: string, format: date }, days_overdue: { type: integer }, invoices: { type: integer } } } }
                       recent_payments: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, student_id: { type: string, format: uuid }, student_name: { type: string }, receipt_no: { type: string }, amount_minor: { type: integer, format: int64 }, mode: { type: string }, paid_at: { type: string, format: date-time }, status: { type: string } } } }
                       currency: { type: string }
+  /api/v1/files/uploads:
+    post:
+      tags: [files]
+      summary: Start an upload (permission depends on owner_type)
+      description: "Returns a pending file and a pre-signed PUT URL (15 min). PUT the bytes with the given headers, then call /files/{id}/complete. owner_type: student_document (pdf/jpeg/png/webp, 10 MB), student_photo (images, 2 MB), employee_document, employee_photo, import (csv, 5 MB), school_logo (images, 1 MB). 503 storage_unavailable if storage isn't configured."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [owner_type, file_name, mime, size_bytes]
+              properties:
+                owner_type: { type: string, enum: [student_document, student_photo, employee_document, employee_photo, import, school_logo] }
+                owner_id: { type: string, format: uuid }
+                file_name: { type: string }
+                mime: { type: string }
+                size_bytes: { type: integer, format: int64 }
+      responses:
+        "201":
+          description: Upload started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      file: { $ref: "#/components/schemas/File" }
+                      upload: { $ref: "#/components/schemas/SignedURL" }
+        "422": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /api/v1/files/{id}/complete:
+    post:
+      tags: [files]
+      summary: Confirm the upload (uploader only); checks the stored size
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Ready, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/File" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/files/{id}:
+    get:
+      tags: [files]
+      summary: File metadata + 5-minute download URL (view permission of its owner_type)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200":
+          description: Download
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      file: { $ref: "#/components/schemas/File" }
+                      download: { $ref: "#/components/schemas/SignedURL" }
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [files]
+      summary: Soft-delete an unused file (upload permission of its owner_type)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+        "409": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1750,6 +1817,25 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    File:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        owner_type: { type: string }
+        owner_id: { type: string, format: uuid, nullable: true }
+        file_name: { type: string }
+        mime: { type: string }
+        size_bytes: { type: integer, format: int64 }
+        status: { type: string, enum: [pending, ready] }
+        uploaded_by: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+    SignedURL:
+      type: object
+      properties:
+        method: { type: string, enum: [PUT, GET] }
+        url: { type: string }
+        headers: { type: object, additionalProperties: { type: string } }
+        expires_at: { type: string, format: date-time }
     Ageing:
       type: object
       properties:

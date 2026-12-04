@@ -4,12 +4,11 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 1 · 1.16 File upload (M24)**: `core/storage` interface (S3-compatible via pre-signed PUT/GET URLs; MinIO in
-compose; an in-memory fake for tests), config `S3_*`. Flow: `POST /files/uploads` {owner_type, file_name, mime,
-size_bytes} → validates type/size per owner_type, inserts a `files` row (pending), returns a pre-signed PUT URL;
-`POST /files/{id}/complete` checks the object (HEAD size) and marks it ready; `GET /files/{id}` returns a short-lived
-download URL (permission by owner_type); soft delete. Existing `files` table (00003) may need a status column (new
-migration). Then student documents (`student_documents.file_id`) can use it. Read `docs/product/MODULES.md ## M24`.
+Phase 1 backend is complete. **Phase 2 · 2.1 Attendance (M08)**: daily (and per-period when `attendance.mode` =
+period) student attendance per section and date: `attendance_sessions` + `attendance_records` (present/absent/late/
+leave/excused), bulk mark with "all present" default, closed days from the calendar/weekly offs rejected, edit window
++ audit, monthly register per section, student summary (%); staff attendance basic. Fill the admin dashboard
+`attendance` block. Read `docs/product/MODULES.md ## M08` + `docs/DATABASE.md ## M08`.
 
 ## Status by phase
 
@@ -44,9 +43,20 @@ migration). Then student documents (`student_documents.file_id`) can use it. Rea
 | 1.13 | Invoice generation batch job (River), idempotent; invoice calc engine with unit tests | M07 | ✅ |
 | 1.14 | Payments + FIFO allocation + receipts + credits; student/family ledger; fines | M07 | ✅ |
 | 1.15 | Dashboard endpoints: admin KPIs, accountant KPIs | M23 | ✅ |
-| 1.16 | File upload (S3 pre-signed) | M24 | ⬜ |
+| 1.16 | File upload (S3 pre-signed) | M24 | ✅ |
 
-### Phase 2+ — see `docs/product/PRODUCT_PLAN.md §5`
+### Phase 2 — Academic operations backlog
+| # | Item | Module | Status |
+|---|---|---|---|
+| 2.1 | Student attendance (daily / per period), registers, summaries; staff attendance basic | M08 | ⬜ |
+| 2.2 | Timetable: periods, slots, teacher/room clash checks, section & teacher views | M09 | ⬜ |
+| 2.3 | Exams: exam types, schedules, marks entry (per subject/component), grading | M10 | ⬜ |
+| 2.4 | Results & report cards (PDF via Gotenberg job), promotion rules | M10 | ⬜ |
+| 2.5 | Communication: notices, SMS/email/push outbox, templates, parent notifications | M12 | ⬜ |
+| 2.6 | Admissions pipeline: enquiry → application → test → offer → admit | M05 | ⬜ |
+| 2.7 | Documents & certificates (templates, numbering, student documents on files) | M22 | ⬜ |
+
+### Phase 3+ — see `docs/product/PRODUCT_PLAN.md §5`
 
 ## Implemented tables (migrations)
 `plans, tenants, subscriptions, feature_flags, users, platform_admins, tenant_memberships, permissions, roles,
@@ -65,9 +75,11 @@ payments, payment_allocations, student_credits, credit_applications, invoice_fin
 school, academics, hr: see `api/openapi.yaml` ·
 `/students` (list/search, admit, 360°, patch, archive, enroll, link/unlink guardians), `/enrollments/{id}`, `/guardians`, `/students/imports` (+ `/{id}`, `/{id}/commit`) (students) ·
 `/fee-heads` (+ `/defaults`), `/fee-structures` (+ `/{id}/lines`, `/{id}/installment-plans`), `/installment-plans/{id}`, `/discount-types`, `/student-discounts` (+ approve/reject/revoke), `/invoice-batches` (+ `/{id}`), `/invoices` (+ `/{id}`, `/preview`, `/{id}/void`, `/late-fees`, `/{id}/waive-fine`), `/payments` (+ `/{id}`, `/{id}/reverse`), `/fee-ledger/students/{id}`, `/fee-ledger/families/{guardian_id}` (fees) ·
-`/dashboard/admin`, `/dashboard/accountant` (reports)
+`/dashboard/admin`, `/dashboard/accountant` (reports) ·
+`/files/uploads`, `/files/{id}` (+ `/complete`, DELETE) (files)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 1.16 Files: `core/storage` (S3/MinIO via minio-go pre-signed URLs, `Disabled` when unconfigured → 503, `Memory` for tests), config `S3_*`, migration 00015 (files.status pending|ready), `files` module with an owner-type registry (permissions, MIME allow-list, size caps; no SVG/HTML), per-tenant keys, complete = size check. D031. **Phase 1 backend done.**
 - 2026-12-04 — 1.15 Dashboards: new read-only `reports` module (own queries over other tables, D022), admin + accountant dashboards in the school time zone, branch-scoped, blocks computed concurrently. D030.
 - 2026-12-04 — 1.14 Payments: migration 00014 (payments, payment_allocations, student_credits, credit_applications, invoice_fines; append-only triggers), explicit-then-FIFO allocation, idempotency key (body or `Idempotency-Key` header), receipts `RCT-`, overpayment → advance auto-applied on the next invoice, reversal, late fees (`fees.late_fee_policy`, validated) + waivers, student/family ledger. D029.
 - 2026-12-04 — 1.13 Invoices: pure calc engine `fees/calc.go` (table tests), migration 00013 (invoice_batches, invoices with generated balance + one live invoice per student/year/period, invoice_lines, immutability triggers), River job `fees.invoice_batch` (one tx per student, resumable), preview, void. D028.

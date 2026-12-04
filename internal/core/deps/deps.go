@@ -12,15 +12,17 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/config"
 	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
+	"github.com/haroon218/school-management-system-backend/internal/core/storage"
 )
 
 // Deps are shared, long-lived dependencies.
 type Deps struct {
-	Cfg    config.Config
-	Log    *slog.Logger
-	DB     *pgxpool.Pool
-	Tokens *auth.TokenManager
-	Clock  clock.Clock
-	Mailer mailer.Mailer
-	Jobs   *jobs.Queue // register workers in New; enqueue with InsertTx
+	Cfg     config.Config
+	Log     *slog.Logger
+	DB      *pgxpool.Pool
+	Tokens  *auth.TokenManager
+	Clock   clock.Clock
+	Mailer  mailer.Mailer
+	Jobs    *jobs.Queue // register workers in New; enqueue with InsertTx
+	Storage storage.Storage
 }

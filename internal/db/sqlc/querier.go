@@ -85,6 +85,8 @@ type Querier interface {
 	// M07 Fees & Billing.
 	// ── Lookups in other modules' tables (read-only, D022) ─────────────────
 	FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow, error)
+	// A file attached to a student document can't be deleted from here (delete the document instead).
+	FileReferenced(ctx context.Context, arg FileReferencedParams) (bool, error)
 	FinishImportStep(ctx context.Context, arg FinishImportStepParams) error
 	FinishInvoiceBatch(ctx context.Context, arg FinishInvoiceBatchParams) error
 	GetAcademicYear(ctx context.Context, arg GetAcademicYearParams) (GetAcademicYearRow, error)
@@ -101,6 +103,7 @@ type Querier interface {
 	GetEnrollment(ctx context.Context, arg GetEnrollmentParams) (GetEnrollmentRow, error)
 	GetFeeHead(ctx context.Context, arg GetFeeHeadParams) (GetFeeHeadRow, error)
 	GetFeeStructure(ctx context.Context, arg GetFeeStructureParams) (GetFeeStructureRow, error)
+	GetFile(ctx context.Context, arg GetFileParams) (GetFileRow, error)
 	GetGuardian(ctx context.Context, arg GetGuardianParams) (GetGuardianRow, error)
 	GetHouse(ctx context.Context, arg GetHouseParams) (GetHouseRow, error)
 	GetImport(ctx context.Context, arg GetImportParams) (GetImportRow, error)
@@ -162,6 +165,7 @@ type Querier interface {
 	InsertEnrollment(ctx context.Context, arg InsertEnrollmentParams) error
 	InsertFeeHead(ctx context.Context, arg InsertFeeHeadParams) error
 	InsertFeeStructure(ctx context.Context, arg InsertFeeStructureParams) error
+	InsertFile(ctx context.Context, arg InsertFileParams) error
 	InsertGuardian(ctx context.Context, arg InsertGuardianParams) error
 	InsertHouse(ctx context.Context, arg InsertHouseParams) error
 	// M24 imports (student CSV import lives in the students module for now).
@@ -285,6 +289,7 @@ type Querier interface {
 	// ── Invoices ───────────────────────────────────────────────────────────
 	LiveInvoiceExists(ctx context.Context, arg LiveInvoiceExistsParams) (bool, error)
 	LockInvoices(ctx context.Context, arg LockInvoicesParams) error
+	MarkFileReady(ctx context.Context, arg MarkFileReadyParams) (int64, error)
 	// Moves an import from one status to the next; 0 rows means it wasn't in `from` (a concurrent or stale request).
 	MoveImportStatus(ctx context.Context, arg MoveImportStatusParams) (int64, error)
 	// Takes the next number atomically. The most specific sequence wins: (branch, year) > (branch) > (tenant).
@@ -331,6 +336,7 @@ type Querier interface {
 	SoftDeleteClass(ctx context.Context, arg SoftDeleteClassParams) error
 	SoftDeleteDepartment(ctx context.Context, arg SoftDeleteDepartmentParams) error
 	SoftDeleteDesignation(ctx context.Context, arg SoftDeleteDesignationParams) error
+	SoftDeleteFile(ctx context.Context, arg SoftDeleteFileParams) (int64, error)
 	SoftDeleteRoom(ctx context.Context, arg SoftDeleteRoomParams) error
 	SoftDeleteSubject(ctx context.Context, arg SoftDeleteSubjectParams) error
 	StartInvoiceBatch(ctx context.Context, arg StartInvoiceBatchParams) (int64, error)

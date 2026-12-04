@@ -21,6 +21,7 @@ const (
 	KindConflict
 	KindValidation
 	KindRateLimited
+	KindUnavailable
 )
 
 var statusByKind = map[Kind]int{
@@ -33,6 +34,7 @@ var statusByKind = map[Kind]int{
 	KindConflict:        http.StatusConflict,
 	KindValidation:      http.StatusUnprocessableEntity,
 	KindRateLimited:     http.StatusTooManyRequests,
+	KindUnavailable:     http.StatusServiceUnavailable,
 }
 
 // FieldError describes one invalid input field.
@@ -93,6 +95,11 @@ func Validation(fields []FieldError) *Error {
 
 func Unauthenticated(code, msg string) *Error {
 	return &Error{Kind: KindUnauthenticated, Code: code, Message: msg}
+}
+
+// Unavailable is a feature that can't work right now (e.g. not configured): 503.
+func Unavailable(code, msg string) *Error {
+	return &Error{Kind: KindUnavailable, Code: code, Message: msg}
 }
 
 func Forbidden() *Error {

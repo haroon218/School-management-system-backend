@@ -21,8 +21,10 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
 	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
+	"github.com/haroon218/school-management-system-backend/internal/core/storage"
 	"github.com/haroon218/school-management-system-backend/internal/modules/academics"
 	"github.com/haroon218/school-management-system-backend/internal/modules/fees"
+	"github.com/haroon218/school-management-system-backend/internal/modules/files"
 	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
 	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
@@ -68,9 +70,20 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		log.Warn("JWT_PRIVATE_KEY_B64 not set: using an ephemeral signing key (tokens die on restart)")
 	}
 
+	store, err := storage.New(storage.Config{
+		Endpoint: cfg.S3Endpoint, Region: cfg.S3Region, Bucket: cfg.S3Bucket, AccessKey: cfg.S3AccessKey,
+		SecretKey: cfg.S3SecretKey, UseSSL: cfg.S3UseSSL,
+	})
+	if err != nil {
+		return err
+	}
+	if _, off := store.(storage.Disabled); off {
+		log.Warn("S3_BUCKET not set: file uploads are disabled")
+	}
+
 	d := deps.Deps{
 		Cfg: cfg, Log: log, DB: pool, Tokens: tokens, Clock: clock.System{}, Mailer: mailer.Log{L: log},
-		Jobs: jobs.New(pool, log),
+		Jobs: jobs.New(pool, log), Storage: store,
 	}
 	mods, err := modules(ctx, d)
 	if err != nil {
@@ -125,6 +138,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		students.New(d, numbersAdapter{schoolMod.Service}),
 		fees.New(d, numbersAdapter{schoolMod.Service}),
 		reports.New(d),
+		files.New(d),
 		platform.New(d, identityAdapter{iamMod.Service}, setupAdapter{schoolMod.Service}),
 	}
 	// Workers are registered by the constructors above; the River client is built once they all are.
