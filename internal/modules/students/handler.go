@@ -208,3 +208,37 @@ func (h *handler) updateGuardian(w http.ResponseWriter, r *http.Request) {
 		return h.svc.UpdateGuardian(ctx, p, id, in, m)
 	})
 }
+
+func (h *handler) createImport(w http.ResponseWriter, r *http.Request) {
+	withBody(w, r, http.StatusAccepted, h.svc.CreateImport)
+}
+
+func (h *handler) listImports(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.ListImports(r.Context(), auth.MustPrincipal(r.Context()))
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.List(w, out, httpx.ListMeta{Limit: 50})
+}
+
+func (h *handler) getImport(w http.ResponseWriter, r *http.Request) {
+	respond(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, _ audit.Meta) (ImportResponse, error) {
+		id, err := param(r, "id", "Import")
+		if err != nil {
+			return ImportResponse{}, err
+		}
+		return h.svc.GetImport(ctx, p, id)
+	})
+}
+
+func (h *handler) commitImport(w http.ResponseWriter, r *http.Request) {
+	id, err := param(r, "id", "Import")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	withBody(w, r, http.StatusAccepted, func(ctx context.Context, p *auth.Principal, in commitRequest, m audit.Meta) (ImportResponse, error) {
+		return h.svc.CommitImport(ctx, p, id, in, m)
+	})
+}

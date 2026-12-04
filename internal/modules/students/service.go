@@ -15,6 +15,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
+	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
 )
 
@@ -23,6 +24,7 @@ type Service struct {
 	db      *pgxpool.Pool
 	clock   clock.Clock
 	numbers Numbers
+	jobs    *jobs.Queue
 }
 
 var (
@@ -202,9 +204,30 @@ func checkHouse(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, houseI
 // CreateStudent admits a student: profile, optional guardians and an optional first enrollment, in one
 // transaction. The admission number comes from the branch's `admission` sequence unless given.
 func (s *Service) CreateStudent(ctx context.Context, p *auth.Principal, in studentRequest, m audit.Meta) (StudentResponse, error) {
-	branchID, _ := uuid.Parse(in.BranchID)
+	var out StudentResponse
+	err := database.WithTenantTx(ctx, s.db, p.TenantID, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		id, err := s.admit(ctx, tx, q, p, in)
+		if err != nil {
+			return err
+		}
+		if out, err = load(ctx, q, p, id); err != nil {
+			return err
+		}
+		return s.audit(ctx, tx, p, "students.student.create", "student", id, &out.BranchID, nil, out, m)
+	})
+	return out, err
+}
+
+// admit validates and inserts one student (with guardians and enrollment) inside tx. Used by CreateStudent
+// and the CSV import, so both apply exactly the same rules.
+func (s *Service) admit(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth.Principal, in studentRequest) (uuid.UUID, error) {
+	branchID, err := uuid.Parse(in.BranchID)
+	if err != nil {
+		return uuid.Nil, fieldErr("branch_id", "uuid", "Must be a UUID.")
+	}
 	if !p.CanAccessBranch(branchID) {
-		return StudentResponse{}, errBranchScope
+		return uuid.Nil, errBranchScope
 	}
 	now := s.clock.Now().UTC()
 	pr := profile{
@@ -213,84 +236,74 @@ func (s *Service) CreateStudent(ctx context.Context, p *auth.Principal, in stude
 		nationality: trimPtr(in.Nationality), prevSchool: trimPtr(in.PreviousSchool), notes: trimPtr(in.MedicalNotes),
 		category: trimPtr(in.Category), admission: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC),
 	}
-	var err error
 	if pr.dob, err = parseDate("dob", in.DOB); err != nil {
-		return StudentResponse{}, err
+		return uuid.Nil, err
 	}
 	if in.AdmissionDate != nil {
 		if pr.admission, err = parseDate("admission_date", *in.AdmissionDate); err != nil {
-			return StudentResponse{}, err
+			return uuid.Nil, err
 		}
 	}
 	if pr.houseID, err = optUUID("house_id", in.HouseID); err != nil {
-		return StudentResponse{}, err
+		return uuid.Nil, err
 	}
 	if pr.address, err = object("address", in.Address, "{}"); err != nil {
-		return StudentResponse{}, err
+		return uuid.Nil, err
 	}
 	if pr.custom, err = object("custom_fields", in.CustomFields, "{}"); err != nil {
-		return StudentResponse{}, err
+		return uuid.Nil, err
 	}
 	if err := pr.check(now); err != nil {
-		return StudentResponse{}, err
+		return uuid.Nil, err
 	}
 	links, err := prepareLinks(in.Guardians)
 	if err != nil {
-		return StudentResponse{}, err
+		return uuid.Nil, err
 	}
 	var enr *placement
 	if in.Enrollment != nil {
 		if enr, err = preparePlacement(*in.Enrollment, pr.admission); err != nil {
-			return StudentResponse{}, err
+			return uuid.Nil, err
 		}
 	}
-
-	var out StudentResponse
-	err = database.WithTenantTx(ctx, s.db, p.TenantID, func(ctx context.Context, tx pgx.Tx) error {
-		q := sqlc.New(tx)
-		if ok, err := q.StudentsBranchExists(ctx, sqlc.StudentsBranchExistsParams{TenantID: p.TenantID, ID: branchID}); err != nil {
-			return err
-		} else if !ok {
-			return fieldErr("branch_id", "exists", "Branch not found.")
+	if ok, err := q.StudentsBranchExists(ctx, sqlc.StudentsBranchExistsParams{TenantID: p.TenantID, ID: branchID}); err != nil {
+		return uuid.Nil, err
+	} else if !ok {
+		return uuid.Nil, fieldErr("branch_id", "exists", "Branch not found.")
+	}
+	if err := checkHouse(ctx, q, p.TenantID, pr.houseID, branchID); err != nil {
+		return uuid.Nil, err
+	}
+	admNo := ""
+	if in.AdmissionNo != nil && strings.TrimSpace(*in.AdmissionNo) != "" {
+		admNo = strings.ToUpper(strings.TrimSpace(*in.AdmissionNo))
+	} else if admNo, err = s.numbers.NextNumber(ctx, tx, p.TenantID, "admission", &branchID); err != nil {
+		return uuid.Nil, err
+	}
+	id := uuid.Must(uuid.NewV7())
+	if err := q.InsertStudent(ctx, sqlc.InsertStudentParams{
+		ID: id, TenantID: p.TenantID, BranchID: branchID, AdmissionNo: admNo, FirstName: pr.first, LastName: pr.last,
+		Dob: pgDate(pr.dob), Gender: pr.gender, BloodGroup: pr.blood, NationalID: pr.nationalID, Religion: pr.religion,
+		Nationality: pr.nationality, Address: pr.address, PreviousSchool: pr.prevSchool, MedicalNotes: pr.notes,
+		AdmissionDate: pgDate(pr.admission), Category: pr.category, HouseID: pr.houseID, CustomFields: pr.custom,
+		CreatedBy: &p.UserID,
+	}); err != nil {
+		if _, ok := database.IsUniqueViolation(err); ok {
+			return uuid.Nil, errAdmissionNo
 		}
-		if err := checkHouse(ctx, q, p.TenantID, pr.houseID, branchID); err != nil {
-			return err
+		return uuid.Nil, err
+	}
+	for _, l := range links {
+		if err := s.link(ctx, q, p, id, l); err != nil {
+			return uuid.Nil, err
 		}
-		admNo := ""
-		if in.AdmissionNo != nil && strings.TrimSpace(*in.AdmissionNo) != "" {
-			admNo = strings.ToUpper(strings.TrimSpace(*in.AdmissionNo))
-		} else if admNo, err = s.numbers.NextNumber(ctx, tx, p.TenantID, "admission", &branchID); err != nil {
-			return err
+	}
+	if enr != nil {
+		if err := s.enroll(ctx, q, p, id, branchID, *enr); err != nil {
+			return uuid.Nil, err
 		}
-		id := uuid.Must(uuid.NewV7())
-		if err := q.InsertStudent(ctx, sqlc.InsertStudentParams{
-			ID: id, TenantID: p.TenantID, BranchID: branchID, AdmissionNo: admNo, FirstName: pr.first, LastName: pr.last,
-			Dob: pgDate(pr.dob), Gender: pr.gender, BloodGroup: pr.blood, NationalID: pr.nationalID, Religion: pr.religion,
-			Nationality: pr.nationality, Address: pr.address, PreviousSchool: pr.prevSchool, MedicalNotes: pr.notes,
-			AdmissionDate: pgDate(pr.admission), Category: pr.category, HouseID: pr.houseID, CustomFields: pr.custom,
-			CreatedBy: &p.UserID,
-		}); err != nil {
-			if _, ok := database.IsUniqueViolation(err); ok {
-				return errAdmissionNo
-			}
-			return err
-		}
-		for _, l := range links {
-			if err := s.link(ctx, q, p, id, l); err != nil {
-				return err
-			}
-		}
-		if enr != nil {
-			if err := s.enroll(ctx, q, p, id, branchID, *enr); err != nil {
-				return err
-			}
-		}
-		if out, err = load(ctx, q, p, id); err != nil {
-			return err
-		}
-		return s.audit(ctx, tx, p, "students.student.create", "student", id, &branchID, nil, out, m)
-	})
-	return out, err
+	}
+	return id, nil
 }
 
 // UpdateStudent patches the profile. (Branch moves go through transfers; status through promotion/leaving.)

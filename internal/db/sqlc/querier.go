@@ -54,6 +54,7 @@ type Querier interface {
 	DeleteWeeklyOffs(ctx context.Context, arg DeleteWeeklyOffsParams) error
 	EmailExists(ctx context.Context, email *string) (bool, error)
 	ExpireInviteTokens(ctx context.Context, arg ExpireInviteTokensParams) error
+	FinishImportStep(ctx context.Context, arg FinishImportStepParams) error
 	GetAcademicYear(ctx context.Context, arg GetAcademicYearParams) (GetAcademicYearRow, error)
 	GetActiveAcademicYear(ctx context.Context, arg GetActiveAcademicYearParams) (GetActiveAcademicYearRow, error)
 	GetActiveMembership(ctx context.Context, arg GetActiveMembershipParams) (GetActiveMembershipRow, error)
@@ -67,6 +68,8 @@ type Querier interface {
 	GetEnrollment(ctx context.Context, arg GetEnrollmentParams) (GetEnrollmentRow, error)
 	GetGuardian(ctx context.Context, arg GetGuardianParams) (GetGuardianRow, error)
 	GetHouse(ctx context.Context, arg GetHouseParams) (GetHouseRow, error)
+	GetImport(ctx context.Context, arg GetImportParams) (GetImportRow, error)
+	GetImportRows(ctx context.Context, arg GetImportRowsParams) ([]byte, error)
 	// ── Invites (auth_tokens, purpose = invite, meta.tenant_id) ─────────────
 	GetInviteToken(ctx context.Context, tokenHash []byte) (GetInviteTokenRow, error)
 	GetMember(ctx context.Context, arg GetMemberParams) (GetMemberRow, error)
@@ -96,6 +99,9 @@ type Querier interface {
 	HRDesignation(ctx context.Context, arg HRDesignationParams) (bool, error)
 	// Lookups used to validate references (read-only into M01/M02).
 	HRMembershipExists(ctx context.Context, arg HRMembershipExistsParams) (bool, error)
+	ImportClasses(ctx context.Context, arg ImportClassesParams) ([]ImportClassesRow, error)
+	ImportGuardiansByPhone(ctx context.Context, arg ImportGuardiansByPhoneParams) ([]ImportGuardiansByPhoneRow, error)
+	ImportSections(ctx context.Context, arg ImportSectionsParams) ([]ImportSectionsRow, error)
 	// ── Academic years & terms ──────────────────────────────────────────────
 	InsertAcademicYear(ctx context.Context, arg InsertAcademicYearParams) error
 	// Cross-cutting audit log.
@@ -114,6 +120,8 @@ type Querier interface {
 	InsertEnrollment(ctx context.Context, arg InsertEnrollmentParams) error
 	InsertGuardian(ctx context.Context, arg InsertGuardianParams) error
 	InsertHouse(ctx context.Context, arg InsertHouseParams) error
+	// M24 imports (student CSV import lives in the students module for now).
+	InsertImport(ctx context.Context, arg InsertImportParams) error
 	InsertInvitedMembership(ctx context.Context, arg InsertInvitedMembershipParams) error
 	InsertMembership(ctx context.Context, arg InsertMembershipParams) error
 	// ── Number sequences ────────────────────────────────────────────────────
@@ -162,6 +170,7 @@ type Querier interface {
 	ListGuardianStudents(ctx context.Context, arg ListGuardianStudentsParams) ([]ListGuardianStudentsRow, error)
 	// ── Houses ──────────────────────────────────────────────────────────────
 	ListHouses(ctx context.Context, arg ListHousesParams) ([]ListHousesRow, error)
+	ListImports(ctx context.Context, arg ListImportsParams) ([]ListImportsRow, error)
 	ListMemberRoles(ctx context.Context, arg ListMemberRolesParams) ([]ListMemberRolesRow, error)
 	// M01 administration: users (memberships), invites, roles, audit log. All tenant-scoped (RLS).
 	// ── Members ─────────────────────────────────────────────────────────────
@@ -198,6 +207,8 @@ type Querier interface {
 	ListYearElectiveGroups(ctx context.Context, arg ListYearElectiveGroupsParams) ([]ListYearElectiveGroupsRow, error)
 	// Source rows for "clone from last year" (IDs are minted in Go, so the copy loops in the service).
 	ListYearSections(ctx context.Context, arg ListYearSectionsParams) ([]ListYearSectionsRow, error)
+	// Moves an import from one status to the next; 0 rows means it wasn't in `from` (a concurrent or stale request).
+	MoveImportStatus(ctx context.Context, arg MoveImportStatusParams) (int64, error)
 	// Takes the next number atomically. The most specific sequence wins: (branch, year) > (branch) > (tenant).
 	// Runs inside the caller's business transaction, so a rollback returns the number (gap-free).
 	NextNumber(ctx context.Context, arg NextNumberParams) (NextNumberRow, error)

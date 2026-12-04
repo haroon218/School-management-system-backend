@@ -293,6 +293,31 @@ type House struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
+type Import struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	Entity         string     `json:"entity"`
+	BranchID       *uuid.UUID `json:"branch_id"`
+	AcademicYearID *uuid.UUID `json:"academic_year_id"`
+	FileID         *uuid.UUID `json:"file_id"`
+	FileName       *string    `json:"file_name"`
+	Mapping        []byte     `json:"mapping"`
+	Options        []byte     `json:"options"`
+	Rows           []byte     `json:"rows"`
+	Status         string     `json:"status"`
+	TotalRows      int32      `json:"total_rows"`
+	ErrorRows      int32      `json:"error_rows"`
+	CommittedRows  int32      `json:"committed_rows"`
+	Errors         []byte     `json:"errors"`
+	ErrorFileID    *uuid.UUID `json:"error_file_id"`
+	Failure        *string    `json:"failure"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	UpdatedBy      *uuid.UUID `json:"updated_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	FinishedAt     *time.Time `json:"finished_at"`
+}
+
 type NumberSequence struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`

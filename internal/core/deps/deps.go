@@ -10,6 +10,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
 	"github.com/haroon218/school-management-system-backend/internal/core/config"
+	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
 )
 
@@ -21,4 +22,5 @@ type Deps struct {
 	Tokens *auth.TokenManager
 	Clock  clock.Clock
 	Mailer mailer.Mailer
+	Jobs   *jobs.Queue // register workers in New; enqueue with InsertTx
 }

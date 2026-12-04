@@ -19,6 +19,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
 	"github.com/haroon218/school-management-system-backend/internal/core/deps"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
+	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
 	"github.com/haroon218/school-management-system-backend/internal/modules/academics"
 	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
@@ -65,10 +66,16 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		log.Warn("JWT_PRIVATE_KEY_B64 not set: using an ephemeral signing key (tokens die on restart)")
 	}
 
-	d := deps.Deps{Cfg: cfg, Log: log, DB: pool, Tokens: tokens, Clock: clock.System{}, Mailer: mailer.Log{L: log}}
+	d := deps.Deps{
+		Cfg: cfg, Log: log, DB: pool, Tokens: tokens, Clock: clock.System{}, Mailer: mailer.Log{L: log},
+		Jobs: jobs.New(pool, log),
+	}
 	mods, err := modules(ctx, d)
 	if err != nil {
 		return err
+	}
+	if err := d.Jobs.Start(ctx); err != nil {
+		return fmt.Errorf("start jobs: %w", err)
 	}
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
@@ -96,7 +103,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	log.Info("shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer cancel()
-	return srv.Shutdown(shutdownCtx)
+	err = srv.Shutdown(shutdownCtx)
+	return errors.Join(err, d.Jobs.Stop(shutdownCtx))
 }
 
 // modules builds every business module and runs their startup tasks. Add new modules here.
@@ -107,14 +115,19 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		return nil, fmt.Errorf("sync permissions: %w", err)
 	}
 	schoolMod := school.New(d)
-	return []Module{
+	mods := []Module{
 		iamMod,
 		schoolMod,
 		academics.New(d),
 		hr.New(d, numbersAdapter{schoolMod.Service}),
 		students.New(d, numbersAdapter{schoolMod.Service}),
 		platform.New(d, identityAdapter{iamMod.Service}, setupAdapter{schoolMod.Service}),
-	}, nil
+	}
+	// Workers are registered by the constructors above; the River client is built once they all are.
+	if err := d.Jobs.Build(); err != nil {
+		return nil, fmt.Errorf("build jobs: %w", err)
+	}
+	return mods, nil
 }
 
 // NewRouter builds the HTTP router with the global middleware stack.

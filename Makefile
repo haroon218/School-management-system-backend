@@ -25,7 +25,7 @@ sqlc:           ## regenerate type-safe queries from internal/db/queries/*.sql
 	sqlc generate
 
 migrate-up:
-	go run github.com/pressly/goose/v3/cmd/goose@latest -dir migrations postgres "$(MIGRATION_DATABASE_URL)" up
+	MIGRATION_DATABASE_URL="$(MIGRATION_DATABASE_URL)" go run ./cmd/migrate
 
 migrate-down:
 	go run github.com/pressly/goose/v3/cmd/goose@latest -dir migrations postgres "$(MIGRATION_DATABASE_URL)" down

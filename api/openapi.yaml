@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.8.0
+  version: 0.9.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1221,6 +1221,58 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/GuardianInput" } } } }
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Guardian" } } } } } }
+  /api/v1/students/imports:
+    get:
+      tags: [students]
+      summary: The 50 latest student imports (students.student.export)
+      responses:
+        "200": { description: Imports, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Import" } } } } } } }
+    post:
+      tags: [students]
+      summary: Upload a student CSV and start validation (students.student.export)
+      description: |
+        Headers are matched automatically (case/punctuation-insensitive, with aliases such as "Date of Birth",
+        "Sex", "Grade", "Roll", "Father Phone"); `mapping` overrides. Required columns: first_name or name, dob,
+        gender. Max 2000 rows. Dates: YYYY-MM-DD or day-first DD/MM/YYYY. With a class column, academic_year_id is
+        required. Guardians (father_*, mother_*, guardian_*) are matched by phone within the file and against
+        existing guardians. Validation runs as a background job (a dry run of the real admission): poll GET
+        until status is `validated`, then commit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch_id, csv]
+              properties:
+                branch_id: { type: string, format: uuid }
+                academic_year_id: { type: string, format: uuid }
+                file_name: { type: string }
+                csv: { type: string, description: The file's text (inline until uploads land) }
+                mapping: { type: object, additionalProperties: { type: string }, description: CSV header → field }
+      responses:
+        "202": { description: Accepted, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Import" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/students/imports/{id}:
+    get:
+      tags: [students]
+      summary: Import status, row errors and a preview of the first 10 rows (students.student.export)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Import, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Import" } } } } } }
+  /api/v1/students/imports/{id}/commit:
+    post:
+      tags: [students]
+      summary: Commit a validated import as a background job (students.student.export)
+      description: |
+        All-or-nothing: if any row fails at commit time the import becomes `failed` and nothing is saved.
+        422 import_has_errors unless skip_invalid; 409 import_not_ready when not `validated`.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { skip_invalid: { type: boolean } } } } } }
+      responses:
+        "202": { description: Committing, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Import" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1248,6 +1300,34 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    Import:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        entity: { type: string, enum: [students] }
+        branch_id: { type: [string, "null"], format: uuid }
+        academic_year_id: { type: [string, "null"], format: uuid }
+        file_name: { type: [string, "null"] }
+        status: { type: string, enum: [uploaded, validating, validated, committing, done, failed] }
+        total_rows: { type: integer }
+        error_rows: { type: integer }
+        committed_rows: { type: integer }
+        mapping: { type: object, additionalProperties: { type: string } }
+        ignored_columns: { type: array, items: { type: string } }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              row: { type: integer, description: CSV line number (header = 1) }
+              field: { type: string }
+              code: { type: string }
+              message: { type: string }
+        preview: { type: array, items: { type: object, additionalProperties: { type: string } } }
+        failure: { type: [string, "null"] }
+        created_by: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
     EnrollmentInput:
       type: object
       required: [academic_year_id, class_id]

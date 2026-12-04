@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -22,6 +23,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/config"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
 	"github.com/haroon218/school-management-system-backend/internal/core/deps"
+	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
 	"github.com/haroon218/school-management-system-backend/internal/testutil/testdb"
 )
@@ -77,11 +79,21 @@ func newTestAPI(t *testing.T) *testAPI {
 		t.Fatal(err)
 	}
 	mail := &captureMailer{}
-	d := deps.Deps{Cfg: cfg, Log: log, DB: db.Pool, Tokens: tokens, Clock: clock.System{}, Mailer: mail}
+	q := jobs.New(db.Pool, log)
+	q.PollInterval = 50 * time.Millisecond
+	d := deps.Deps{Cfg: cfg, Log: log, DB: db.Pool, Tokens: tokens, Clock: clock.System{}, Mailer: mail, Jobs: q}
 	mods, err := modules(context.Background(), d)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := q.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = q.Stop(ctx)
+	})
 	return &testAPI{t: t, srv: NewRouter(d, mods), db: db, mail: mail}
 }
 

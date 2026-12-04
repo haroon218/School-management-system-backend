@@ -6,6 +6,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/deps"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
+	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 )
 
 // Module wires the Students & Guardians module.
@@ -16,14 +17,15 @@ type Module struct {
 
 // New builds the module. numbers is School Setup's sequence service, adapted in internal/app.
 func New(d deps.Deps, numbers Numbers) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers}
+	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, jobs: d.Jobs}
+	jobs.Register(d.Jobs, &importWorker{svc: svc})
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 
 // PublicRoutes: none.
 func (m *Module) PublicRoutes(chi.Router) {}
 
-// Routes mounts /students, /guardians and /enrollments.
+// Routes mounts /students (+ /students/imports), /guardians and /enrollments.
 func (m *Module) Routes(r chi.Router) {
 	view := auth.Require(httpx.Error, "students.student.view")
 	create := auth.Require(httpx.Error, "students.student.create")
@@ -31,7 +33,12 @@ func (m *Module) Routes(r chi.Router) {
 	archive := auth.Require(httpx.Error, "students.student.delete")
 	guardians := auth.Require(httpx.Error, "students.guardian.manage")
 	findGuardians := auth.Require(httpx.Error, "students.guardian.manage", "students.student.view")
+	imports := auth.Require(httpx.Error, "students.student.export")
 	r.Route("/students", func(r chi.Router) {
+		r.With(imports).Get("/imports", m.h.listImports)
+		r.With(imports).Post("/imports", m.h.createImport)
+		r.With(imports).Get("/imports/{id}", m.h.getImport)
+		r.With(imports).Post("/imports/{id}/commit", m.h.commitImport)
 		r.With(view).Get("/", m.h.list)
 		r.With(create).Post("/", m.h.create)
 		r.With(view).Get("/{id}", m.h.get)
