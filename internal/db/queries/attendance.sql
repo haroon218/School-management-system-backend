@@ -1,0 +1,139 @@
+-- M08 attendance. Daily registers only (period_id IS NULL) until the timetable (M09) lands.
+
+-- name: AttTenantTimezone :one
+SELECT timezone FROM tenants WHERE id = @tenant_id;
+
+-- name: AttSetting :one
+-- A setting's value for a branch (branch override first, then tenant-wide).
+SELECT value FROM settings
+WHERE tenant_id = @tenant_id AND key = @key AND (branch_id = sqlc.narg(branch_id) OR branch_id IS NULL)
+ORDER BY branch_id NULLS LAST LIMIT 1;
+
+-- name: AttSection :one
+SELECT s.id, s.name, s.class_id, c.name AS class_name, c.branch_id, s.academic_year_id,
+       y.name AS year_name, y.start_date, y.end_date, y.status AS year_status
+FROM sections s
+JOIN classes c ON c.id = s.class_id
+JOIN academic_years y ON y.id = s.academic_year_id
+WHERE s.tenant_id = @tenant_id AND s.id = @id AND c.deleted_at IS NULL;
+
+-- name: AttIsSectionTeacher :one
+-- Whether the user is the section's class teacher or teaches a subject in it.
+SELECT EXISTS (
+    SELECT 1 FROM employees e
+    WHERE e.tenant_id = @tenant_id AND e.user_id = @user_id AND e.deleted_at IS NULL
+      AND (EXISTS (SELECT 1 FROM sections s WHERE s.id = @section_id AND s.class_teacher_id = e.id)
+           OR EXISTS (SELECT 1 FROM teacher_assignments ta WHERE ta.section_id = @section_id AND ta.employee_id = e.id))
+)::bool;
+
+-- name: AttRoster :many
+-- Students in a section at any time in [from_date, to_date], plus anyone already marked there in that range.
+SELECT st.id, st.admission_no, st.full_name, st.photo_file_id, COALESCE(min(en.roll_no), '')::text AS roll_no
+FROM students st
+JOIN enrollments en ON en.student_id = st.id AND en.section_id = @section_id
+WHERE st.tenant_id = @tenant_id AND st.deleted_at IS NULL
+  AND ((en.enrolled_on <= @to_date AND (en.left_on IS NULL OR en.left_on >= @from_date)
+        AND (en.status <> 'transferred' OR en.left_on IS NOT NULL))
+       OR EXISTS (SELECT 1 FROM attendance_records r JOIN attendance_sessions ss ON ss.id = r.session_id
+                  WHERE r.student_id = st.id AND ss.section_id = @section_id
+                    AND r.date BETWEEN @from_date AND @to_date))
+GROUP BY st.id, st.admission_no, st.full_name, st.photo_file_id
+ORDER BY min(en.roll_no) IS NULL, lpad(min(en.roll_no), 12, '0'), st.full_name;
+
+-- name: AttGetSession :one
+SELECT s.id, s.taken_by, s.taken_at, s.updated_by, s.updated_at, s.is_locked,
+       COALESCE((SELECT u.full_name FROM users u WHERE u.id = s.taken_by), '')::text AS taken_by_name
+FROM attendance_sessions s
+WHERE s.tenant_id = @tenant_id AND s.section_id = @section_id AND s.date = @date AND s.period_id IS NULL;
+
+-- name: AttInsertSession :exec
+INSERT INTO attendance_sessions (id, tenant_id, branch_id, academic_year_id, section_id, date, taken_by, taken_at, updated_by)
+VALUES (@id, @tenant_id, @branch_id, @academic_year_id, @section_id, @date, @taken_by, @taken_at, @taken_by);
+
+-- name: AttTouchSession :exec
+UPDATE attendance_sessions SET updated_by = @updated_by, updated_at = now() WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: AttSessionRecords :many
+SELECT student_id, status, remarks FROM attendance_records WHERE tenant_id = @tenant_id AND session_id = @session_id;
+
+-- name: AttUpsertRecords :exec
+INSERT INTO attendance_records (id, tenant_id, session_id, student_id, date, status, remarks)
+SELECT u.id, @tenant_id::uuid, @session_id::uuid, u.student_id, @date::date, u.status, NULLIF(u.remarks, '')
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@student_ids::uuid[]) AS student_id,
+             unnest(@statuses::text[]) AS status, unnest(@remarks::text[]) AS remarks) u
+ON CONFLICT (session_id, student_id) DO UPDATE SET status = EXCLUDED.status, remarks = EXCLUDED.remarks
+WHERE attendance_records.status IS DISTINCT FROM EXCLUDED.status
+   OR attendance_records.remarks IS DISTINCT FROM EXCLUDED.remarks;
+
+-- name: AttSectionRecords :many
+SELECT r.student_id, r.date, r.status FROM attendance_records r
+JOIN attendance_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = @tenant_id AND s.section_id = @section_id AND s.period_id IS NULL
+  AND r.date BETWEEN @from_date AND @to_date;
+
+-- name: AttSectionSessionDates :many
+SELECT date FROM attendance_sessions
+WHERE tenant_id = @tenant_id AND section_id = @section_id AND period_id IS NULL AND date BETWEEN @from_date AND @to_date;
+
+-- name: AttStudent :one
+SELECT id, branch_id, admission_no, full_name FROM students WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
+
+-- name: AttStudentYears :many
+-- The student's enrolled years, latest first.
+SELECT y.id, y.name, y.start_date, y.end_date, y.status FROM enrollments en
+JOIN academic_years y ON y.id = en.academic_year_id
+WHERE en.tenant_id = @tenant_id AND en.student_id = @student_id
+GROUP BY y.id, y.name, y.start_date, y.end_date, y.status
+ORDER BY y.start_date DESC;
+
+-- name: AttStudentMonthly :many
+SELECT date_trunc('month', r.date)::date AS month, r.status, count(*)::int AS days
+FROM attendance_records r JOIN attendance_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = @tenant_id AND r.student_id = @student_id AND s.period_id IS NULL AND s.academic_year_id = @academic_year_id
+GROUP BY 1, 2 ORDER BY 1;
+
+-- name: AttStudentAbsences :many
+-- Latest days the student was not simply present.
+SELECT r.date, r.status, r.remarks FROM attendance_records r JOIN attendance_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = @tenant_id AND r.student_id = @student_id AND s.period_id IS NULL
+  AND s.academic_year_id = @academic_year_id AND r.status <> 'present'
+ORDER BY r.date DESC LIMIT 20;
+
+-- name: AttDailySections :many
+-- Every section of a branch whose academic year covers the date, with its active headcount and register.
+SELECT s.id, s.name, c.id AS class_id, c.name AS class_name,
+       (SELECT count(*) FROM enrollments en WHERE en.section_id = s.id AND en.status = 'active' AND en.enrolled_on <= @date)::int AS students,
+       ses.id AS session_id, ses.taken_at
+FROM sections s
+JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
+JOIN academic_years y ON y.id = s.academic_year_id
+LEFT JOIN attendance_sessions ses ON ses.section_id = s.id AND ses.date = @date AND ses.period_id IS NULL
+WHERE s.tenant_id = @tenant_id AND c.branch_id = @branch_id AND y.start_date <= @date AND y.end_date >= @date
+ORDER BY c.sort, c.name, s.name;
+
+-- name: AttDailyCounts :many
+SELECT s.section_id, r.status, count(*)::int AS n
+FROM attendance_records r JOIN attendance_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = @tenant_id AND s.branch_id = @branch_id AND s.date = @date AND s.period_id IS NULL
+GROUP BY 1, 2;
+
+-- name: AttStaffDay :many
+-- Staff of a branch on a date (employed that day) with their mark, if any.
+SELECT e.id, e.employee_code, e.full_name, COALESCE(d.name, '')::text AS designation_name,
+       sa.status, sa.remarks
+FROM employees e
+LEFT JOIN designations d ON d.id = e.designation_id
+LEFT JOIN staff_attendance sa ON sa.employee_id = e.id AND sa.date = @date
+WHERE e.tenant_id = @tenant_id AND e.branch_id = @branch_id AND e.deleted_at IS NULL
+  AND (sa.id IS NOT NULL OR (e.joining_date <= @date AND (e.exit_date IS NULL OR e.exit_date >= @date)
+                             AND e.status IN ('active', 'on_leave')))
+ORDER BY e.full_name, e.id;
+
+-- name: AttUpsertStaff :exec
+INSERT INTO staff_attendance (id, tenant_id, branch_id, employee_id, date, status, remarks, marked_by)
+SELECT u.id, @tenant_id::uuid, @branch_id::uuid, u.employee_id, @date::date, u.status, NULLIF(u.remarks, ''), @marked_by::uuid
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@employee_ids::uuid[]) AS employee_id,
+             unnest(@statuses::text[]) AS status, unnest(@remarks::text[]) AS remarks) u
+ON CONFLICT (employee_id, date) DO UPDATE SET status = EXCLUDED.status, remarks = EXCLUDED.remarks, marked_by = EXCLUDED.marked_by
+WHERE staff_attendance.status IS DISTINCT FROM EXCLUDED.status
+   OR staff_attendance.remarks IS DISTINCT FROM EXCLUDED.remarks;

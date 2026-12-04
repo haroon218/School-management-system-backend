@@ -148,6 +148,7 @@ var percentRe = regexp.MustCompile(`^\d{1,3}(\.\d{1,2})?$`)
 // settingsRegistry is the closed list of settings. Modules add their keys here as they are built.
 var settingsRegistry = []settingDef{
 	{"attendance.mode", "Take attendance once a day or per period.", "daily", true, oneOf("daily", "period")},
+	{"attendance.edit_window_days", "Days after a date that its attendance can still be changed without override.", 7, true, intRange(0, 365)},
 	{"attendance.late_after_minutes", "Minutes after start when a student counts as late.", 15, true, intRange(0, 240)},
 	{"academics.roll_number_format", "Roll numbers: sequential in the section, or alphabetical by name.", "sequential", false,
 		oneOf("sequential", "alphabetical")},

@@ -26,6 +26,35 @@ type AcademicYear struct {
 	UpdatedAt time.Time   `json:"updated_at"`
 }
 
+type AttendanceRecord struct {
+	ID        uuid.UUID   `json:"id"`
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	SessionID uuid.UUID   `json:"session_id"`
+	StudentID uuid.UUID   `json:"student_id"`
+	Date      pgtype.Date `json:"date"`
+	Status    string      `json:"status"`
+	Remarks   *string     `json:"remarks"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
+}
+
+type AttendanceSession struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	SectionID      uuid.UUID   `json:"section_id"`
+	Date           pgtype.Date `json:"date"`
+	PeriodID       *uuid.UUID  `json:"period_id"`
+	SubjectID      *uuid.UUID  `json:"subject_id"`
+	TakenBy        *uuid.UUID  `json:"taken_by"`
+	TakenAt        time.Time   `json:"taken_at"`
+	UpdatedBy      *uuid.UUID  `json:"updated_by"`
+	IsLocked       bool        `json:"is_locked"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
 type AuditLog struct {
 	ID             uuid.UUID   `json:"id"`
 	TenantID       uuid.UUID   `json:"tenant_id"`
@@ -635,6 +664,19 @@ type Setting struct {
 	UpdatedBy *uuid.UUID `json:"updated_by"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+type StaffAttendance struct {
+	ID         uuid.UUID   `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	BranchID   uuid.UUID   `json:"branch_id"`
+	EmployeeID uuid.UUID   `json:"employee_id"`
+	Date       pgtype.Date `json:"date"`
+	Status     string      `json:"status"`
+	Remarks    *string     `json:"remarks"`
+	MarkedBy   *uuid.UUID  `json:"marked_by"`
+	CreatedAt  time.Time   `json:"created_at"`
+	UpdatedAt  time.Time   `json:"updated_at"`
 }
 
 type Student struct {

@@ -23,6 +23,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
 	"github.com/haroon218/school-management-system-backend/internal/core/storage"
 	"github.com/haroon218/school-management-system-backend/internal/modules/academics"
+	"github.com/haroon218/school-management-system-backend/internal/modules/attendance"
 	"github.com/haroon218/school-management-system-backend/internal/modules/fees"
 	"github.com/haroon218/school-management-system-backend/internal/modules/files"
 	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
@@ -137,6 +138,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		hr.New(d, numbersAdapter{schoolMod.Service}),
 		students.New(d, numbersAdapter{schoolMod.Service}),
 		fees.New(d, numbersAdapter{schoolMod.Service}),
+		attendance.New(d, calendarAdapter{schoolMod.Service}),
 		reports.New(d),
 		files.New(d),
 		platform.New(d, identityAdapter{iamMod.Service}, setupAdapter{schoolMod.Service}),

@@ -58,6 +58,45 @@ func (q *Queries) ReportsAgeing(ctx context.Context, arg ReportsAgeingParams) (R
 	return i, err
 }
 
+const reportsAttendanceDay = `-- name: ReportsAttendanceDay :one
+SELECT count(*)::int AS marked,
+       count(*) FILTER (WHERE r.status IN ('present','late'))::int AS present,
+       count(*) FILTER (WHERE r.status = 'half_day')::int AS half_day,
+       count(*) FILTER (WHERE r.status = 'excused')::int AS excused,
+       count(DISTINCT s.section_id)::int AS sections_marked
+FROM attendance_sessions s JOIN attendance_records r ON r.session_id = s.id
+WHERE s.tenant_id = $1 AND s.date = $2 AND s.period_id IS NULL
+  AND ($3::uuid[] IS NULL OR s.branch_id = ANY($3::uuid[]))
+`
+
+type ReportsAttendanceDayParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	Date      pgtype.Date `json:"date"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+}
+
+type ReportsAttendanceDayRow struct {
+	Marked         int32 `json:"marked"`
+	Present        int32 `json:"present"`
+	HalfDay        int32 `json:"half_day"`
+	Excused        int32 `json:"excused"`
+	SectionsMarked int32 `json:"sections_marked"`
+}
+
+// Student attendance marked on a date (daily registers).
+func (q *Queries) ReportsAttendanceDay(ctx context.Context, arg ReportsAttendanceDayParams) (ReportsAttendanceDayRow, error) {
+	row := q.db.QueryRow(ctx, reportsAttendanceDay, arg.TenantID, arg.Date, arg.BranchIds)
+	var i ReportsAttendanceDayRow
+	err := row.Scan(
+		&i.Marked,
+		&i.Present,
+		&i.HalfDay,
+		&i.Excused,
+		&i.SectionsMarked,
+	)
+	return i, err
+}
+
 const reportsBilled = `-- name: ReportsBilled :one
 SELECT COALESCE(sum(net_minor), 0)::bigint AS net_minor, count(*)::int AS invoices FROM invoices
 WHERE tenant_id = $1 AND status <> 'void' AND issue_date >= $2 AND issue_date < $3

@@ -1789,7 +1789,7 @@ paths:
                       enrolment_trend: { type: array, items: { type: object, properties: { academic_year_id: { type: string, format: uuid }, name: { type: string }, start_date: { type: string, format: date }, status: { type: string }, students: { type: integer } } } }
                       staff: { type: object, properties: { active: { type: integer }, on_leave: { type: integer } } }
                       fees: { type: object, properties: { billed_this_month_minor: { type: integer, format: int64 }, collected_this_month_minor: { type: integer, format: int64 }, collected_today_minor: { type: integer, format: int64 }, ageing: { $ref: "#/components/schemas/Ageing" } } }
-                      attendance: { type: object, nullable: true, description: Null until attendance (M08) ships }
+                      attendance: { type: object, properties: { present_pct: { type: number, nullable: true, description: "Today, from registers taken so far; null until any are" }, marked: { type: integer }, sections_marked: { type: integer } } }
                       upcoming_events: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, branch_id: { type: string, format: uuid, nullable: true }, type: { type: string }, title: { type: string }, start_date: { type: string, format: date }, end_date: { type: string, format: date } } } }
                       currency: { type: string }
         "403": { $ref: "#/components/responses/Problem" }
@@ -1885,6 +1885,187 @@ paths:
       responses:
         "204": { description: Deleted }
         "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/attendance/daily:
+    get:
+      tags: [attendance]
+      summary: A branch's registers on a date — which sections are taken, with counts (attendance.student.view | .manage | attendance.section.update)
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: date, in: query, description: Default today in the school's time zone, schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Daily overview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      branch_id: { type: string, format: uuid }
+                      date: { type: string, format: date }
+                      closed_reason: { type: string, nullable: true, description: "weekly_off or the holiday/vacation title" }
+                      sections_total: { type: integer }
+                      sections_marked: { type: integer }
+                      totals: { $ref: "#/components/schemas/AttendanceCounts" }
+                      percentage: { type: number, nullable: true }
+                      sections:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            section_id: { type: string, format: uuid }
+                            section_name: { type: string }
+                            class_id: { type: string, format: uuid }
+                            class_name: { type: string }
+                            students: { type: integer, description: Active enrolments }
+                            marked: { type: boolean }
+                            taken_at: { type: string, format: date-time, nullable: true }
+                            counts: { $ref: "#/components/schemas/AttendanceCounts" }
+                            percentage: { type: number, nullable: true }
+  /api/v1/attendance/sections/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [attendance]
+      summary: A section's daily register for a date (view permissions as /attendance/daily)
+      description: >-
+        Roster = students enrolled in the section on the date (plus anyone already marked). `edit_block` explains why the
+        date can't be changed freely — future, out_of_year (never), year_closed, closed_day, locked, edit_window (with
+        attendance.override.manage). `editable` = this caller may save it.
+      parameters:
+        - { name: date, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: Register, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SectionDay" } } } } } }
+    put:
+      tags: [attendance]
+      summary: Save a section's daily register (attendance.student.manage, or attendance.section.update for the class/subject teacher)
+      description: >-
+        Everyone on the roster gets default_status (default present) unless listed in records. Re-saving overwrites.
+        Audited as attendance.mark (changed marks before/after; `override` names the block that was overridden).
+        Errors: 403 not_your_section; 409 closed_day, academic_year_closed, attendance_locked, edit_window_passed
+        (without attendance.override.manage); 422 date future/out_of_year, records.N.student_id not_on_roster/duplicate, section_empty.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date]
+              properties:
+                date: { type: string, format: date }
+                default_status: { type: string, enum: [present, absent, late, half_day, leave, excused], default: present }
+                records:
+                  type: array
+                  maxItems: 1000
+                  items:
+                    type: object
+                    required: [student_id, status]
+                    properties:
+                      student_id: { type: string, format: uuid }
+                      status: { type: string, enum: [present, absent, late, half_day, leave, excused] }
+                      remarks: { type: string, maxLength: 200 }
+      responses:
+        "200": { description: The saved register, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SectionDay" } } } } } }
+  /api/v1/attendance/sections/{id}/register:
+    get:
+      tags: [attendance]
+      summary: A section's monthly register (students × days), limited to the academic year
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: month, in: query, required: true, schema: { type: string, example: "2026-12" } }
+      responses:
+        "200":
+          description: Register; each student's statuses line up with days ("" = not marked)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      section: { $ref: "#/components/schemas/AttendanceSection" }
+                      month: { type: string }
+                      days: { type: array, items: { type: object, properties: { date: { type: string, format: date }, closed_reason: { type: string, nullable: true }, marked: { type: boolean } } } }
+                      working_days: { type: integer, description: Open days up to today }
+                      marked_days: { type: integer }
+                      totals: { $ref: "#/components/schemas/AttendanceCounts" }
+                      percentage: { type: number, nullable: true }
+                      students:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            student_id: { type: string, format: uuid }
+                            admission_no: { type: string }
+                            full_name: { type: string }
+                            roll_no: { type: string, nullable: true }
+                            statuses: { type: array, items: { type: string } }
+                            counts: { $ref: "#/components/schemas/AttendanceCounts" }
+                            percentage: { type: number, nullable: true }
+  /api/v1/attendance/students/{id}:
+    get:
+      tags: [attendance]
+      summary: A student's attendance for an academic year (default the latest enrolled) — totals, months, recent absences
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      student_id: { type: string, format: uuid }
+                      full_name: { type: string }
+                      admission_no: { type: string }
+                      academic_year: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string }, status: { type: string } } }
+                      years: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, status: { type: string } } } }
+                      counts: { $ref: "#/components/schemas/AttendanceCounts" }
+                      percentage: { type: number, nullable: true }
+                      months: { type: array, items: { type: object, properties: { month: { type: string }, counts: { $ref: "#/components/schemas/AttendanceCounts" }, percentage: { type: number, nullable: true } } } }
+                      recent: { type: array, description: Latest 20 non-present days, items: { type: object, properties: { date: { type: string, format: date }, status: { type: string }, remarks: { type: string, nullable: true } } } }
+  /api/v1/staff-attendance:
+    get:
+      tags: [attendance]
+      summary: A branch's staff attendance for a date (attendance.staff.view | attendance.staff.manage)
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: date, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: Staff day, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StaffDay" } } } } } }
+    put:
+      tags: [attendance]
+      summary: Save staff attendance for a date (attendance.staff.manage); same date rules as students, no academic year
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch_id, date]
+              properties:
+                branch_id: { type: string, format: uuid }
+                date: { type: string, format: date }
+                default_status: { type: string, enum: [present, absent, late, half_day, leave], default: present }
+                records:
+                  type: array
+                  items:
+                    type: object
+                    required: [employee_id, status]
+                    properties:
+                      employee_id: { type: string, format: uuid }
+                      status: { type: string, enum: [present, absent, late, half_day, leave] }
+                      remarks: { type: string, maxLength: 200 }
+      responses:
+        "200": { description: The saved day, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StaffDay" } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1912,6 +2093,63 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    AttendanceCounts: { type: object, properties: { present: { type: integer }, absent: { type: integer }, late: { type: integer }, half_day: { type: integer }, leave: { type: integer }, excused: { type: integer }, total: { type: integer } } }
+    AttendanceSection:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        class_id: { type: string, format: uuid }
+        class_name: { type: string }
+        branch_id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid }
+        academic_year_name: { type: string }
+    SectionDay:
+      type: object
+      properties:
+        section: { $ref: "#/components/schemas/AttendanceSection" }
+        date: { type: string, format: date }
+        closed_reason: { type: string, nullable: true }
+        session: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, taken_by: { type: string, format: uuid, nullable: true }, taken_by_name: { type: string }, taken_at: { type: string, format: date-time }, updated_at: { type: string, format: date-time }, is_locked: { type: boolean } } }
+        edit_block: { type: string, nullable: true, enum: [future, out_of_year, year_closed, closed_day, locked, edit_window, null] }
+        editable: { type: boolean }
+        can_override: { type: boolean }
+        counts: { $ref: "#/components/schemas/AttendanceCounts" }
+        percentage: { type: number, nullable: true, description: "(present + late + ½ half_day) / non-excused marks × 100, one decimal" }
+        students:
+          type: array
+          items:
+            type: object
+            properties:
+              student_id: { type: string, format: uuid }
+              admission_no: { type: string }
+              full_name: { type: string }
+              roll_no: { type: string, nullable: true }
+              photo_file_id: { type: string, format: uuid, nullable: true }
+              status: { type: string, nullable: true }
+              remarks: { type: string, nullable: true }
+    StaffDay:
+      type: object
+      properties:
+        branch_id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        closed_reason: { type: string, nullable: true }
+        edit_block: { type: string, nullable: true }
+        editable: { type: boolean }
+        can_override: { type: boolean }
+        marked: { type: boolean }
+        counts: { $ref: "#/components/schemas/AttendanceCounts" }
+        employees:
+          type: array
+          items:
+            type: object
+            properties:
+              employee_id: { type: string, format: uuid }
+              employee_code: { type: string }
+              full_name: { type: string }
+              designation_name: { type: string }
+              status: { type: string, nullable: true }
+              remarks: { type: string, nullable: true }
     File:
       type: object
       properties:

@@ -80,3 +80,14 @@ WHERE tenant_id = @tenant_id AND end_date >= @from_date AND start_date < @to_dat
   AND (branch_id IS NULL OR sqlc.narg(branch_ids)::uuid[] IS NULL OR branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
 ORDER BY start_date, id
 LIMIT @lim;
+
+-- name: ReportsAttendanceDay :one
+-- Student attendance marked on a date (daily registers).
+SELECT count(*)::int AS marked,
+       count(*) FILTER (WHERE r.status IN ('present','late'))::int AS present,
+       count(*) FILTER (WHERE r.status = 'half_day')::int AS half_day,
+       count(*) FILTER (WHERE r.status = 'excused')::int AS excused,
+       count(DISTINCT s.section_id)::int AS sections_marked
+FROM attendance_sessions s JOIN attendance_records r ON r.session_id = s.id
+WHERE s.tenant_id = @tenant_id AND s.date = @date AND s.period_id IS NULL
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR s.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]));

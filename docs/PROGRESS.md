@@ -4,11 +4,10 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-Phase 1 backend is complete. **Phase 2 · 2.1 Attendance (M08)**: daily (and per-period when `attendance.mode` =
-period) student attendance per section and date: `attendance_sessions` + `attendance_records` (present/absent/late/
-leave/excused), bulk mark with "all present" default, closed days from the calendar/weekly offs rejected, edit window
-+ audit, monthly register per section, student summary (%); staff attendance basic. Fill the admin dashboard
-`attendance` block. Read `docs/product/MODULES.md ## M08` + `docs/DATABASE.md ## M08`.
+**Phase 2 · 2.2 Timetable (M09)**: periods (bell schedule per branch, breaks), weekly slots per section
+(subject + teacher + room), clash checks (teacher, room, section), section and teacher timetable views, substitutions
+later. Then attach per-period attendance (`attendance_sessions.period_id` → periods, honour `attendance.mode=period`).
+Read `docs/product/MODULES.md ## M09` + `docs/DATABASE.md ## M09`.
 
 ## Status by phase
 
@@ -48,7 +47,7 @@ leave/excused), bulk mark with "all present" default, closed days from the calen
 ### Phase 2 — Academic operations backlog
 | # | Item | Module | Status |
 |---|---|---|---|
-| 2.1 | Student attendance (daily / per period), registers, summaries; staff attendance basic | M08 | ⬜ |
+| 2.1 | Student attendance (daily; per period after 2.2), registers, summaries; staff attendance basic | M08 | ✅ |
 | 2.2 | Timetable: periods, slots, teacher/room clash checks, section & teacher views | M09 | ⬜ |
 | 2.3 | Exams: exam types, schedules, marks entry (per subject/component), grading | M10 | ⬜ |
 | 2.4 | Results & report cards (PDF via Gotenberg job), promotion rules | M10 | ⬜ |
@@ -79,6 +78,7 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/files/uploads`, `/files/{id}` (+ `/complete`, DELETE) (files)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 2.1 Attendance (M08): migration 00016 (`attendance_sessions`, `attendance_records`, `staff_attendance`; grants 6 new `attendance.*` permissions to existing system roles), module `attendance` with `GET /attendance/daily`, `GET|PUT /attendance/sections/{id}` (all-present default, closed day/year, lock, edit window `attendance.edit_window_days` + override, teacher-own-section scope, audited), `GET /attendance/sections/{id}/register?month=`, `GET /attendance/students/{id}`, `GET|PUT /staff-attendance`; calendar via a School Setup adapter; admin dashboard `attendance` block filled (D032). Unit + integration tests green.
 - 2026-12-04 — `GET /fee-defaulters` (per-student overdue totals, oldest due date, days overdue, class/section, fee-payer phone; filters branch/year/class/section/min_days/q; keyset on oldest due date; meta.total) and `GET /payments?invoice_id=` for the frontend cashier/defaulters (F1.12).
 - 2026-12-04 — `GET /invoices` filters `class_id`, `section_id` (the invoiced enrollment) and `overdue=true` (unpaid/part paid past due) for the F1.11 invoices list.
 - 2026-12-04 — `/me` academic years now carry `start_date` / `end_date` (finance screens list a year's months without needing `school.academic_year.view`).

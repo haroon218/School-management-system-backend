@@ -63,16 +63,17 @@ func RoleTemplates() []RoleTemplate {
 		{RolePrincipal, "Principal", "Runs the school; everything except subscription changes.",
 			tenantPermissions("school.subscription.manage")},
 		{RoleBranchAdmin, "Branch Admin", "Day-to-day administration of a branch.", append(
-			withPrefix("students.", "academics.", "hr.employee.view", "school.branch.view", "school.academic_year.view", "school.calendar."),
+			withPrefix("students.", "academics.", "attendance.", "hr.employee.view", "school.branch.view", "school.academic_year.view", "school.calendar."),
 			"fees.invoice.view", "reports.dashboard.view", "iam.user.view")},
 		{RoleAccountant, "Accountant", "Fees, payments and finance reports.", append(
 			withPrefix("fees."), "students.student.view", "academics.structure.view", "reports.dashboard.view")},
 		{RoleHRManager, "HR Manager", "Staff records and HR.", append(
-			withPrefix("hr."), "reports.dashboard.view")},
+			withPrefix("hr.", "attendance.staff."), "reports.dashboard.view")},
 		{RoleTeacher, "Teacher", "Teaches assigned sections and subjects.", []Permission{
-			"students.student.view", "academics.structure.view"}},
+			"students.student.view", "academics.structure.view", "attendance.student.view", "attendance.section.update"}},
 		{RoleClassTeacher, "Class Teacher", "Teacher responsible for a section.", []Permission{
-			"students.student.view", "students.student.update", "academics.structure.view"}},
+			"students.student.view", "students.student.update", "academics.structure.view",
+			"attendance.student.view", "attendance.section.update"}},
 		{RoleParent, "Parent", "Guardian portal access (own children only).", nil},
 		{RoleStudent, "Student", "Student portal access (own records only).", nil},
 		{RoleReceptionist, "Receptionist", "Front office: enquiries, visitors, basic student lookup.", []Permission{

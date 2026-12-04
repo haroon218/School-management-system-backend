@@ -25,6 +25,34 @@ type Querier interface {
 	AddInvoiceFine(ctx context.Context, arg AddInvoiceFineParams) error
 	AddInvoicePaid(ctx context.Context, arg AddInvoicePaidParams) error
 	ArchiveStudent(ctx context.Context, arg ArchiveStudentParams) error
+	AttDailyCounts(ctx context.Context, arg AttDailyCountsParams) ([]AttDailyCountsRow, error)
+	// Every section of a branch whose academic year covers the date, with its active headcount and register.
+	AttDailySections(ctx context.Context, arg AttDailySectionsParams) ([]AttDailySectionsRow, error)
+	AttGetSession(ctx context.Context, arg AttGetSessionParams) (AttGetSessionRow, error)
+	AttInsertSession(ctx context.Context, arg AttInsertSessionParams) error
+	// Whether the user is the section's class teacher or teaches a subject in it.
+	AttIsSectionTeacher(ctx context.Context, arg AttIsSectionTeacherParams) (bool, error)
+	// Students in a section at any time in [from_date, to_date], plus anyone already marked there in that range.
+	AttRoster(ctx context.Context, arg AttRosterParams) ([]AttRosterRow, error)
+	AttSection(ctx context.Context, arg AttSectionParams) (AttSectionRow, error)
+	AttSectionRecords(ctx context.Context, arg AttSectionRecordsParams) ([]AttSectionRecordsRow, error)
+	AttSectionSessionDates(ctx context.Context, arg AttSectionSessionDatesParams) ([]pgtype.Date, error)
+	AttSessionRecords(ctx context.Context, arg AttSessionRecordsParams) ([]AttSessionRecordsRow, error)
+	// A setting's value for a branch (branch override first, then tenant-wide).
+	AttSetting(ctx context.Context, arg AttSettingParams) ([]byte, error)
+	// Staff of a branch on a date (employed that day) with their mark, if any.
+	AttStaffDay(ctx context.Context, arg AttStaffDayParams) ([]AttStaffDayRow, error)
+	AttStudent(ctx context.Context, arg AttStudentParams) (AttStudentRow, error)
+	// Latest days the student was not simply present.
+	AttStudentAbsences(ctx context.Context, arg AttStudentAbsencesParams) ([]AttStudentAbsencesRow, error)
+	AttStudentMonthly(ctx context.Context, arg AttStudentMonthlyParams) ([]AttStudentMonthlyRow, error)
+	// The student's enrolled years, latest first.
+	AttStudentYears(ctx context.Context, arg AttStudentYearsParams) ([]AttStudentYearsRow, error)
+	// M08 attendance. Daily registers only (period_id IS NULL) until the timetable (M09) lands.
+	AttTenantTimezone(ctx context.Context, tenantID uuid.UUID) (string, error)
+	AttTouchSession(ctx context.Context, arg AttTouchSessionParams) error
+	AttUpsertRecords(ctx context.Context, arg AttUpsertRecordsParams) error
+	AttUpsertStaff(ctx context.Context, arg AttUpsertStaffParams) error
 	AvailableCreditsForUpdate(ctx context.Context, arg AvailableCreditsForUpdateParams) ([]AvailableCreditsForUpdateRow, error)
 	BatchTotals(ctx context.Context, arg BatchTotalsParams) (BatchTotalsRow, error)
 	BillableEnrollments(ctx context.Context, arg BillableEnrollmentsParams) ([]BillableEnrollmentsRow, error)
@@ -309,6 +337,8 @@ type Querier interface {
 	RecordLoginSuccess(ctx context.Context, id uuid.UUID) error
 	// Unpaid balances by days past due on the given day.
 	ReportsAgeing(ctx context.Context, arg ReportsAgeingParams) (ReportsAgeingRow, error)
+	// Student attendance marked on a date (daily registers).
+	ReportsAttendanceDay(ctx context.Context, arg ReportsAttendanceDayParams) (ReportsAttendanceDayRow, error)
 	ReportsBilled(ctx context.Context, arg ReportsBilledParams) (ReportsBilledRow, error)
 	ReportsCollectedByMode(ctx context.Context, arg ReportsCollectedByModeParams) ([]ReportsCollectedByModeRow, error)
 	// Students with overdue balances, largest first.

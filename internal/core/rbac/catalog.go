@@ -63,4 +63,12 @@ var Catalog = []Def{
 
 	// M23 Reports
 	{Code: "reports.dashboard.view", Module: "reports", Description: "View admin dashboards"},
+
+	// M08 Attendance
+	{Code: "attendance.student.view", Module: "attendance", Description: "View student attendance, registers and summaries"},
+	{Code: "attendance.student.manage", Module: "attendance", Description: "Mark student attendance for any section"},
+	{Code: "attendance.section.update", Module: "attendance", Description: "Mark attendance for own sections (class or subject teacher)"},
+	{Code: "attendance.override.manage", Module: "attendance", Description: "Edit attendance past the edit window, on closed days or in closed years"},
+	{Code: "attendance.staff.view", Module: "attendance", Description: "View staff attendance"},
+	{Code: "attendance.staff.manage", Module: "attendance", Description: "Mark staff attendance"},
 }

@@ -2,6 +2,7 @@ package reports
 
 import (
 	"context"
+	"math"
 	"encoding/json"
 	"time"
 
@@ -157,6 +158,13 @@ type Event struct {
 	EndDate   Date       `json:"end_date"`
 }
 
+// AttendanceToday is today's student attendance from the daily registers taken so far.
+type AttendanceToday struct {
+	PresentPct     *float64 `json:"present_pct"` // (present + late + ½ half-day) / non-excused marks; nil until marked
+	Marked         int32    `json:"marked"`
+	SectionsMarked int32    `json:"sections_marked"`
+}
+
 // AdminDashboard is the owner/principal overview.
 type AdminDashboard struct {
 	AsOf     Date `json:"as_of"`
@@ -176,7 +184,7 @@ type AdminDashboard struct {
 		CollectedTodayMinor     int64  `json:"collected_today_minor"`
 		Ageing                  Ageing `json:"ageing"`
 	} `json:"fees"`
-	Attendance     *struct{} `json:"attendance"` // filled in once attendance (M08) exists
+	Attendance     AttendanceToday `json:"attendance"`
 	UpcomingEvents []Event   `json:"upcoming_events"`
 	Currency       string    `json:"currency"`
 }
@@ -250,6 +258,15 @@ func (s *Service) Admin(ctx context.Context, p *auth.Principal, branchID *uuid.U
 			}
 			if err != nil {
 				return err
+			}
+			att, err := q.ReportsAttendanceDay(ctx, sqlc.ReportsAttendanceDayParams{TenantID: t, Date: pgDate(w.today), BranchIds: branches})
+			if err != nil {
+				return err
+			}
+			out.Attendance = AttendanceToday{Marked: att.Marked, SectionsMarked: att.SectionsMarked}
+			if den := att.Marked - att.Excused; den > 0 {
+				pct := math.Round((float64(att.Present)+float64(att.HalfDay)/2)/float64(den)*1000) / 10
+				out.Attendance.PresentPct = &pct
 			}
 			tz, err := q.ReportsTenantTimezone(ctx, t)
 			out.Currency = tz.Currency

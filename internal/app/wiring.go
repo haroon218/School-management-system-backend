@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/haroon218/school-management-system-backend/internal/modules/attendance"
 	"github.com/haroon218/school-management-system-backend/internal/modules/fees"
 	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
@@ -44,3 +45,17 @@ func (a numbersAdapter) NextNumber(ctx context.Context, tx pgx.Tx, tenantID uuid
 var _ hr.Numbers = numbersAdapter{}
 var _ students.Numbers = numbersAdapter{}
 var _ fees.Numbers = numbersAdapter{}
+
+// calendarAdapter gives Attendance School Setup's closed days (weekly offs, holidays, vacations).
+type calendarAdapter struct{ *school.Service }
+
+func (a calendarAdapter) ClosedDays(ctx context.Context, tx pgx.Tx, tenantID, branchID uuid.UUID, from, to time.Time) (map[time.Time]string, error) {
+	days, err := a.Service.ClosedDays(ctx, tx, tenantID, branchID, from, to)
+	out := make(map[time.Time]string, len(days))
+	for _, d := range days {
+		out[d.Date.Time] = d.Reason
+	}
+	return out, err
+}
+
+var _ attendance.Calendar = calendarAdapter{}
