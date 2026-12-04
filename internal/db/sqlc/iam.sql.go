@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const consumeAuthToken = `-- name: ConsumeAuthToken :one
@@ -435,16 +436,18 @@ func (q *Queries) IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, 
 }
 
 const listAcademicYearsSummary = `-- name: ListAcademicYearsSummary :many
-SELECT id, branch_id, name, status FROM academic_years
+SELECT id, branch_id, name, status, start_date, end_date FROM academic_years
 WHERE tenant_id = $1
 ORDER BY start_date DESC
 `
 
 type ListAcademicYearsSummaryRow struct {
-	ID       uuid.UUID `json:"id"`
-	BranchID uuid.UUID `json:"branch_id"`
-	Name     string    `json:"name"`
-	Status   string    `json:"status"`
+	ID        uuid.UUID   `json:"id"`
+	BranchID  uuid.UUID   `json:"branch_id"`
+	Name      string      `json:"name"`
+	Status    string      `json:"status"`
+	StartDate pgtype.Date `json:"start_date"`
+	EndDate   pgtype.Date `json:"end_date"`
 }
 
 func (q *Queries) ListAcademicYearsSummary(ctx context.Context, tenantID uuid.UUID) ([]ListAcademicYearsSummaryRow, error) {
@@ -461,6 +464,8 @@ func (q *Queries) ListAcademicYearsSummary(ctx context.Context, tenantID uuid.UU
 			&i.BranchID,
 			&i.Name,
 			&i.Status,
+			&i.StartDate,
+			&i.EndDate,
 		); err != nil {
 			return nil, err
 		}

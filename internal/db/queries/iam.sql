@@ -123,6 +123,6 @@ WHERE tenant_id = @tenant_id AND deleted_at IS NULL AND status = 'active'
 ORDER BY is_main DESC, name;
 
 -- name: ListAcademicYearsSummary :many
-SELECT id, branch_id, name, status FROM academic_years
+SELECT id, branch_id, name, status, start_date, end_date FROM academic_years
 WHERE tenant_id = @tenant_id
 ORDER BY start_date DESC;

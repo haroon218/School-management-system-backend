@@ -79,6 +79,7 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/files/uploads`, `/files/{id}` (+ `/complete`, DELETE) (files)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — `/me` academic years now carry `start_date` / `end_date` (finance screens list a year's months without needing `school.academic_year.view`).
 - 2026-12-04 — `POST /invoice-batches/preview`: dry run of a batch (same body/validation) → students in scope, invoices, already invoiced, gross/discount/net totals per class, skipped with reasons; for the F1.11 generation wizard. Integration test extended.
 - 2026-12-04 — Employees PATCH: `gender: ""` now clears it (was rejected by `oneof`); value checked in the service. Integration test extended. Found while building F1.8 staff screens.
 - 2026-12-04 — Import row errors: validator messages rewritten for CSV cells (dates, gender, blood group) instead of "is invalid (datetime)"; found while wiring the frontend import wizard (F1.6).

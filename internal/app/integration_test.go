@@ -152,11 +152,16 @@ func TestSignupLoginAndTenantIsolation(t *testing.T) {
 		Tenants     []struct{ ID uuid.UUID }
 		Permissions []string
 		Branches    []struct{ ID uuid.UUID }
+		Years       []struct {
+			StartDate string `json:"start_date"`
+			EndDate   string `json:"end_date"`
+		} `json:"academic_years"`
 	}
 	if rec := api.do("GET", "/me", tokA, nil, &me); rec.Code != http.StatusOK {
 		t.Fatalf("/me: %d %s", rec.Code, rec.Body)
 	}
-	if me.Tenant.ID != tenantA || len(me.Tenants) != 1 || len(me.Branches) != 1 || len(me.Permissions) == 0 {
+	if me.Tenant.ID != tenantA || len(me.Tenants) != 1 || len(me.Branches) != 1 || len(me.Permissions) == 0 ||
+		len(me.Years) != 1 || len(me.Years[0].StartDate) != 10 || me.Years[0].EndDate <= me.Years[0].StartDate {
 		t.Fatalf("unexpected /me: %+v", me)
 	}
 

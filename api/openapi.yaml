@@ -2842,7 +2842,7 @@ components:
           type: array
           items:
             type: object
-            properties: { id: { type: string }, branch_id: { type: string }, name: { type: string }, status: { type: string } }
+            properties: { id: { type: string }, branch_id: { type: string }, name: { type: string }, status: { type: string }, start_date: { type: string, format: date }, end_date: { type: string, format: date } }
     Problem:
       type: object
       required: [type, title, status, code]

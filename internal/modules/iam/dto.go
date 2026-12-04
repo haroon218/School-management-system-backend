@@ -71,8 +71,10 @@ type BranchSummary struct {
 
 // AcademicYearSummary is an academic year of an accessible branch.
 type AcademicYearSummary struct {
-	ID       uuid.UUID `json:"id"`
-	BranchID uuid.UUID `json:"branch_id"`
-	Name     string    `json:"name"`
-	Status   string    `json:"status"`
+	ID        uuid.UUID `json:"id"`
+	BranchID  uuid.UUID `json:"branch_id"`
+	Name      string    `json:"name"`
+	Status    string    `json:"status"`
+	StartDate string    `json:"start_date"` // YYYY-MM-DD
+	EndDate   string    `json:"end_date"`
 }

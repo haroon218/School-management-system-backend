@@ -474,7 +474,10 @@ func (s *Service) loadTenantContext(ctx context.Context, tx pgx.Tx, p *auth.Prin
 	}
 	for _, y := range years {
 		if p.CanAccessBranch(y.BranchID) {
-			res.AcademicYears = append(res.AcademicYears, AcademicYearSummary(y))
+			res.AcademicYears = append(res.AcademicYears, AcademicYearSummary{
+				ID: y.ID, BranchID: y.BranchID, Name: y.Name, Status: y.Status,
+				StartDate: y.StartDate.Time.Format(time.DateOnly), EndDate: y.EndDate.Time.Format(time.DateOnly),
+			})
 		}
 	}
 	return nil
