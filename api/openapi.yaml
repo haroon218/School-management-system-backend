@@ -1562,6 +1562,9 @@ paths:
         - { name: period, in: query, schema: { type: string, example: "2026-04" } }
         - { name: status, in: query, schema: { type: string, enum: [issued, partially_paid, paid, void] } }
         - { name: q, in: query, description: Invoice number, student name or admission number, schema: { type: string } }
+        - { name: class_id, in: query, description: Class of the invoiced enrollment, schema: { type: string, format: uuid } }
+        - { name: section_id, in: query, description: Section of the invoiced enrollment, schema: { type: string, format: uuid } }
+        - { name: overdue, in: query, description: "true = unpaid or part paid with the due date passed", schema: { type: boolean } }
       responses:
         "200":
           description: Invoices

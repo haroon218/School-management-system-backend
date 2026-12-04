@@ -315,6 +315,12 @@ WHERE i.tenant_id = @tenant_id
   AND (sqlc.narg(status)::text IS NULL OR i.status = sqlc.narg(status))
   AND (sqlc.narg(q)::text IS NULL OR i.number ILIKE sqlc.narg(q) || '%' OR s.full_name ILIKE '%' || sqlc.narg(q) || '%'
        OR s.admission_no ILIKE sqlc.narg(q) || '%')
+  AND (sqlc.narg(overdue_on)::date IS NULL
+       OR (i.status IN ('issued', 'partially_paid') AND i.balance_minor > 0 AND i.due_date < sqlc.narg(overdue_on)::date))
+  AND (sqlc.narg(class_id)::uuid IS NULL OR sqlc.narg(section_id)::uuid IS NOT NULL OR EXISTS (
+       SELECT 1 FROM enrollments e WHERE e.id = i.enrollment_id AND e.class_id = sqlc.narg(class_id)::uuid))
+  AND (sqlc.narg(section_id)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM enrollments e WHERE e.id = i.enrollment_id AND e.section_id = sqlc.narg(section_id)::uuid))
   AND (sqlc.narg(cursor_ts)::timestamptz IS NULL OR (i.created_at, i.id) < (sqlc.narg(cursor_ts)::timestamptz, sqlc.narg(cursor_id)::uuid))
 ORDER BY i.created_at DESC, i.id DESC
 LIMIT @lim;

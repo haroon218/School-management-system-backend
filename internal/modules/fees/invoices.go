@@ -559,8 +559,9 @@ func (s *Service) PreviewBatch(ctx context.Context, p *auth.Principal, in batchR
 
 // InvoiceFilter narrows the invoice list.
 type InvoiceFilter struct {
-	BranchID, StudentID, BatchID, AcademicYearID *uuid.UUID
-	PeriodLabel, Status, Q                       string
+	BranchID, StudentID, BatchID, AcademicYearID, ClassID, SectionID *uuid.UUID
+	PeriodLabel, Status, Q                                           string
+	Overdue                                                          bool // due date passed with a balance left
 }
 
 func deref(v *int64) int64 {
@@ -574,7 +575,11 @@ func deref(v *int64) int64 {
 func (s *Service) ListInvoices(ctx context.Context, p *auth.Principal, f InvoiceFilter, page httpx.PageParams) ([]InvoiceSummary, httpx.ListMeta, error) {
 	arg := sqlc.ListInvoicesParams{
 		TenantID: p.TenantID, BranchID: f.BranchID, StudentID: f.StudentID, BatchID: f.BatchID, AcademicYearID: f.AcademicYearID,
+		ClassID: f.ClassID, SectionID: f.SectionID,
 		Lim: int32(page.Limit + 1), //nolint:gosec // ≤ 101
+	}
+	if f.Overdue {
+		arg.OverdueOn = pgDate(s.clock.Now().UTC().Truncate(24 * time.Hour))
 	}
 	if len(p.BranchIDs) > 0 {
 		arg.BranchIds = p.BranchIDs

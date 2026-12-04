@@ -260,7 +260,7 @@ var invoiceStatuses = []string{"issued", "partially_paid", "paid", "void"}
 
 func (h *handler) listInvoices(w http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
-	f := InvoiceFilter{PeriodLabel: qs.Get("period"), Status: qs.Get("status"), Q: qs.Get("q")}
+	f := InvoiceFilter{PeriodLabel: qs.Get("period"), Status: qs.Get("status"), Q: qs.Get("q"), Overdue: qs.Get("overdue") == "true"}
 	if f.Status != "" && !containsStr(invoiceStatuses, f.Status) {
 		httpx.Error(w, r, apperr.BadRequest("invalid_status", "status must be issued, partially_paid, paid or void."))
 		return
@@ -268,6 +268,7 @@ func (h *handler) listInvoices(w http.ResponseWriter, r *http.Request) {
 	var err error
 	for key, dst := range map[string]**uuid.UUID{
 		"branch_id": &f.BranchID, "student_id": &f.StudentID, "batch_id": &f.BatchID, "academic_year_id": &f.AcademicYearID,
+		"class_id": &f.ClassID, "section_id": &f.SectionID,
 	} {
 		if *dst, err = queryUUID(r, key); err != nil {
 			httpx.Error(w, r, err)

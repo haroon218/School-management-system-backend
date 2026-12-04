@@ -1573,9 +1573,15 @@ WHERE i.tenant_id = $1
   AND ($8::text IS NULL OR i.status = $8)
   AND ($9::text IS NULL OR i.number ILIKE $9 || '%' OR s.full_name ILIKE '%' || $9 || '%'
        OR s.admission_no ILIKE $9 || '%')
-  AND ($10::timestamptz IS NULL OR (i.created_at, i.id) < ($10::timestamptz, $11::uuid))
+  AND ($10::date IS NULL
+       OR (i.status IN ('issued', 'partially_paid') AND i.balance_minor > 0 AND i.due_date < $10::date))
+  AND ($11::uuid IS NULL OR $12::uuid IS NOT NULL OR EXISTS (
+       SELECT 1 FROM enrollments e WHERE e.id = i.enrollment_id AND e.class_id = $11::uuid))
+  AND ($12::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM enrollments e WHERE e.id = i.enrollment_id AND e.section_id = $12::uuid))
+  AND ($13::timestamptz IS NULL OR (i.created_at, i.id) < ($13::timestamptz, $14::uuid))
 ORDER BY i.created_at DESC, i.id DESC
-LIMIT $12
+LIMIT $15
 `
 
 type ListInvoicesParams struct {
@@ -1588,6 +1594,9 @@ type ListInvoicesParams struct {
 	PeriodLabel    *string     `json:"period_label"`
 	Status         *string     `json:"status"`
 	Q              *string     `json:"q"`
+	OverdueOn      pgtype.Date `json:"overdue_on"`
+	ClassID        *uuid.UUID  `json:"class_id"`
+	SectionID      *uuid.UUID  `json:"section_id"`
 	CursorTs       *time.Time  `json:"cursor_ts"`
 	CursorID       *uuid.UUID  `json:"cursor_id"`
 	Lim            int32       `json:"lim"`
@@ -1626,6 +1635,9 @@ func (q *Queries) ListInvoices(ctx context.Context, arg ListInvoicesParams) ([]L
 		arg.PeriodLabel,
 		arg.Status,
 		arg.Q,
+		arg.OverdueOn,
+		arg.ClassID,
+		arg.SectionID,
 		arg.CursorTs,
 		arg.CursorID,
 		arg.Lim,

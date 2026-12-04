@@ -171,6 +171,25 @@ func TestInvoiceGeneration(t *testing.T) {
 	if len(invs) != 2 || invs[0].Number == invs[1].Number || invs[0].Number[:4] != "INV-" {
 		t.Fatalf("invoices: %+v", invs)
 	}
+	// Class and overdue filters.
+	var byClass []invoiceDTO
+	expect(t, a.do("GET", "/invoices?class_id="+g2.ID.String(), tok, nil, &byClass), 200, "by class")
+	if len(byClass) != 0 {
+		t.Fatalf("g2 has no monthly invoices: %+v", byClass)
+	}
+	expect(t, a.do("GET", "/invoices?class_id="+g1.ID.String(), tok, nil, &byClass), 200, "by class")
+	if len(byClass) != 2 {
+		t.Fatalf("g1 invoices: %+v", byClass)
+	}
+	var overdue []invoiceDTO
+	expect(t, a.do("GET", "/invoices?overdue=true&batch_id="+b.ID.String(), tok, nil, &overdue), 200, "overdue")
+	wantOverdue := 0
+	if invs[0].DueDate < time.Now().UTC().Format(time.DateOnly) {
+		wantOverdue = 2
+	}
+	if len(overdue) != wantOverdue {
+		t.Fatalf("overdue: got %d want %d", len(overdue), wantOverdue)
+	}
 	var aliInv invoiceDTO
 	for _, i := range invs {
 		if i.StudentID == ali.ID {
