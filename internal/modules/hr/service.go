@@ -373,6 +373,13 @@ func applyPatch(d *draft, in employeePatch) error {
 	}
 	if in.Gender != nil {
 		d.gender = in.Gender
+		switch *in.Gender {
+		case "": // clears, like the other nullable fields
+			d.gender = nil
+		case "male", "female", "other":
+		default:
+			return fieldErr("gender", "oneof", "Gender must be male, female or other.")
+		}
 	}
 	if in.DOB != nil {
 		if d.dob, err = optDate("dob", in.DOB); err != nil {

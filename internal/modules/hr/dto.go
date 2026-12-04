@@ -35,7 +35,7 @@ type employeePatch struct {
 	BranchID         *string         `json:"branch_id" validate:"omitempty,uuid"`
 	FirstName        *string         `json:"first_name" validate:"omitempty,min=1,max=80"`
 	LastName         *string         `json:"last_name" validate:"omitempty,max=80"`
-	Gender           *string         `json:"gender" validate:"omitempty,oneof=male female other"`
+	Gender           *string         `json:"gender" validate:"omitempty,max=10"` // "" clears; values checked in the service
 	DOB              *string         `json:"dob" validate:"omitempty,datetime=2006-01-02"`
 	NationalID       *string         `json:"national_id" validate:"omitempty,max=40"`
 	Phone            *string         `json:"phone" validate:"omitempty,max=30"`

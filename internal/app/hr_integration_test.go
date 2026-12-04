@@ -15,6 +15,7 @@ type employeeDTO struct {
 	IsTeaching   bool   `json:"is_teaching"`
 	Status       string
 	ExitDate     *string `json:"exit_date"`
+	Gender       *string `json:"gender"`
 }
 
 func TestEmployeesAndTeacherAssignments(t *testing.T) {
@@ -81,6 +82,12 @@ func TestEmployeesAndTeacherAssignments(t *testing.T) {
 		t.Fatal("is_teaching should follow the new designation")
 	}
 	expect(t, a.do("PATCH", "/employees/"+t2.ID.String(), tok, map[string]any{"is_teaching": true}, &t2), 200, "explicit teaching")
+	expect(t, a.do("PATCH", "/employees/"+t2.ID.String(), tok, map[string]any{"gender": "female"}, &t2), 200, "set gender")
+	expect(t, a.do("PATCH", "/employees/"+t2.ID.String(), tok, map[string]any{"gender": ""}, &t2), 200, "clear gender")
+	if t2.Gender != nil {
+		t.Fatalf("gender should be cleared, got %q", *t2.Gender)
+	}
+	expect(t, a.do("PATCH", "/employees/"+t2.ID.String(), tok, map[string]any{"gender": "x"}, nil), 422, "bad gender")
 
 	// Status: leaving needs an exit date.
 	expect(t, a.do("POST", "/employees/"+clerk.ID.String()+"/status", tok, map[string]any{"status": "resigned"}, nil), 422, "no exit date")

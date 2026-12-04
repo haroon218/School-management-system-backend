@@ -79,6 +79,7 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/files/uploads`, `/files/{id}` (+ `/complete`, DELETE) (files)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — Employees PATCH: `gender: ""` now clears it (was rejected by `oneof`); value checked in the service. Integration test extended. Found while building F1.8 staff screens.
 - 2026-12-04 — Import row errors: validator messages rewritten for CSV cells (dates, gender, blood group) instead of "is invalid (datetime)"; found while wiring the frontend import wizard (F1.6).
 - 2026-12-04 — F1.4 support: `PATCH /school` accepts `logo_file_id` (a ready `school_logo` upload, "" clears); a file used as the logo can't be deleted (409 `file_in_use`). OpenAPI 0.15.1.
 - 2026-12-04 — 1.16 Files: `core/storage` (S3/MinIO via minio-go pre-signed URLs, `Disabled` when unconfigured → 503, `Memory` for tests), config `S3_*`, migration 00015 (files.status pending|ready), `files` module with an owner-type registry (permissions, MIME allow-list, size caps; no SVG/HTML), per-tenant keys, complete = size check. D031. **Phase 1 backend done.**
