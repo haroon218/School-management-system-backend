@@ -34,6 +34,8 @@ type profileUpdateRequest struct {
 	Affiliation    *string         `json:"affiliation" validate:"omitempty,max=120"`
 	Motto          *string         `json:"motto" validate:"omitempty,max=200"`
 	Contact        *contactRequest `json:"contact"`
+	// LogoFileID points at an uploaded school_logo file ("" removes the logo).
+	LogoFileID *string `json:"logo_file_id" validate:"omitempty,max=36"`
 }
 
 type branchRequest struct {

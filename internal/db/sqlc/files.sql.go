@@ -13,7 +13,8 @@ import (
 )
 
 const fileReferenced = `-- name: FileReferenced :one
-SELECT EXISTS (SELECT 1 FROM student_documents WHERE tenant_id = $1 AND file_id = $2)
+SELECT (EXISTS (SELECT 1 FROM student_documents WHERE tenant_id = $1 AND file_id = $2)
+    OR EXISTS (SELECT 1 FROM tenants WHERE id = $1 AND logo_file_id = $2))::boolean AS used
 `
 
 type FileReferencedParams struct {
@@ -21,12 +22,12 @@ type FileReferencedParams struct {
 	ID       uuid.UUID `json:"id"`
 }
 
-// A file attached to a student document can't be deleted from here (delete the document instead).
+// A file attached to a student document or used as the school logo can't be deleted from here.
 func (q *Queries) FileReferenced(ctx context.Context, arg FileReferencedParams) (bool, error) {
 	row := q.db.QueryRow(ctx, fileReferenced, arg.TenantID, arg.ID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+	var used bool
+	err := row.Scan(&used)
+	return used, err
 }
 
 const getFile = `-- name: GetFile :one

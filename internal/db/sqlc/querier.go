@@ -85,7 +85,7 @@ type Querier interface {
 	// M07 Fees & Billing.
 	// ── Lookups in other modules' tables (read-only, D022) ─────────────────
 	FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow, error)
-	// A file attached to a student document can't be deleted from here (delete the document instead).
+	// A file attached to a student document or used as the school logo can't be deleted from here.
 	FileReferenced(ctx context.Context, arg FileReferencedParams) (bool, error)
 	FinishImportStep(ctx context.Context, arg FinishImportStepParams) error
 	FinishInvoiceBatch(ctx context.Context, arg FinishInvoiceBatchParams) error

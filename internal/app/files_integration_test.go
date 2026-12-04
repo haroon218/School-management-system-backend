@@ -84,3 +84,37 @@ func TestFileUploads(t *testing.T) {
 	expect(t, a.do("DELETE", "/files/"+id, tok, nil, nil), 204, "delete")
 	expect(t, a.do("GET", "/files/"+id, tok, nil, nil), 404, "deleted")
 }
+
+func TestSchoolLogo(t *testing.T) {
+	a := newTestAPI(t)
+	tok, _ := a.signup("logo-school", "owner@logo.test")
+
+	upload := func(ownerType string) string {
+		var up uploadDTO
+		expect(t, a.do("POST", "/files/uploads", tok, map[string]any{
+			"owner_type": ownerType, "file_name": "logo.png", "mime": "image/png", "size_bytes": 500}, &up), 201, "upload")
+		a.store.Put(strings.TrimPrefix(up.Upload.URL, "memory://put/"), 500)
+		return up.File.ID.String()
+	}
+	logo := upload("school_logo")
+	expect(t, a.do("PATCH", "/school", tok, map[string]any{"logo_file_id": logo}, nil), 422, "logo not completed")
+	expect(t, a.do("POST", "/files/"+logo+"/complete", tok, nil, nil), 200, "complete")
+	var prof struct {
+		LogoFileID *string `json:"logo_file_id"`
+	}
+	expect(t, a.do("PATCH", "/school", tok, map[string]any{"logo_file_id": logo}, &prof), 200, "set logo")
+	if prof.LogoFileID == nil || *prof.LogoFileID != logo {
+		t.Fatalf("logo: %+v", prof)
+	}
+	expect(t, a.do("DELETE", "/files/"+logo, tok, nil, nil), 409, "logo in use")
+
+	photo := upload("student_photo")
+	expect(t, a.do("POST", "/files/"+photo+"/complete", tok, nil, nil), 200, "complete photo")
+	expect(t, a.do("PATCH", "/school", tok, map[string]any{"logo_file_id": photo}, nil), 422, "wrong owner type")
+
+	expect(t, a.do("PATCH", "/school", tok, map[string]any{"logo_file_id": ""}, &prof), 200, "clear logo")
+	if prof.LogoFileID != nil {
+		t.Fatalf("cleared: %+v", prof)
+	}
+	expect(t, a.do("DELETE", "/files/"+logo, tok, nil, nil), 204, "delete after clearing")
+}

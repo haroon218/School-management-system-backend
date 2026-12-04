@@ -3,9 +3,11 @@ package school
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
@@ -82,6 +84,13 @@ func (s *Service) UpdateProfile(ctx context.Context, p *auth.Principal, in profi
 		if in.Contact != nil {
 			next.Contact = json.RawMessage(marshalJSON(in.Contact))
 		}
+		if in.LogoFileID != nil {
+			logo, err := logoFile(ctx, q, p.TenantID, *in.LogoFileID)
+			if err != nil {
+				return err
+			}
+			next.LogoFileID = logo
+		}
 		if err := q.UpdateSchoolProfile(ctx, sqlc.UpdateSchoolProfileParams{
 			Name: next.Name, LegalName: next.LegalName, Timezone: next.Timezone, Locale: next.Locale,
 			BrandHue: next.BrandHue, LogoFileID: next.LogoFileID, RegistrationNo: next.RegistrationNo,
@@ -96,6 +105,32 @@ func (s *Service) UpdateProfile(ctx context.Context, p *auth.Principal, in profi
 		}, m)
 	})
 	return out, err
+}
+
+// logoFile checks that id is a finished school_logo upload of this school ("" clears the logo).
+func logoFile(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, id string) (*uuid.UUID, error) {
+	if id == "" {
+		return nil, nil
+	}
+	fid, err := uuid.Parse(id)
+	if err != nil {
+		return nil, logoErr("uuid", "Must be a UUID.")
+	}
+	f, err := q.GetFile(ctx, sqlc.GetFileParams{TenantID: tenantID, ID: fid})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, logoErr("not_found", "Upload the logo first.")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if f.OwnerType != "school_logo" || f.Status != "ready" {
+		return nil, logoErr("invalid_file", "This file is not a finished logo upload.")
+	}
+	return &fid, nil
+}
+
+func logoErr(code, msg string) error {
+	return apperr.Validation([]apperr.FieldError{{Field: "logo_file_id", Code: code, Message: msg}})
 }
 
 // branchLimit reads plan.limits.branches (-1 or missing = unlimited).
