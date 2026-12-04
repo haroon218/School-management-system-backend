@@ -157,6 +157,7 @@ var settingsRegistry = []settingDef{
 		"type": "percentage", "bands": []map[string]any{
 			{"min": 90, "grade": "A+"}, {"min": 80, "grade": "A"}, {"min": 70, "grade": "B"},
 			{"min": 60, "grade": "C"}, {"min": 50, "grade": "D"}, {"min": 0, "grade": "F"}}}, false, isObject},
+	{"exams.compartment_max_subjects", "Students who fail up to this many subjects get a compartment (supplementary) result instead of fail; 0 turns compartments off.", 0, true, intRange(0, 5)},
 	{"fees.late_fee_policy", "Late fee after the due date.", map[string]any{
 		"enabled": false, "grace_days": 0, "type": "fixed", "amount_minor": 0}, true, isLateFeePolicy},
 	{"fees.invoice_due_day", "Day of month monthly invoices fall due.", 10, true, intRange(1, 28)},

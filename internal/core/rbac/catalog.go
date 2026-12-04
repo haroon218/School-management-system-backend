@@ -83,4 +83,8 @@ var Catalog = []Def{
 	{Code: "exams.setup.manage", Module: "exams", Description: "Manage grading scales and assessment types"},
 	{Code: "exams.marks.enter", Module: "exams", Description: "Enter marks for the sections and subjects you teach"},
 	{Code: "exams.marks.approve", Module: "exams", Description: "Approve, return and correct any mark sheet"},
+	// M10 Results (2.4)
+	{Code: "exams.results.view", Module: "exams", Description: "View computed results, ranks and analytics"},
+	{Code: "exams.results.manage", Module: "exams", Description: "Compute, publish and lock results; manage weighted aggregations"},
+	{Code: "exams.results.remark", Module: "exams", Description: "Write class-teacher remarks on results (principal remarks need results.manage)"},
 }

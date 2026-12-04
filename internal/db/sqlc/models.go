@@ -352,6 +352,8 @@ type Exam struct {
 	UpdatedBy        *uuid.UUID  `json:"updated_by"`
 	CreatedAt        time.Time   `json:"created_at"`
 	UpdatedAt        time.Time   `json:"updated_at"`
+	ComputedAt       *time.Time  `json:"computed_at"`
+	PublishedAt      *time.Time  `json:"published_at"`
 }
 
 type ExamClass struct {
@@ -771,6 +773,67 @@ type RefreshToken struct {
 	RevokedAt  *time.Time  `json:"revoked_at"`
 	ReplacedBy *uuid.UUID  `json:"replaced_by"`
 	CreatedAt  time.Time   `json:"created_at"`
+}
+
+type Result struct {
+	ID                uuid.UUID      `json:"id"`
+	TenantID          uuid.UUID      `json:"tenant_id"`
+	ExamID            *uuid.UUID     `json:"exam_id"`
+	AggregationID     *uuid.UUID     `json:"aggregation_id"`
+	EnrollmentID      uuid.UUID      `json:"enrollment_id"`
+	ClassID           uuid.UUID      `json:"class_id"`
+	SectionID         *uuid.UUID     `json:"section_id"`
+	TotalObtained     pgtype.Numeric `json:"total_obtained"`
+	TotalMax          pgtype.Numeric `json:"total_max"`
+	Percentage        pgtype.Numeric `json:"percentage"`
+	Grade             *string        `json:"grade"`
+	Gpa               pgtype.Numeric `json:"gpa"`
+	Result            string         `json:"result"`
+	FailedSubjects    int32          `json:"failed_subjects"`
+	SectionRank       *int32         `json:"section_rank"`
+	ClassRank         *int32         `json:"class_rank"`
+	AttendancePercent pgtype.Numeric `json:"attendance_percent"`
+	TeacherRemarks    *string        `json:"teacher_remarks"`
+	PrincipalRemarks  *string        `json:"principal_remarks"`
+	PublishedAt       *time.Time     `json:"published_at"`
+	CreatedAt         time.Time      `json:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at"`
+}
+
+type ResultAggregation struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	Name           string      `json:"name"`
+	ClassIds       []uuid.UUID `json:"class_ids"`
+	Components     []byte      `json:"components"`
+	GradingScaleID uuid.UUID   `json:"grading_scale_id"`
+	Status         string      `json:"status"`
+	ComputedAt     *time.Time  `json:"computed_at"`
+	PublishedAt    *time.Time  `json:"published_at"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	UpdatedBy      *uuid.UUID  `json:"updated_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
+type ResultSubject struct {
+	ID         uuid.UUID      `json:"id"`
+	TenantID   uuid.UUID      `json:"tenant_id"`
+	ResultID   uuid.UUID      `json:"result_id"`
+	SubjectID  uuid.UUID      `json:"subject_id"`
+	Mode       string         `json:"mode"`
+	Obtained   pgtype.Numeric `json:"obtained"`
+	Max        pgtype.Numeric `json:"max"`
+	PassMarks  pgtype.Numeric `json:"pass_marks"`
+	Percentage pgtype.Numeric `json:"percentage"`
+	Grade      *string        `json:"grade"`
+	GradePoint pgtype.Numeric `json:"grade_point"`
+	IsPass     bool           `json:"is_pass"`
+	Status     string         `json:"status"`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
 }
 
 type Role struct {

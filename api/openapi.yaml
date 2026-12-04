@@ -2366,6 +2366,146 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ExamDetail" } } } } } }
+  /api/v1/exams/{id}/results:
+    get:
+      tags: [exams]
+      summary: "Results of an exam with stats, subject averages, ranks and next actions; optional class/section filter (exams.results.view | .manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: class_id, in: query, schema: { type: string, format: uuid } }
+        - { name: section_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
+  /api/v1/exams/{id}/results/compute:
+    post:
+      tags: [exams]
+      summary: "Compute or recompute the exam results once every mark sheet is approved; remarks survive (exams.results.manage). 409 not_computable, sheets_pending"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
+  /api/v1/exams/{id}/results/publish:
+    post:
+      tags: [exams]
+      summary: "computed → published; stamps published_at on every result (exams.results.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
+  /api/v1/exams/{id}/results/unpublish:
+    post:
+      tags: [exams]
+      summary: "published → computed (exams.results.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
+  /api/v1/exams/{id}/results/lock:
+    post:
+      tags: [exams]
+      summary: "published → locked (final) (exams.results.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
+  /api/v1/exams/{id}/results/reopen:
+    post:
+      tags: [exams]
+      summary: "computed → marks_entry; results stay but are stale (exams.results.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
+  /api/v1/exams/results/{id}:
+    get:
+      tags: [exams]
+      summary: "One student result with subject lines (exams.results.view | .manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudentResult" } } } } } }
+  /api/v1/exams/results/{id}/remarks:
+    put:
+      tags: [exams]
+      summary: "Set teacher remarks (the section class teacher with exams.results.remark, or a manager) and principal remarks (exams.results.manage); 409 results_locked"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RemarksInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StudentResult" } } } } } }
+  /api/v1/exams/aggregations:
+    get:
+      tags: [exams]
+      summary: "Weighted aggregations of a branch year plus the exams they can combine (exams.results.view | .manage)"
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/AggregationList" } } } } } }
+    post:
+      tags: [exams]
+      summary: "Create a weighted aggregation; weights total 100 and every class sits one of the exams (exams.results.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AggregationInput" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Aggregation" } } } } } }
+  /api/v1/exams/aggregations/{id}:
+    put:
+      tags: [exams]
+      summary: "Edit an unpublished aggregation; it returns to draft and its results become stale (exams.results.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AggregationInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Aggregation" } } } } } }
+    delete:
+      tags: [exams]
+      summary: "Delete an unpublished aggregation and its results (exams.results.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted }
+  /api/v1/exams/aggregations/{id}/results:
+    get:
+      tags: [exams]
+      summary: "Results of an aggregation (exams.results.view | .manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: class_id, in: query, schema: { type: string, format: uuid } }
+        - { name: section_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
+  /api/v1/exams/aggregations/{id}/compute:
+    post:
+      tags: [exams]
+      summary: "Combine the component exams results by weight; each exam must be computed (exams.results.manage). 409 component_not_computed"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
+  /api/v1/exams/aggregations/{id}/publish:
+    post:
+      tags: [exams]
+      summary: "Publish an aggregation (exams.results.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
+  /api/v1/exams/aggregations/{id}/unpublish:
+    post:
+      tags: [exams]
+      summary: "Unpublish an aggregation (exams.results.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
+  /api/v1/exams/aggregations/{id}/lock:
+    post:
+      tags: [exams]
+      summary: "Lock an aggregation (exams.results.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
   /api/v1/exams/mark-sheets:
     get:
       tags: [exams]
@@ -2474,6 +2614,33 @@ components:
     ExamDetail:
       type: object
       description: Exam summary fields plus class_list, paper_list (with invigilators and has_marks), sheets (progress per paper × section) and transitions. Marks are JSON numbers with at most two decimals.
+    ResultSheet:
+      type: object
+      description: source (exam|aggregation), id, name, status, computed_at, published_at, stale, actions[] (compute|publish|unpublish|lock|reopen), classes[], sections[], stats (students, passed, failed, compartment, withheld, pass_rate, average, highest), subjects[] (subject_id, name, students, average, highest, pass_rate) and results[] (StudentResult).
+    StudentResult:
+      type: object
+      description: id, enrollment_id, student_id, full_name, admission_no, roll_no, class/section, total_obtained, total_max, percentage, grade, gpa, result (pass|fail|compartment|withheld), failed_subjects, section_rank, class_rank (ties share a rank), attendance_percent, teacher_remarks, principal_remarks, published_at, subjects[] (subject_id, subject_name, mode marks|grade, status sat|absent|exempt|missing, obtained, max, pass_marks, percentage, grade, grade_point, is_pass).
+    RemarksInput:
+      type: object
+      properties:
+        teacher_remarks: { type: string, maxLength: 500, nullable: true }
+        principal_remarks: { type: string, maxLength: 500, nullable: true }
+    AggregationInput:
+      type: object
+      required: [name, class_ids, components]
+      properties:
+        branch_id: { type: string, format: uuid, description: required on create }
+        academic_year_id: { type: string, format: uuid, description: required on create }
+        name: { type: string, maxLength: 80 }
+        class_ids: { type: array, items: { type: string, format: uuid } }
+        components: { type: array, items: { type: object, properties: { exam_id: { type: string, format: uuid }, weight: { type: number } } } }
+        grading_scale_id: { type: string, format: uuid, nullable: true, description: default scale when omitted }
+    Aggregation:
+      type: object
+      description: id, name, class_ids, components [{exam_id, weight}], grading_scale_id, grading_scale_name, status (draft|computed|published|locked), computed_at, published_at, updated_at.
+    AggregationList:
+      type: object
+      description: items[] (Aggregation) and exams[] (id, name, status, default_weight, class_ids).
     MarkSheet:
       type: object
       description: exam, paper (max/pass marks, components, assessment_mode), section, status (draft|submitted|approved), editable, edit_block, can_submit, can_approve, grades (exam scale bands), students[] and summary (entered, absent, exempt, passed, failed, average, highest, lowest).

@@ -8,7 +8,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
 )
 
-// Module wires the Exams module (M10, 2.3).
+// Module wires the Exams module (M10, 2.3–2.4).
 type Module struct {
 	Service *Service
 	h       *handler
@@ -32,6 +32,9 @@ func (m *Module) Routes(r chi.Router) {
 	marks := auth.Require(httpx.Error, permEnter, permApprove, permManage)
 	enter := auth.Require(httpx.Error, permEnter, permApprove)
 	approve := auth.Require(httpx.Error, permApprove)
+	results := auth.Require(httpx.Error, permResultsView, permResultsManage)
+	manageResults := auth.Require(httpx.Error, permResultsManage)
+	remark := auth.Require(httpx.Error, permResultsRemark, permResultsManage)
 	r.Route("/exams", func(r chi.Router) {
 		r.With(view).Get("/lookups", m.h.lookups)
 		r.With(setupView).Get("/grading-scales", m.h.scales)
@@ -48,6 +51,17 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(enter).Post("/papers/{id}/sections/{sectionId}/submit", m.h.submit)
 		r.With(approve).Post("/papers/{id}/sections/{sectionId}/approve", m.h.approve)
 		r.With(approve).Post("/papers/{id}/sections/{sectionId}/return", m.h.returnSheet)
+		r.With(results).Get("/results/{id}", m.h.result)
+		r.With(remark).Put("/results/{id}/remarks", m.h.setRemarks)
+		r.With(results).Get("/aggregations", m.h.aggregations)
+		r.With(manageResults).Post("/aggregations", m.h.createAggregation)
+		r.With(manageResults).Put("/aggregations/{id}", m.h.updateAggregation)
+		r.With(manageResults).Delete("/aggregations/{id}", m.h.deleteAggregation)
+		r.With(results).Get("/aggregations/{id}/results", m.h.aggregationResults)
+		r.With(manageResults).Post("/aggregations/{id}/compute", m.h.computeAggregation)
+		for _, a := range []string{"publish", "unpublish", "lock"} {
+			r.With(manageResults).Post("/aggregations/{id}/"+a, m.h.aggregationAction(a))
+		}
 		r.With(view).Get("/", m.h.list)
 		r.With(manage).Post("/", m.h.create)
 		r.With(view).Get("/{id}", m.h.get)
@@ -56,5 +70,10 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(manage).Post("/{id}/status", m.h.setStatus)
 		r.With(manage).Put("/{id}/papers", m.h.savePapers)
 		r.With(approve).Post("/{id}/approve-all", m.h.approveAll)
+		r.With(results).Get("/{id}/results", m.h.examResults)
+		r.With(manageResults).Post("/{id}/results/compute", m.h.computeExam)
+		for _, a := range []string{"publish", "unpublish", "lock", "reopen"} {
+			r.With(manageResults).Post("/{id}/results/"+a, m.h.examResultAction(a))
+		}
 	})
 }

@@ -4,7 +4,7 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 2 · 2.4 Results & report cards (M10)**: result computation job (totals, percentage, grade/GPA, pass/fail, section/class rank with ties, weighted aggregates across exams), report-card PDFs via Gotenberg, publication to parents, promotion rules. Read `docs/product/MODULES.md ## M10` + `docs/DATABASE.md ## M10` (results, result_subjects, result_aggregations, co_scholastic_grades). Frontend: F2.2 done; F2.3 exams UI can build against 2.3.
+**Phase 2 · 2.4 part 2 — Report cards & promotion (M10)**: report-card PDFs (HTML template → Gotenberg, single + per-section batch via a River job stored in files), co-scholastic grades (`co_scholastic_grades`), promotion suggestions from a published aggregation (pass → promote, compartment/fail → review/detain) for the M04 promotion wizard. Part 1 (results computation, ranks, aggregations, remarks, publish/lock) is done (D036). Frontend: F2.3 done; F2.4 results screens can build against part 1.
 
 ## Status by phase
 
@@ -48,7 +48,7 @@
 | 2.2 | Timetable: periods, slots, teacher/room clash checks, section & teacher views | M09 | ✅ |
 | 2.2b | Per-period attendance on the timetable (`attendance.mode=period`) | M08 | ✅ |
 | 2.3 | Exams: exam types, schedules, marks entry (per subject/component), grading | M10 | ✅ |
-| 2.4 | Results & report cards (PDF via Gotenberg job), promotion rules | M10 | ⬜ |
+| 2.4 | Results & report cards (PDF via Gotenberg job), promotion rules — part 1 results ✅, part 2 report cards/promotion ⬜ | M10 | 🟡 |
 | 2.5 | Communication: notices, SMS/email/push outbox, templates, parent notifications | M12 | ⬜ |
 | 2.6 | Admissions pipeline: enquiry → application → test → offer → admit | M05 | ⬜ |
 | 2.7 | Documents & certificates (templates, numbering, student documents on files) | M22 | ⬜ |
@@ -79,6 +79,7 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/timetable/lookups`, `/timetable/bell-schedules` (+ `/{id}`), `/timetable/sections/{id}` (+ `/draft`, `/publish`), `/timetable/teachers/{id}`, `/timetable/rooms/{id}`, `/timetable/substitutions` (+ `/candidates`, `/{id}`) (timetable)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 2.4 part 1 Results (M10): migration 00020 (`result_aggregations`, `results`, `result_subjects`, `exams.computed_at/published_at`; 3 `exams.results.*` permissions granted to system roles), setting `exams.compartment_max_subjects`; `calc.go` (totals, grade/GPA, pass/compartment/fail/withheld, competition ranks per section and class, weighted means), `GET /exams/{id}/results`, `POST …/results/compute|publish|unpublish|lock|reopen`, `GET /exams/results/{id}`, `PUT …/remarks` (class teacher / principal), aggregations CRUD + `/results`, `/compute`, `/publish|unpublish|lock` (D036). Unit + integration tests green.
 - 2026-12-04 — `GET /timetable/lookups` (sections, staff, rooms, teacher assignments for a branch/year under timetable.view, so teachers without hr.employee.view can use the timetable screens).
 - 2026-12-04 — 2.2b Per-period attendance: migration 00018 (`attendance_day_sessions` view, security_invoker: daily register else the first period), `GET|PUT /attendance/sections/{id}` take `period_id` (lesson of the timetable in effect; lesson teacher or substitute may mark), response adds `mode`, `lessons`, `period`; day-level figures and the dashboard read the view (D034). Integration test extended.
 - 2026-12-04 — 2.2 Timetable (M09): migration 00017 (`bell_schedules`, `periods`, `timetables` versioned draft/published/archived, `timetable_slots`, `substitutions`; FK `attendance_sessions.period_id` → periods; 3 `timetable.*` permissions granted to existing system roles), module `timetable`: bell schedules CRUD (one per weekday, period ids kept on edit, in-use guards), `GET /timetable/sections/{id}` + `PUT|DELETE …/draft` + `POST …/publish` (clashes by time overlap with other published timetables, subject load vs periods_per_week, effective dates), `GET /timetable/teachers/{id}` and `/rooms/{id}` (week in effect), cover board `GET|POST /timetable/substitutions`, `/substitutions/candidates`, `DELETE /substitutions/{id}` (D033). Unit + integration tests green.

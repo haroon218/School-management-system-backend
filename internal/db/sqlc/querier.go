@@ -24,6 +24,18 @@ type Querier interface {
 	// delta may be negative (waiver); paid-up invoices become paid when a waiver closes the balance.
 	AddInvoiceFine(ctx context.Context, arg AddInvoiceFineParams) error
 	AddInvoicePaid(ctx context.Context, arg AddInvoicePaidParams) error
+	AggComponentResults(ctx context.Context, arg AggComponentResultsParams) ([]AggComponentResultsRow, error)
+	AggComponentSubjects(ctx context.Context, arg AggComponentSubjectsParams) ([]AggComponentSubjectsRow, error)
+	AggDelete(ctx context.Context, arg AggDeleteParams) error
+	AggEnrollments(ctx context.Context, arg AggEnrollmentsParams) ([]AggEnrollmentsRow, error)
+	// Candidate component exams: every exam of the branch and year with its classes.
+	AggExams(ctx context.Context, arg AggExamsParams) ([]AggExamsRow, error)
+	AggGet(ctx context.Context, arg AggGetParams) (AggGetRow, error)
+	AggInsert(ctx context.Context, arg AggInsertParams) error
+	// ── Aggregations ───────────────────────────────────────────────────────
+	AggList(ctx context.Context, arg AggListParams) ([]AggListRow, error)
+	AggSetState(ctx context.Context, arg AggSetStateParams) error
+	AggUpdate(ctx context.Context, arg AggUpdateParams) error
 	ArchiveStudent(ctx context.Context, arg ArchiveStudentParams) error
 	AttDailyCounts(ctx context.Context, arg AttDailyCountsParams) ([]AttDailyCountsRow, error)
 	// Every section of a branch whose academic year covers the date, with its active headcount and register.
@@ -420,6 +432,32 @@ type Querier interface {
 	ReportsStudentsByStatus(ctx context.Context, arg ReportsStudentsByStatusParams) ([]ReportsStudentsByStatusRow, error)
 	ReportsTenantTimezone(ctx context.Context, tenantID uuid.UUID) (ReportsTenantTimezoneRow, error)
 	ReportsUpcomingEvents(ctx context.Context, arg ReportsUpcomingEventsParams) ([]ReportsUpcomingEventsRow, error)
+	// Daily-register attendance between two dates: present/late count a day, half days half; leave and excused
+	// days don't count either way.
+	ResAttendance(ctx context.Context, arg ResAttendanceParams) ([]ResAttendanceRow, error)
+	// M10 results (2.4, D036). Sentinels: uuid.Nil for "none", -1 for null numbers, '' for null text.
+	// ── Computing an exam ──────────────────────────────────────────────────
+	// Every (paper, student) pair of an exam: students of the paper's class who take the subject (electives only if
+	// chosen; transferred/left students only when they already have a mark), with their mark if any.
+	ResCandidates(ctx context.Context, arg ResCandidatesParams) ([]ResCandidatesRow, error)
+	ResDeleteExcept(ctx context.Context, arg ResDeleteExceptParams) error
+	ResDeleteSubjects(ctx context.Context, arg ResDeleteSubjectsParams) error
+	ResExamState(ctx context.Context, arg ResExamStateParams) (ResExamStateRow, error)
+	ResExisting(ctx context.Context, arg ResExistingParams) ([]ResExistingRow, error)
+	ResInsertSubjects(ctx context.Context, arg ResInsertSubjectsParams) error
+	// ── Reading results ────────────────────────────────────────────────────
+	ResList(ctx context.Context, arg ResListParams) ([]ResListRow, error)
+	ResPublish(ctx context.Context, arg ResPublishParams) error
+	ResSetExamState(ctx context.Context, arg ResSetExamStateParams) error
+	ResSetRemarks(ctx context.Context, arg ResSetRemarksParams) error
+	ResSetting(ctx context.Context, arg ResSettingParams) ([]byte, error)
+	ResSheetStatuses(ctx context.Context, arg ResSheetStatusesParams) ([]ResSheetStatusesRow, error)
+	// Which exam or aggregation a result belongs to, and the user who is its section's class teacher.
+	ResSource(ctx context.Context, arg ResSourceParams) (ResSourceRow, error)
+	ResSubjects(ctx context.Context, arg ResSubjectsParams) ([]ResSubjectsRow, error)
+	ResTerm(ctx context.Context, arg ResTermParams) (ResTermRow, error)
+	// Saves computed results; remarks and publication survive a recompute.
+	ResUpsert(ctx context.Context, arg ResUpsertParams) error
 	ReversePayment(ctx context.Context, arg ReversePaymentParams) (int64, error)
 	RevokeRefreshFamily(ctx context.Context, familyID uuid.UUID) error
 	RevokeRefreshToken(ctx context.Context, arg RevokeRefreshTokenParams) (int64, error)

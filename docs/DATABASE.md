@@ -207,9 +207,9 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 **paper_invigilators** — `exam_paper_id`, `employee_id`, `room_id?`
 **mark_sheets** — `exam_paper_id`, `section_id`, `status text CHECK(draft|submitted|approved)`, `submitted_by/at`, `approved_by/at`, `returned_reason?`, `UQ(exam_paper_id, section_id)` (workflow per paper × section, D035)
 **marks** — `exam_paper_id`, `enrollment_id`, `marks_obtained numeric(6,2)?`, `component_marks jsonb?`, `grade text?` (grade-only subjects), `is_absent bool`, `is_exempt bool`, `remarks?`, `entered_by`, `version int`, `UQ(exam_paper_id, enrollment_id)`
-**result_aggregations** — `name` (Final Result 2026), `academic_year_id`, `class_ids uuid[]`, `components jsonb` (`[{"exam_id":..,"weight":30}]`)
-**results** — `exam_id?`, `aggregation_id?`, `enrollment_id`, `total_obtained numeric(8,2)`, `total_max numeric(8,2)`, `percentage numeric(5,2)`, `grade text?`, `gpa numeric(3,2)?`, `result text CHECK(pass|fail|compartment|withheld)`, `section_rank int?`, `class_rank int?`, `attendance_percent numeric(5,2)?`, `teacher_remarks?`, `principal_remarks?`, `published_at?`
-**result_subjects** — `result_id`, `subject_id`, `obtained`, `max`, `percentage`, `grade`, `is_pass bool`
+**result_aggregations** — `branch_id`, `academic_year_id`, `name` (Final Result 2026), `class_ids uuid[]`, `components jsonb` (`[{"exam_id":..,"weight":30}]`), `grading_scale_id`, `status text CHECK(draft|computed|published|locked)`, `computed_at?`, `published_at?`
+**results** — `exam_id?` XOR `aggregation_id?`, `enrollment_id`, `class_id`, `section_id?` (snapshot), `failed_subjects int`, `total_obtained numeric(8,2)`, `total_max numeric(8,2)`, `percentage numeric(5,2)`, `grade text?`, `gpa numeric(3,2)?`, `result text CHECK(pass|fail|compartment|withheld)`, `section_rank int?`, `class_rank int?`, `attendance_percent numeric(5,2)?`, `teacher_remarks?`, `principal_remarks?`, `published_at?`
+**result_subjects** — `result_id`, `subject_id`, `mode` (marks|grade), `status` (sat|absent|exempt|missing), `obtained?`, `max?`, `pass_marks?`, `percentage?`, `grade?`, `grade_point?`, `is_pass bool` (D036); `exams` also gains `computed_at?`, `published_at?`
 **co_scholastic_grades** — `enrollment_id`, `term_id`, `area text` (Discipline, Art …), `grade`
 
 ---
