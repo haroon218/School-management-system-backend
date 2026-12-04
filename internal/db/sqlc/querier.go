@@ -24,6 +24,58 @@ type Querier interface {
 	// delta may be negative (waiver); paid-up invoices become paid when a waiver closes the balance.
 	AddInvoiceFine(ctx context.Context, arg AddInvoiceFineParams) error
 	AddInvoicePaid(ctx context.Context, arg AddInvoicePaidParams) error
+	AdmActiveYear(ctx context.Context, arg AdmActiveYearParams) (AdmActiveYearRow, error)
+	AdmApplicationCounts(ctx context.Context, arg AdmApplicationCountsParams) ([]AdmApplicationCountsRow, error)
+	AdmBranch(ctx context.Context, arg AdmBranchParams) (AdmBranchRow, error)
+	AdmBranchByCode(ctx context.Context, arg AdmBranchByCodeParams) (AdmBranchByCodeRow, error)
+	AdmClass(ctx context.Context, arg AdmClassParams) (AdmClassRow, error)
+	AdmClasses(ctx context.Context, arg AdmClassesParams) ([]AdmClassesRow, error)
+	AdmDecide(ctx context.Context, arg AdmDecideParams) error
+	AdmDeleteEnquiry(ctx context.Context, arg AdmDeleteEnquiryParams) (int64, error)
+	// Another open application for the same child (name + date of birth) in the same year.
+	AdmDuplicate(ctx context.Context, arg AdmDuplicateParams) (AdmDuplicateRow, error)
+	// Pipeline counts and follow-ups due by @today.
+	AdmEnquiryCounts(ctx context.Context, arg AdmEnquiryCountsParams) ([]AdmEnquiryCountsRow, error)
+	AdmEnrolled(ctx context.Context, arg AdmEnrolledParams) error
+	AdmFollowups(ctx context.Context, arg AdmFollowupsParams) ([]AdmFollowupsRow, error)
+	AdmGetApplication(ctx context.Context, arg AdmGetApplicationParams) (AdmGetApplicationRow, error)
+	AdmGetEnquiry(ctx context.Context, arg AdmGetEnquiryParams) (AdmGetEnquiryRow, error)
+	// ── Form ──
+	AdmGetForm(ctx context.Context, arg AdmGetFormParams) (AdmissionFormConfig, error)
+	// Enrolment reuses an existing guardian (siblings) instead of creating a duplicate.
+	AdmGuardianByPhone(ctx context.Context, arg AdmGuardianByPhoneParams) (uuid.UUID, error)
+	// ── Applications ──
+	AdmInsertApplication(ctx context.Context, arg AdmInsertApplicationParams) error
+	// ── Enquiries ──
+	AdmInsertEnquiry(ctx context.Context, arg AdmInsertEnquiryParams) error
+	AdmInsertFollowup(ctx context.Context, arg AdmInsertFollowupParams) error
+	AdmLinkEnquiry(ctx context.Context, arg AdmLinkEnquiryParams) error
+	AdmListApplications(ctx context.Context, arg AdmListApplicationsParams) ([]AdmListApplicationsRow, error)
+	AdmListEnquiries(ctx context.Context, arg AdmListEnquiriesParams) ([]AdmListEnquiriesRow, error)
+	AdmLockApplication(ctx context.Context, arg AdmLockApplicationParams) (AdmLockApplicationRow, error)
+	// M05 Admissions (2.6, D039). Reads of other modules' tables are single-row lookups (D022).
+	// ── Lookups ──
+	// Public form: the school by slug (tenants has no RLS).
+	AdmPublicTenant(ctx context.Context, slug string) (AdmPublicTenantRow, error)
+	AdmRecordFee(ctx context.Context, arg AdmRecordFeeParams) error
+	AdmRecordScore(ctx context.Context, arg AdmRecordScoreParams) error
+	AdmScheduleTest(ctx context.Context, arg AdmScheduleTestParams) error
+	// ── Seats ──
+	// Per class of a branch's year: capacity (unlimited when it has no sections or one has no capacity), enrolled
+	// students, accepted applicants not yet enrolled and applications still being decided.
+	AdmSeats(ctx context.Context, arg AdmSeatsParams) ([]AdmSeatsRow, error)
+	AdmSectionsOf(ctx context.Context, arg AdmSectionsOfParams) ([]AdmSectionsOfRow, error)
+	AdmSetEnquiryStatus(ctx context.Context, arg AdmSetEnquiryStatusParams) error
+	// People enquiries can be assigned to: active staff members (owner included).
+	AdmStaffUsers(ctx context.Context, tenantID uuid.UUID) ([]AdmStaffUsersRow, error)
+	AdmTenantZone(ctx context.Context, id uuid.UUID) (string, error)
+	// After a follow-up: remember the contact, move a new enquiry to contacted and set the next follow-up.
+	AdmTouchEnquiry(ctx context.Context, arg AdmTouchEnquiryParams) error
+	AdmUpdateApplication(ctx context.Context, arg AdmUpdateApplicationParams) error
+	AdmUpdateEnquiry(ctx context.Context, arg AdmUpdateEnquiryParams) error
+	AdmUpsertForm(ctx context.Context, arg AdmUpsertFormParams) error
+	AdmUserName(ctx context.Context, id uuid.UUID) (string, error)
+	AdmYear(ctx context.Context, arg AdmYearParams) (AdmYearRow, error)
 	AggComponentResults(ctx context.Context, arg AggComponentResultsParams) ([]AggComponentResultsRow, error)
 	AggComponentSubjects(ctx context.Context, arg AggComponentSubjectsParams) ([]AggComponentSubjectsRow, error)
 	AggDelete(ctx context.Context, arg AggDeleteParams) error

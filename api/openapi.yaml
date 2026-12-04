@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.16.2
+  version: 0.17.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -2798,6 +2798,205 @@ paths:
       summary: "Last 30 days by channel and status: [{channel, status, count, units}] (units = SMS parts) (comms.delivery.view)"
       responses:
         "200": { description: OK }
+  /api/v1/public/admissions/{school}/{branch}:
+    get:
+      tags: [admissions]
+      summary: "Online application form of a branch (school slug + branch code; no auth, 60/min/IP): school {name, currency, brand_hue}, branch, academic_year, open, closes_on, intro, application_fee_minor, classes and fields (empty while closed). 404 unknown school/branch"
+      security: []
+      parameters:
+        - { name: school, in: path, required: true, schema: { type: string } }
+        - { name: branch, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: OK }
+  /api/v1/public/admissions/{school}/{branch}/applications:
+    post:
+      tags: [admissions]
+      summary: "Apply online (10/min/IP). Body = ApplicationInput without branch_id/academic_year_id/enquiry_id/fee_minor; class_id must be offered; required answers enforced, unknown ones dropped. Returns {application_no, application_fee_minor, currency}. 409 admissions_closed | duplicate_application"
+      security: []
+      parameters:
+        - { name: school, in: path, required: true, schema: { type: string } }
+        - { name: branch, in: path, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ApplicationInput" } } } }
+      responses:
+        "201": { description: Created }
+  /api/v1/admissions/summary:
+    get:
+      tags: [admissions]
+      summary: "Branch dashboard: {academic_year_id, enquiries: {status: n}, follow_ups_due, applications: {status: n}} for academic_year_id (default: active year) (any admissions.* permission)"
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK }
+  /api/v1/admissions/lookups:
+    get:
+      tags: [admissions]
+      summary: "Pickers: {academic_year (active, nullable), classes [{id,name}], staff [{id,name}]} (any admissions.* permission)"
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK }
+  /api/v1/admissions/seats:
+    get:
+      tags: [admissions]
+      summary: "Seats per class for a year (default active): [{class_id, class_name, capacity (null = unlimited), enrolled, accepted, pending, available}] (admissions.application.view | .manage | .decide)"
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK }
+  /api/v1/admissions/form:
+    parameters:
+      - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [admissions]
+      summary: "The branch's online form settings (defaults: closed, active year) (admissions.setup.manage)"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/AdmissionForm" } } } } } }
+    put:
+      tags: [admissions]
+      summary: "Save the form. Opening needs an open academic year (default active) and ≥1 class of the branch; fields ≤20, key [a-z0-9_]{1,40} unique, select needs options (admissions.setup.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AdmissionForm" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/AdmissionForm" } } } } } }
+  /api/v1/admissions/enquiries:
+    get:
+      tags: [admissions]
+      summary: "Enquiries newest first; filters branch_id, status, source, class_id, assigned_to, due=true (follow-up today or overdue, open only), q (child, guardian, phone) (admissions.enquiry.manage)"
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [new, contacted, visited, applied, lost] } }
+        - { name: source, in: query, schema: { type: string } }
+        - { name: class_id, in: query, schema: { type: string, format: uuid } }
+        - { name: assigned_to, in: query, schema: { type: string, format: uuid } }
+        - { name: due, in: query, schema: { type: boolean } }
+        - { name: q, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [admissions]
+      summary: "Log an enquiry (status new) (admissions.enquiry.manage). 403 branch_scope"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EnquiryInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Enquiry" } } } } } }
+  /api/v1/admissions/enquiries/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      tags: [admissions]
+      summary: "An enquiry with its follow-ups (admissions.enquiry.manage)"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Enquiry" } } } } } }
+    put:
+      tags: [admissions]
+      summary: "Edit an enquiry; branch_id is ignored (admissions.enquiry.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EnquiryInput" } } } }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [admissions]
+      summary: "Delete an enquiry without an application. 409 enquiry_applied (admissions.enquiry.manage)"
+      responses:
+        "204": { description: Deleted }
+  /api/v1/admissions/enquiries/{id}/status:
+    post:
+      tags: [admissions]
+      summary: "Set status new|contacted|visited|lost (lost needs lost_reason). 409 enquiry_applied (admissions.enquiry.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string }, lost_reason: { type: string } } } } } }
+      responses:
+        "200": { description: OK }
+  /api/v1/admissions/enquiries/{id}/followups:
+    post:
+      tags: [admissions]
+      summary: "Log a follow-up {at?, mode call|visit|sms|email|whatsapp|other, note, next_follow_up?}; a new enquiry becomes contacted (admissions.enquiry.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "201": { description: Created }
+  /api/v1/admissions/applications:
+    get:
+      tags: [admissions]
+      summary: "Applications newest first; filters branch_id, academic_year_id, class_id, status, source (office|online), q (name, number, guardian, phone) (admissions.application.view | .manage | .decide)"
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+        - { name: class_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: source, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [admissions]
+      summary: "Enter an application at the office (number from the `application` sequence; year default active; fee default from the form; enquiry_id links and marks it applied). 409 duplicate_application | enquiry_applied | academic_year_closed (admissions.application.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ApplicationInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Application" } } } } } }
+  /api/v1/admissions/applications/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      tags: [admissions]
+      summary: "An application (admissions.application.view | .manage | .decide)"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Application" } } } } } }
+    put:
+      tags: [admissions]
+      summary: "Edit the applicant while open (submitted, test_scheduled, waitlisted, accepted). 409 application_closed (admissions.application.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ApplicationInput" } } } }
+      responses:
+        "200": { description: OK }
+  /api/v1/admissions/applications/{id}/test:
+    post:
+      tags: [admissions]
+      summary: "Schedule the entrance test {test_at, venue?}; submitted → test_scheduled (admissions.application.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK }
+  /api/v1/admissions/applications/{id}/score:
+    post:
+      tags: [admissions]
+      summary: "Record {score, max, remarks?} as numbers with ≤2 decimals; score null clears (admissions.application.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK }
+  /api/v1/admissions/applications/{id}/fee:
+    post:
+      tags: [admissions]
+      summary: "Mark the application fee {paid, reference?} (admissions.application.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK }
+  /api/v1/admissions/applications/{id}/decision:
+    post:
+      tags: [admissions]
+      summary: "Decide {status accepted|waitlisted|rejected, note?, offer_expires_on?, override_capacity?}. 409 class_full | application_closed (admissions.application.decide)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK }
+  /api/v1/admissions/applications/{id}/withdraw:
+    post:
+      tags: [admissions]
+      summary: "Withdraw an open application {reason?} (admissions.application.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK }
+  /api/v1/admissions/applications/{id}/sections:
+    get:
+      tags: [admissions]
+      summary: "Sections of the application's class and year with capacity/enrolled, for enrolment (admissions.application.decide)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK }
+  /api/v1/admissions/applications/{id}/enrol:
+    post:
+      tags: [admissions]
+      summary: "Enrol an accepted applicant {section_id?, roll_no?, admission_date?}: creates the student (reusing a guardian with the same phone) and sets status enrolled. 409 not_accepted | academic_year_closed (admissions.application.decide)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -2869,6 +3068,97 @@ components:
         ack_count: { type: integer }
         created_by_name: { type: string }
         created_at: { type: string, format: date-time }
+    EnquiryInput:
+      type: object
+      required: [student_name, guardian_name, phone]
+      properties:
+        branch_id: { type: string, format: uuid, description: "Required on create" }
+        academic_year_id: { type: string, format: uuid }
+        class_id: { type: string, format: uuid }
+        student_name: { type: string, maxLength: 120 }
+        dob: { type: string, format: date }
+        gender: { type: string, enum: [male, female, other] }
+        guardian_name: { type: string, maxLength: 120 }
+        phone: { type: string, minLength: 5, maxLength: 30 }
+        email: { type: string, format: email }
+        source: { type: string, enum: [walk_in, phone, website, referral, social, ad, other] }
+        assigned_to: { type: string, format: uuid }
+        next_follow_up: { type: string, format: date }
+        notes: { type: string, maxLength: 4000 }
+    Enquiry:
+      allOf:
+        - $ref: "#/components/schemas/EnquiryInput"
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            branch_name: { type: string }
+            class_name: { type: string }
+            status: { type: string, enum: [new, contacted, visited, applied, lost] }
+            lost_reason: { type: string, nullable: true }
+            assigned_name: { type: string }
+            last_contact_at: { type: string, format: date-time, nullable: true }
+            application_id: { type: string, format: uuid, nullable: true }
+            application_no: { type: string }
+            followups: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, at: { type: string, format: date-time }, mode: { type: string }, note: { type: string }, by_name: { type: string } } } }
+    ApplicationInput:
+      type: object
+      required: [class_id, first_name, dob, gender, guardian_name, guardian_phone]
+      properties:
+        branch_id: { type: string, format: uuid, description: "Required at the office" }
+        academic_year_id: { type: string, format: uuid }
+        enquiry_id: { type: string, format: uuid }
+        fee_minor: { type: integer, format: int64, minimum: 0 }
+        class_id: { type: string, format: uuid }
+        first_name: { type: string, maxLength: 80 }
+        last_name: { type: string, maxLength: 80 }
+        dob: { type: string, format: date }
+        gender: { type: string, enum: [male, female, other] }
+        previous_school: { type: string, maxLength: 160 }
+        guardian_name: { type: string, minLength: 2, maxLength: 120 }
+        guardian_relationship: { type: string, enum: [father, mother, guardian, grandparent, sibling, uncle, aunt, other] }
+        guardian_phone: { type: string, minLength: 5, maxLength: 30 }
+        guardian_email: { type: string, format: email }
+        address: { type: string, maxLength: 500 }
+        answers: { type: object, additionalProperties: true }
+    Application:
+      allOf:
+        - $ref: "#/components/schemas/ApplicationInput"
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            branch_name: { type: string }
+            year_name: { type: string }
+            class_name: { type: string }
+            application_no: { type: string }
+            source: { type: string, enum: [office, online] }
+            status: { type: string, enum: [submitted, test_scheduled, accepted, waitlisted, rejected, enrolled, withdrawn] }
+            test_at: { type: string, format: date-time, nullable: true }
+            test_venue: { type: string, nullable: true }
+            test_score: { type: number, nullable: true }
+            test_max: { type: number, nullable: true }
+            test_remarks: { type: string, nullable: true }
+            fee_paid_at: { type: string, format: date-time, nullable: true }
+            fee_reference: { type: string, nullable: true }
+            decision_note: { type: string, nullable: true }
+            decided_at: { type: string, format: date-time, nullable: true }
+            decided_by_name: { type: string }
+            offer_expires_on: { type: string, format: date, nullable: true }
+            student_id: { type: string, format: uuid, nullable: true }
+            admission_no: { type: string }
+            enrolled_at: { type: string, format: date-time, nullable: true }
+    AdmissionForm:
+      type: object
+      properties:
+        branch_id: { type: string, format: uuid, readOnly: true }
+        branch_code: { type: string, readOnly: true }
+        academic_year_id: { type: string, format: uuid, nullable: true }
+        is_open: { type: boolean }
+        class_ids: { type: array, items: { type: string, format: uuid } }
+        intro: { type: string, maxLength: 4000 }
+        application_fee_minor: { type: integer, format: int64, minimum: 0 }
+        fields: { type: array, maxItems: 20, items: { type: object, required: [key, label, type], properties: { key: { type: string, pattern: "^[a-z0-9_]{1,40}$" }, label: { type: string }, type: { type: string, enum: [text, textarea, number, date, select, checkbox] }, required: { type: boolean }, options: { type: array, items: { type: string } } } } }
+        closes_on: { type: string, format: date, nullable: true }
+        updated_at: { type: string, format: date-time, readOnly: true, nullable: true }
     Announcement:
       allOf:
         - { $ref: "#/components/schemas/AnnouncementSummary" }

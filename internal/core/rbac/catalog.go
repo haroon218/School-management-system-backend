@@ -92,4 +92,10 @@ var Catalog = []Def{
 	{Code: "comms.announcement.manage", Module: "comms", Description: "Create, publish and archive notices"},
 	{Code: "comms.template.manage", Module: "comms", Description: "Edit notification templates"},
 	{Code: "comms.delivery.view", Module: "comms", Description: "View the email/SMS delivery log"},
+	// M05 Admissions (2.6)
+	{Code: "admissions.enquiry.manage", Module: "admissions", Description: "Log and follow up admission enquiries"},
+	{Code: "admissions.application.view", Module: "admissions", Description: "View admission applications and seat availability"},
+	{Code: "admissions.application.manage", Module: "admissions", Description: "Enter applications, schedule tests and record scores and fees"},
+	{Code: "admissions.application.decide", Module: "admissions", Description: "Accept, waitlist or reject applications and enrol accepted applicants"},
+	{Code: "admissions.setup.manage", Module: "admissions", Description: "Configure the online application form"},
 }

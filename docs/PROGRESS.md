@@ -4,7 +4,7 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 2 · 2.6 Admissions pipeline (M05)**: enquiry → application → entrance test → offer → admit (admit reuses `students` admission through a consumer interface). Read `docs/product/MODULES.md ## M05` + `docs/DATABASE.md ## M05`. Also pending: the M04 year-end promotion wizard (applies `/exams/aggregations/{id}/promotion` suggestions); fees still default issue/overdue dates to the UTC date (use `clock.DateIn`); comms follow-ups (fee-due reminders, push, WhatsApp, real SMS gateway, messaging threads). Frontend: F2.5 Communication screens can build against 2.5.
+**Phase 2 · 2.7 Documents & certificates (M22)**: certificate templates (bonafide, leaving/transfer, character), numbering from the `certificate` sequence, issue log, PDF via `core/pdf`, student documents on `files`. Read `docs/product/MODULES.md ## M22` + `docs/DATABASE.md ## M22`. Also pending: the M04 year-end promotion wizard (applies `/exams/aggregations/{id}/promotion` suggestions); fees still default issue/overdue dates to the UTC date (use `clock.DateIn`); comms follow-ups (fee-due reminders, push, WhatsApp, real SMS gateway, messaging threads). Frontend: F2.6 Admissions screens can build against 2.6.
 
 ## Status by phase
 
@@ -50,7 +50,7 @@
 | 2.3 | Exams: exam types, schedules, marks entry (per subject/component), grading | M10 | ✅ |
 | 2.4 | Results & report cards (PDF via Gotenberg), co-scholastic grades, promotion suggestions | M10 | ✅ |
 | 2.5 | Communication: notices, SMS/email/push outbox, templates, parent notifications | M12 | ✅ (push/WhatsApp/fee-due later) |
-| 2.6 | Admissions pipeline: enquiry → application → test → offer → admit | M05 | ⬜ |
+| 2.6 | Admissions pipeline: enquiry → application → test → offer → admit | M05 | ✅ (notifications/uploads later) |
 | 2.7 | Documents & certificates (templates, numbering, student documents on files) | M22 | ⬜ |
 
 ### Phase 3+ — see `docs/product/PRODUCT_PLAN.md §5`
@@ -84,6 +84,7 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/announcements` (+ `/lookups`, `/audience-count`, `/{id}`, publish/archive, `/receipts`), `/my/notices` (+ `/{id}`, `/acknowledge`, `/attachments/{fileId}`), `/my/notifications` (+ `/unread`, `/read-all`, `/{id}/read`), `/notification-templates`, `/notification-deliveries` (+ `/stats`) (comms)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 2.6 Admissions (M05): migration 00023 (`admission_enquiries`, `enquiry_followups`, `admission_form_configs`, `admission_applications`; 5 `admissions.*` permissions, receptionist gets enquiry + application view/manage), module `admissions`: enquiries CRUD + status + follow-ups (due filter), applications (office + online, `application` numbers, duplicate check, enquiry link), test/score/fee/decision (seat check, `class_full`)/withdraw, enrolment via `students.AdmitInTx` (guardian reuse by phone), seats, summary, lookups, per-branch online form config + public form/apply. D039. OpenAPI 0.17.0. Unit + integration tests green.
 - 2026-12-04 — Notices return `readers` (recipients with a portal account) so read/ack percentages exclude email/SMS-only guardians.
 - 2026-12-04 — Notice attachments: files owner type `announcement` (upload comms.announcement.manage, view comms.announcement.view, PDF/images ≤ 10 MB); notices only accept ready `announcement` files; recipients download via `GET /my/notices/{id}/attachments/{fileId}`; attached files can't be deleted (409 `file_in_use`). OpenAPI 0.16.2.
 - 2026-12-04 — Comms composer support: `GET /announcements/lookups` (staff roles, active-year sections, sms_enabled) and `POST /announcements/audience-count` (people / in-app / email / SMS reach) under `comms.announcement.manage`, so branch admins can target audiences without iam/academics permissions. OpenAPI 0.16.1.

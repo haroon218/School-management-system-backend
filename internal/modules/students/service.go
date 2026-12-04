@@ -2,6 +2,7 @@ package students
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
 	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
+	"github.com/haroon218/school-management-system-backend/internal/core/validate"
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
 )
 
@@ -425,4 +427,27 @@ func (s *Service) ArchiveStudent(ctx context.Context, p *auth.Principal, id uuid
 		return s.audit(ctx, tx, p, "students.student.archive", "student", id, &cur.BranchID,
 			map[string]any{"admission_no": cur.AdmissionNo, "full_name": cur.FullName}, nil, m)
 	})
+}
+
+// AdmitInTx admits a student from a body shaped like POST /students, inside the caller's transaction, with the
+// same rules as CreateStudent (used by Admissions to enrol an accepted applicant). It returns the student id
+// and admission number.
+func (s *Service) AdmitInTx(ctx context.Context, tx pgx.Tx, p *auth.Principal, body []byte) (uuid.UUID, string, error) {
+	var in studentRequest
+	if err := json.Unmarshal(body, &in); err != nil {
+		return uuid.Nil, "", apperr.Internal(err)
+	}
+	if err := validate.Struct(in); err != nil {
+		return uuid.Nil, "", err
+	}
+	q := sqlc.New(tx)
+	id, err := s.admit(ctx, tx, q, p, in)
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	st, err := loadProfile(ctx, q, p, id)
+	if err != nil {
+		return uuid.Nil, "", err
+	}
+	return id, st.AdmissionNo, nil
 }

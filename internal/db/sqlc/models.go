@@ -26,6 +26,88 @@ type AcademicYear struct {
 	UpdatedAt time.Time   `json:"updated_at"`
 }
 
+type AdmissionApplication struct {
+	ID                   uuid.UUID   `json:"id"`
+	TenantID             uuid.UUID   `json:"tenant_id"`
+	BranchID             uuid.UUID   `json:"branch_id"`
+	AcademicYearID       uuid.UUID   `json:"academic_year_id"`
+	ClassID              uuid.UUID   `json:"class_id"`
+	EnquiryID            *uuid.UUID  `json:"enquiry_id"`
+	ApplicationNo        string      `json:"application_no"`
+	Source               string      `json:"source"`
+	FirstName            string      `json:"first_name"`
+	LastName             string      `json:"last_name"`
+	Dob                  pgtype.Date `json:"dob"`
+	Gender               string      `json:"gender"`
+	PreviousSchool       *string     `json:"previous_school"`
+	GuardianName         string      `json:"guardian_name"`
+	GuardianRelationship string      `json:"guardian_relationship"`
+	GuardianPhone        string      `json:"guardian_phone"`
+	GuardianEmail        *string     `json:"guardian_email"`
+	Address              *string     `json:"address"`
+	Answers              []byte      `json:"answers"`
+	Status               string      `json:"status"`
+	TestAt               *time.Time  `json:"test_at"`
+	TestVenue            *string     `json:"test_venue"`
+	TestScore            *int32      `json:"test_score"`
+	TestMax              *int32      `json:"test_max"`
+	TestRemarks          *string     `json:"test_remarks"`
+	FeeMinor             int64       `json:"fee_minor"`
+	FeePaidAt            *time.Time  `json:"fee_paid_at"`
+	FeeReference         *string     `json:"fee_reference"`
+	DecisionNote         *string     `json:"decision_note"`
+	DecidedAt            *time.Time  `json:"decided_at"`
+	DecidedBy            *uuid.UUID  `json:"decided_by"`
+	OfferExpiresOn       pgtype.Date `json:"offer_expires_on"`
+	StudentID            *uuid.UUID  `json:"student_id"`
+	EnrolledAt           *time.Time  `json:"enrolled_at"`
+	CreatedBy            *uuid.UUID  `json:"created_by"`
+	UpdatedBy            *uuid.UUID  `json:"updated_by"`
+	CreatedAt            time.Time   `json:"created_at"`
+	UpdatedAt            time.Time   `json:"updated_at"`
+}
+
+type AdmissionEnquiry struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID *uuid.UUID  `json:"academic_year_id"`
+	ClassID        *uuid.UUID  `json:"class_id"`
+	StudentName    string      `json:"student_name"`
+	Dob            pgtype.Date `json:"dob"`
+	Gender         *string     `json:"gender"`
+	GuardianName   string      `json:"guardian_name"`
+	Phone          string      `json:"phone"`
+	Email          *string     `json:"email"`
+	Source         string      `json:"source"`
+	Status         string      `json:"status"`
+	LostReason     *string     `json:"lost_reason"`
+	AssignedTo     *uuid.UUID  `json:"assigned_to"`
+	NextFollowUp   pgtype.Date `json:"next_follow_up"`
+	LastContactAt  *time.Time  `json:"last_contact_at"`
+	Notes          *string     `json:"notes"`
+	ApplicationID  *uuid.UUID  `json:"application_id"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
+type AdmissionFormConfig struct {
+	ID                  uuid.UUID   `json:"id"`
+	TenantID            uuid.UUID   `json:"tenant_id"`
+	BranchID            uuid.UUID   `json:"branch_id"`
+	AcademicYearID      *uuid.UUID  `json:"academic_year_id"`
+	IsOpen              bool        `json:"is_open"`
+	ClassIds            []uuid.UUID `json:"class_ids"`
+	Intro               string      `json:"intro"`
+	ApplicationFeeMinor int64       `json:"application_fee_minor"`
+	Fields              []byte      `json:"fields"`
+	ClosesOn            pgtype.Date `json:"closes_on"`
+	UpdatedBy           *uuid.UUID  `json:"updated_by"`
+	CreatedAt           time.Time   `json:"created_at"`
+	UpdatedAt           time.Time   `json:"updated_at"`
+}
+
 type Announcement struct {
 	ID          uuid.UUID   `json:"id"`
 	TenantID    uuid.UUID   `json:"tenant_id"`
@@ -359,6 +441,18 @@ type Employee struct {
 	CreatedAt        time.Time   `json:"created_at"`
 	UpdatedAt        time.Time   `json:"updated_at"`
 	DeletedAt        *time.Time  `json:"deleted_at"`
+}
+
+type EnquiryFollowup struct {
+	ID        uuid.UUID  `json:"id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	EnquiryID uuid.UUID  `json:"enquiry_id"`
+	At        time.Time  `json:"at"`
+	Mode      string     `json:"mode"`
+	Note      string     `json:"note"`
+	ByUserID  *uuid.UUID `json:"by_user_id"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
 }
 
 type Enrollment struct {
