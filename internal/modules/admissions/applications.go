@@ -709,20 +709,28 @@ func (s *Service) Summary(ctx context.Context, p *auth.Principal, branchID uuid.
 	return out, err
 }
 
-// Lookups are the pickers of the admissions screens.
+// Lookups are the pickers of the admissions screens, plus the online form's questions and fee for office entry.
 type Lookups struct {
-	AcademicYear *Named  `json:"academic_year"`
-	Classes      []Named `json:"classes"`
-	Staff        []Named `json:"staff"`
+	AcademicYear        *Named      `json:"academic_year"`
+	Classes             []Named     `json:"classes"`
+	Staff               []Named     `json:"staff"`
+	Fields              []FormField `json:"fields"`
+	ApplicationFeeMinor int64       `json:"application_fee_minor"`
 }
 
 // Lookups returns a branch's active year, classes and the staff enquiries can be assigned to.
 func (s *Service) Lookups(ctx context.Context, p *auth.Principal, branchID uuid.UUID) (Lookups, error) {
-	out := Lookups{Classes: []Named{}, Staff: []Named{}}
+	out := Lookups{Classes: []Named{}, Staff: []Named{}, Fields: []FormField{}}
 	err := s.tx(ctx, p, func(ctx context.Context, _ pgx.Tx, q *sqlc.Queries) error {
-		if _, err := s.branch(ctx, q, p, branchID); err != nil {
+		b, err := s.branch(ctx, q, p, branchID)
+		if err != nil {
 			return err
 		}
+		form, err := getForm(ctx, q, p.TenantID, b)
+		if err != nil {
+			return err
+		}
+		out.Fields, out.ApplicationFeeMinor = form.Fields, form.ApplicationFeeMinor
 		if y, err := q.AdmActiveYear(ctx, sqlc.AdmActiveYearParams{TenantID: p.TenantID, BranchID: branchID}); err == nil {
 			out.AcademicYear = &Named{ID: y.ID, Name: y.Name}
 		} else if !database.IsNoRows(err) {

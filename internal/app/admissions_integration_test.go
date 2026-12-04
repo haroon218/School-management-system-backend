@@ -254,6 +254,14 @@ func TestAdmissions(t *testing.T) {
 		Applications map[string]int
 	}
 	expect(t, a.do("GET", "/admissions/summary?branch_id="+branch.String(), recTok, nil, &sum), 200, "summary")
+	var lk struct {
+		Fields []struct{ Key string }
+		Fee    int64 `json:"application_fee_minor"`
+	}
+	expect(t, a.do("GET", "/admissions/lookups?branch_id="+branch.String(), recTok, nil, &lk), 200, "lookups with form")
+	if len(lk.Fields) != 2 || lk.Fee != 50000 {
+		t.Fatalf("lookups form: %+v", lk)
+	}
 	if sum.Enquiries["applied"] != 1 || sum.Applications["enrolled"] != 2 || sum.Applications["withdrawn"] != 1 {
 		t.Fatalf("summary: %+v", sum)
 	}
