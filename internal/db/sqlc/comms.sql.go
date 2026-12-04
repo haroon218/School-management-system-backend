@@ -396,6 +396,27 @@ func (q *Queries) CommFeedItem(ctx context.Context, arg CommFeedItemParams) (Com
 	return i, err
 }
 
+const commFileKey = `-- name: CommFileKey :one
+SELECT bucket_key, file_name FROM files WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL AND status = 'ready'
+`
+
+type CommFileKeyParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type CommFileKeyRow struct {
+	BucketKey string `json:"bucket_key"`
+	FileName  string `json:"file_name"`
+}
+
+func (q *Queries) CommFileKey(ctx context.Context, arg CommFileKeyParams) (CommFileKeyRow, error) {
+	row := q.db.QueryRow(ctx, commFileKey, arg.TenantID, arg.ID)
+	var i CommFileKeyRow
+	err := row.Scan(&i.BucketKey, &i.FileName)
+	return i, err
+}
+
 const commFiles = `-- name: CommFiles :many
 SELECT id, file_name, mime, size_bytes FROM files
 WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
@@ -441,6 +462,7 @@ func (q *Queries) CommFiles(ctx context.Context, arg CommFilesParams) ([]CommFil
 const commFilesExist = `-- name: CommFilesExist :one
 SELECT count(*) FROM files
 WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL
+  AND owner_type = 'announcement' AND status = 'ready'
 `
 
 type CommFilesExistParams struct {

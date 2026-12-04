@@ -32,6 +32,8 @@ var ownerTypes = map[string]ownerType{
 	"employee_photo":    {"hr.employee.manage", "hr.employee.view", 2 * mb, imageTypes},
 	"import":            {"students.student.export", "students.student.export", 5 * mb, []string{"text/csv", "application/vnd.ms-excel"}},
 	"school_logo":       {"school.profile.update", "school.branch.view", 1 * mb, imageTypes},
+	// Recipients download notice attachments through /my/notices/{id}/attachments/{fileId}.
+	"announcement": {"comms.announcement.manage", "comms.announcement.view", 10 * mb, docTypes},
 }
 
 // uploadPerms / viewPerms are the any-of route guards; the service then checks the owner type's own permission.

@@ -17,7 +17,7 @@ type Module struct {
 
 // New builds the module.
 func New(d deps.Deps) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, jobs: d.Jobs, mailer: d.Mailer, sms: d.SMS}
+	svc := &Service{db: d.DB, clock: d.Clock, jobs: d.Jobs, mailer: d.Mailer, sms: d.SMS, store: d.Storage}
 	jobs.Register(d.Jobs, &deliverWorker{svc: svc})
 	jobs.Register(d.Jobs, &publishWorker{svc: svc})
 	return &Module{Service: svc, h: &handler{svc: svc}}
@@ -47,6 +47,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.Get("/notices", m.h.feed)
 		r.Get("/notices/{id}", m.h.feedItem)
 		r.Post("/notices/{id}/acknowledge", m.h.acknowledge)
+		r.Get("/notices/{id}/attachments/{fileId}", m.h.attachment)
 		r.Get("/notifications", m.h.inbox)
 		r.Get("/notifications/unread", m.h.unread)
 		r.Post("/notifications/read-all", m.h.readAll)

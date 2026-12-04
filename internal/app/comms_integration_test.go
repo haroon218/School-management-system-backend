@@ -92,7 +92,12 @@ func TestCommunication(t *testing.T) {
 	teacherTok, _ := a.inviteAndAccept(tok, "teacher@comms.test", a.roles(tok)["teacher"].ID)
 
 	// ── Notices ──
-	notice := map[string]any{
+	var up uploadDTO
+	expect(t, a.do("POST", "/files/uploads", tok, map[string]any{"owner_type": "announcement", "file_name": "sports.pdf",
+		"mime": "application/pdf", "size_bytes": 500}, &up), 201, "upload attachment")
+	a.store.Put(strings.TrimPrefix(up.Upload.URL, "memory://put/"), 500)
+	expect(t, a.do("POST", "/files/"+up.File.ID.String()+"/complete", tok, nil, nil), 200, "complete attachment")
+	notice := map[string]any{"attachments": []uuid.UUID{up.File.ID},
 		"branch_id": branch, "title": "Sports day", "body": "Sports day is on Friday.\nWear house colours.",
 		"audience": map[string]any{"all_staff": true, "section_ids": []uuid.UUID{secA.ID}},
 		"channels": []string{"email", "sms"}, "requires_ack": true,
@@ -169,6 +174,17 @@ func TestCommunication(t *testing.T) {
 	expect(t, a.do("GET", "/my/notices/"+n.ID.String(), teacherTok, nil, nil), 200, "open notice")
 	expect(t, a.do("POST", "/my/notices/"+n.ID.String()+"/acknowledge", teacherTok, nil, nil), 200, "acknowledge")
 	expect(t, a.do("GET", "/my/notices/"+uuid.NewString(), teacherTok, nil, nil), 404, "someone else's notice")
+	var link struct {
+		URL      string
+		FileName string `json:"file_name"`
+	}
+	att := "/my/notices/" + n.ID.String() + "/attachments/"
+	expect(t, a.do("GET", att+up.File.ID.String(), teacherTok, nil, &link), 200, "download attachment")
+	if !strings.HasPrefix(link.URL, "memory://get/") || link.FileName != "sports.pdf" {
+		t.Fatalf("attachment link: %+v", link)
+	}
+	expect(t, a.do("GET", att+uuid.NewString(), teacherTok, nil, nil), 404, "not an attachment")
+	expect(t, a.do("DELETE", "/files/"+up.File.ID.String(), tok, nil, nil), 409, "attached file can't be deleted")
 	var inbox []struct {
 		ID       uuid.UUID
 		EventKey string `json:"event_key"`

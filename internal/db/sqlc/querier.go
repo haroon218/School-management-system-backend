@@ -87,6 +87,7 @@ type Querier interface {
 	CommDeliveryStats(ctx context.Context, arg CommDeliveryStatsParams) ([]CommDeliveryStatsRow, error)
 	CommFeed(ctx context.Context, arg CommFeedParams) ([]CommFeedRow, error)
 	CommFeedItem(ctx context.Context, arg CommFeedItemParams) (CommFeedItemRow, error)
+	CommFileKey(ctx context.Context, arg CommFileKeyParams) (CommFileKeyRow, error)
 	CommFiles(ctx context.Context, arg CommFilesParams) ([]CommFilesRow, error)
 	CommFilesExist(ctx context.Context, arg CommFilesExistParams) (int64, error)
 	CommFinishDelivery(ctx context.Context, arg CommFinishDeliveryParams) error
@@ -237,7 +238,7 @@ type Querier interface {
 	// M07 Fees & Billing.
 	// ── Lookups in other modules' tables (read-only, D022) ─────────────────
 	FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow, error)
-	// A file attached to a student document or used as the school logo can't be deleted from here.
+	// A file attached to a student document or a notice, or used as the school logo, can't be deleted from here.
 	FileReferenced(ctx context.Context, arg FileReferencedParams) (bool, error)
 	FinishImportStep(ctx context.Context, arg FinishImportStepParams) error
 	FinishInvoiceBatch(ctx context.Context, arg FinishInvoiceBatchParams) error

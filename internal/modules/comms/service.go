@@ -20,6 +20,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
 	"github.com/haroon218/school-management-system-backend/internal/core/sms"
+	"github.com/haroon218/school-management-system-backend/internal/core/storage"
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
 )
 
@@ -30,6 +31,7 @@ type Service struct {
 	jobs   *jobs.Queue
 	mailer mailer.Mailer
 	sms    sms.Sender
+	store  storage.Storage
 }
 
 const (

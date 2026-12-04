@@ -5,7 +5,11 @@ SELECT name, timezone FROM tenants WHERE id = @tenant_id;
 
 -- name: CommFilesExist :one
 SELECT count(*) FROM files
-WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL;
+WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND deleted_at IS NULL
+  AND owner_type = 'announcement' AND status = 'ready';
+
+-- name: CommFileKey :one
+SELECT bucket_key, file_name FROM files WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL AND status = 'ready';
 
 -- name: CommFiles :many
 SELECT id, file_name, mime, size_bytes FROM files

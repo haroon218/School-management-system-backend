@@ -13,6 +13,7 @@ UPDATE files SET status = 'ready' WHERE tenant_id = @tenant_id AND id = @id AND 
 UPDATE files SET deleted_at = now() WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
 
 -- name: FileReferenced :one
--- A file attached to a student document or used as the school logo can't be deleted from here.
-SELECT (EXISTS (SELECT 1 FROM student_documents WHERE tenant_id = @tenant_id AND file_id = @id)
-    OR EXISTS (SELECT 1 FROM tenants WHERE id = @tenant_id AND logo_file_id = @id))::boolean AS used;
+-- A file attached to a student document or a notice, or used as the school logo, can't be deleted from here.
+SELECT (EXISTS (SELECT 1 FROM student_documents sd WHERE sd.tenant_id = @tenant_id::uuid AND sd.file_id = @id::uuid)
+    OR EXISTS (SELECT 1 FROM announcements an WHERE an.tenant_id = @tenant_id::uuid AND @id::uuid = ANY(an.attachments))
+    OR EXISTS (SELECT 1 FROM tenants t WHERE t.id = @tenant_id::uuid AND t.logo_file_id = @id::uuid))::boolean AS used;

@@ -2,12 +2,23 @@ package comms
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
+	"github.com/haroon218/school-management-system-backend/internal/core/database"
+	"github.com/haroon218/school-management-system-backend/internal/core/storage"
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
+)
+
+var (
+	errFile    = apperr.NotFound("File")
+	errStorage = apperr.Unavailable("storage_unavailable", "File storage is not configured on this server.")
 )
 
 // LookupRole is a staff role a notice can target.
@@ -99,4 +110,45 @@ func (s *Service) CountAudience(ctx context.Context, p *auth.Principal, branchID
 		return err
 	})
 	return out, err
+}
+
+// AttachmentLink is a short-lived download link for a notice attachment.
+type AttachmentLink struct {
+	FileName  string    `json:"file_name"`
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+const attachmentTTL = 5 * time.Minute
+
+// Attachment lets a recipient download a file attached to a notice they received.
+func (s *Service) Attachment(ctx context.Context, p *auth.Principal, noticeID, fileID uuid.UUID) (AttachmentLink, error) {
+	var key, name string
+	err := s.tx(ctx, p, func(ctx context.Context, _ pgx.Tx, q *sqlc.Queries) error {
+		item, err := q.CommFeedItem(ctx, sqlc.CommFeedItemParams{TenantID: p.TenantID, UserID: p.UserID, ID: noticeID})
+		if database.IsNoRows(err) {
+			return errAnnouncement
+		} else if err != nil {
+			return err
+		}
+		if !slices.Contains(item.Attachments, fileID) {
+			return errFile
+		}
+		f, err := q.CommFileKey(ctx, sqlc.CommFileKeyParams{TenantID: p.TenantID, ID: fileID})
+		if database.IsNoRows(err) {
+			return errFile
+		}
+		key, name = f.BucketKey, f.FileName
+		return err
+	})
+	if err != nil {
+		return AttachmentLink{}, err
+	}
+	url, err := s.store.PresignGet(ctx, key, name, attachmentTTL)
+	if errors.Is(err, storage.ErrDisabled) {
+		return AttachmentLink{}, errStorage
+	} else if err != nil {
+		return AttachmentLink{}, err
+	}
+	return AttachmentLink{FileName: name, URL: url, ExpiresAt: s.clock.Now().UTC().Add(attachmentTTL)}, nil
 }

@@ -258,6 +258,21 @@ func (h *handler) acknowledge(w http.ResponseWriter, r *http.Request) {
 	reply(w, r, http.StatusOK, out, err)
 }
 
+func (h *handler) attachment(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "Notice")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	fileID, err := uuid.Parse(chi.URLParam(r, "fileId"))
+	if err != nil {
+		httpx.Error(w, r, apperr.NotFound("File"))
+		return
+	}
+	out, err := h.svc.Attachment(r.Context(), auth.MustPrincipal(r.Context()), id, fileID)
+	reply(w, r, http.StatusOK, out, err)
+}
+
 func (h *handler) inbox(w http.ResponseWriter, r *http.Request) {
 	page, err := httpx.ParsePage(r)
 	if err != nil {

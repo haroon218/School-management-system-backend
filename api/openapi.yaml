@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.16.1
+  version: 0.16.2
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -2636,7 +2636,7 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/AnnouncementSummary" } } } } } } }
     post:
       tags: [comms]
-      summary: "Create a draft notice. channels ⊆ {email, sms} (in-app always); attachments are ready announcement files (comms.announcement.manage). 422 validation, 403 branch_scope"
+      summary: "Create a draft notice. channels ⊆ {email, sms} (in-app always); attachments are ready `announcement` files (owner_type announcement: comms.announcement.manage uploads, PDF/images ≤ 10 MB) (comms.announcement.manage). 422 validation, 403 branch_scope"
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AnnouncementInput" } } } }
       responses:
         "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Announcement" } } } } } }
@@ -2720,6 +2720,15 @@ paths:
       parameters: [{ $ref: "#/components/parameters/ID" }]
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/FeedItem" } } } } } }
+  /api/v1/my/notices/{id}/attachments/{fileId}:
+    get:
+      tags: [comms]
+      summary: "A 5-minute download link {file_name, url, expires_at} for a file attached to a notice the caller received. 404 otherwise; 503 storage_unavailable"
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: fileId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK }
   /api/v1/my/notifications:
     get:
       tags: [comms]
