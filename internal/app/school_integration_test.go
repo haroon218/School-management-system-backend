@@ -26,11 +26,12 @@ type branchDTO struct {
 }
 
 type yearDTO struct {
-	ID       uuid.UUID
-	BranchID uuid.UUID `json:"branch_id"`
-	Name     string
-	Status   string
-	Terms    []struct {
+	ID        uuid.UUID
+	BranchID  uuid.UUID `json:"branch_id"`
+	Name      string
+	Status    string
+	StartDate string `json:"start_date"`
+	Terms     []struct {
 		Name     string
 		Sequence int
 	}

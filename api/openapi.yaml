@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.9.0
+  version: 0.10.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1273,6 +1273,122 @@ paths:
         "202": { description: Committing, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Import" } } } } } }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/fee-heads:
+    get:
+      tags: [fees]
+      summary: Fee heads (fees.setup.view)
+      responses:
+        "200": { description: Heads, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/FeeHead" } } } } } } }
+    post:
+      tags: [fees]
+      summary: Add a fee head; tenant-wide admins only (fees.setup.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/FeeHeadInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/FeeHead" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/fee-heads/defaults:
+    post:
+      tags: [fees]
+      summary: Add the standard fee heads that are missing (idempotent, by code) and return all heads (fees.setup.manage)
+      responses:
+        "200": { description: Heads, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/FeeHead" } } } } } } }
+  /api/v1/fee-heads/{id}:
+    patch:
+      tags: [fees]
+      summary: Update a fee head (fees.setup.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/FeeHeadInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/FeeHead" } } } } } }
+    delete:
+      tags: [fees]
+      summary: Archive a fee head no structure uses (409 fee_head_in_use) (fees.setup.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Archived }
+  /api/v1/fee-structures:
+    get:
+      tags: [fees]
+      summary: Fee structures (fees.setup.view)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+        - { name: class_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Structures, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/FeeStructureSummary" } } } } } } }
+    post:
+      tags: [fees]
+      summary: Add a fee structure for a class and year (fees.setup.manage)
+      description: One structure per (year, class, student_category); category NULL is the class default (409 fee_structure_exists). Closed years are read-only (422 year_closed).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch_id, academic_year_id, class_id, name]
+              properties:
+                branch_id: { type: string, format: uuid }
+                academic_year_id: { type: string, format: uuid }
+                class_id: { type: string, format: uuid }
+                student_category: { type: string, description: e.g. new_admission (normalised to snake_case) }
+                name: { type: string }
+                is_active: { type: boolean, default: true }
+                lines: { type: array, items: { $ref: "#/components/schemas/FeeLineInput" } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/FeeStructure" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/fee-structures/{id}:
+    get:
+      tags: [fees]
+      summary: Structure with lines, annual total and installment plans (fees.setup.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Structure, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/FeeStructure" } } } } } }
+    patch:
+      tags: [fees]
+      summary: Rename, re-categorise ("" = default) or (de)activate (fees.setup.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, student_category: { type: string }, is_active: { type: boolean } } } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/FeeStructure" } } } } } }
+    delete:
+      tags: [fees]
+      summary: Delete a structure with its lines and plans (fees.setup.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+  /api/v1/fee-structures/{id}/lines:
+    put:
+      tags: [fees]
+      summary: Replace the lines; matched by fee head so line IDs stay stable (fees.setup.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { lines: { type: array, items: { $ref: "#/components/schemas/FeeLineInput" } } } } } } }
+      responses:
+        "200": { description: Structure, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/FeeStructure" } } } } } }
+  /api/v1/fee-structures/{id}/installment-plans:
+    post:
+      tags: [fees]
+      summary: Add an installment plan (fees.setup.manage)
+      description: Percentages (max 2 decimals) must add up to exactly 100; due dates inside the year and increasing. Amounts split the annual total, the remainder going to the last installment. is_default moves the default flag.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/InstallmentPlanInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InstallmentPlan" } } } } } }
+  /api/v1/installment-plans/{id}:
+    patch:
+      tags: [fees]
+      summary: Update an installment plan (fees.setup.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/InstallmentPlanInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InstallmentPlan" } } } } } }
+    delete:
+      tags: [fees]
+      summary: Delete an installment plan (fees.setup.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -1300,6 +1416,98 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    FeeHeadInput:
+      type: object
+      properties:
+        name: { type: string }
+        code: { type: string, description: Upper-cased; spaces/dashes become _ }
+        frequency: { type: string, enum: [one_time, monthly, quarterly, term, yearly] }
+        is_refundable: { type: boolean }
+        is_taxable: { type: boolean }
+        gl_account_id: { type: string, format: uuid }
+        sort: { type: integer }
+    FeeHead:
+      allOf:
+        - $ref: "#/components/schemas/FeeHeadInput"
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+    FeeLineInput:
+      type: object
+      required: [fee_head_id, amount_minor]
+      properties:
+        fee_head_id: { type: string, format: uuid }
+        amount_minor: { type: integer, format: int64, minimum: 0 }
+        frequency: { type: string, enum: [one_time, monthly, quarterly, term, yearly], description: Defaults to the head's }
+        applicable_months: { type: array, items: { type: integer, minimum: 1, maximum: 12 }, description: Monthly lines only; empty = all 12 }
+        due_day: { type: integer, minimum: 1, maximum: 28 }
+    FeeStructureSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid }
+        class_id: { type: string, format: uuid }
+        class_name: { type: string }
+        student_category: { type: [string, "null"] }
+        name: { type: string }
+        is_active: { type: boolean }
+        line_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    FeeStructure:
+      allOf:
+        - $ref: "#/components/schemas/FeeStructureSummary"
+        - type: object
+          properties:
+            annual_total_minor: { type: integer, format: int64, description: Σ amount × times charged per year (term = the year's term count, min 1) }
+            lines:
+              type: array
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/FeeLineInput"
+                  - type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      fee_head_name: { type: string }
+                      fee_head_code: { type: string }
+                      annual_minor: { type: integer, format: int64 }
+            installment_plans: { type: array, items: { $ref: "#/components/schemas/InstallmentPlan" } }
+    InstallmentPlanInput:
+      type: object
+      properties:
+        name: { type: string }
+        is_default: { type: boolean }
+        installments:
+          type: array
+          items:
+            type: object
+            required: [label, due_date, percent]
+            properties:
+              label: { type: string }
+              due_date: { type: string, format: date }
+              percent: { type: number, description: Up to 2 decimals }
+    InstallmentPlan:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        fee_structure_id: { type: string, format: uuid }
+        name: { type: string }
+        is_default: { type: boolean }
+        installments:
+          type: array
+          items:
+            type: object
+            properties:
+              seq: { type: integer }
+              label: { type: string }
+              due_date: { type: string, format: date }
+              percent: { type: number }
+              amount_minor: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
     Import:
       type: object
       properties:

@@ -244,6 +244,52 @@ type FeatureFlag struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 }
 
+type FeeHead struct {
+	ID           uuid.UUID  `json:"id"`
+	TenantID     uuid.UUID  `json:"tenant_id"`
+	Name         string     `json:"name"`
+	Code         string     `json:"code"`
+	Frequency    string     `json:"frequency"`
+	IsRefundable bool       `json:"is_refundable"`
+	IsTaxable    bool       `json:"is_taxable"`
+	GlAccountID  *uuid.UUID `json:"gl_account_id"`
+	Sort         int32      `json:"sort"`
+	CreatedBy    *uuid.UUID `json:"created_by"`
+	UpdatedBy    *uuid.UUID `json:"updated_by"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+	DeletedAt    *time.Time `json:"deleted_at"`
+}
+
+type FeeStructure struct {
+	ID              uuid.UUID  `json:"id"`
+	TenantID        uuid.UUID  `json:"tenant_id"`
+	BranchID        uuid.UUID  `json:"branch_id"`
+	AcademicYearID  uuid.UUID  `json:"academic_year_id"`
+	ClassID         uuid.UUID  `json:"class_id"`
+	StudentCategory *string    `json:"student_category"`
+	Name            string     `json:"name"`
+	IsActive        bool       `json:"is_active"`
+	CreatedBy       *uuid.UUID `json:"created_by"`
+	UpdatedBy       *uuid.UUID `json:"updated_by"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+type FeeStructureLine struct {
+	ID               uuid.UUID `json:"id"`
+	TenantID         uuid.UUID `json:"tenant_id"`
+	FeeStructureID   uuid.UUID `json:"fee_structure_id"`
+	FeeHeadID        uuid.UUID `json:"fee_head_id"`
+	AmountMinor      int64     `json:"amount_minor"`
+	Frequency        string    `json:"frequency"`
+	ApplicableMonths []int16   `json:"applicable_months"`
+	DueDay           *int16    `json:"due_day"`
+	Sort             int32     `json:"sort"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
 type File struct {
 	ID         uuid.UUID  `json:"id"`
 	TenantID   uuid.UUID  `json:"tenant_id"`
@@ -316,6 +362,19 @@ type Import struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	FinishedAt     *time.Time `json:"finished_at"`
+}
+
+type InstallmentPlan struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	FeeStructureID uuid.UUID  `json:"fee_structure_id"`
+	Name           string     `json:"name"`
+	Installments   []byte     `json:"installments"`
+	IsDefault      bool       `json:"is_default"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	UpdatedBy      *uuid.UUID `json:"updated_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
 type NumberSequence struct {

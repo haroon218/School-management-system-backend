@@ -22,6 +22,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
 	"github.com/haroon218/school-management-system-backend/internal/modules/academics"
+	"github.com/haroon218/school-management-system-backend/internal/modules/fees"
 	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
 	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
@@ -121,6 +122,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		academics.New(d),
 		hr.New(d, numbersAdapter{schoolMod.Service}),
 		students.New(d, numbersAdapter{schoolMod.Service}),
+		fees.New(d),
 		platform.New(d, identityAdapter{iamMod.Service}, setupAdapter{schoolMod.Service}),
 	}
 	// Workers are registered by the constructors above; the River client is built once they all are.

@@ -4,9 +4,10 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 1 · 1.11 Fee heads, fee structures + lines, installment plans (M07)**: new `fees` module. Read
-`docs/product/MODULES.md ## M07` + `docs/DATABASE.md ## M07`. Money is int64 `*_minor`. Background jobs: register a
-River worker in the module constructor (`jobs.Register(d.Jobs, ...)`), enqueue with `d.Jobs.InsertTx` in the business tx.
+**Phase 1 · 1.12 Discount types + student discounts with approval (M07)**: in `fees` — discount_types (percentage|fixed,
+rules manual/sibling/staff_child/early_payment/category, cap), student_discounts (pending → approved by
+`fees.discount.approve`, validity, reason), stacking policy setting. Read `docs/product/MODULES.md ## M07` +
+`docs/DATABASE.md ## M07`. Percent values: reuse `parsePercent` (hundredths, no floats).
 
 ## Status by phase
 
@@ -36,7 +37,7 @@ River worker in the module constructor (`jobs.Register(d.Jobs, ...)`), enqueue w
 | 1.8 | Employees (basic), departments, designations | M06 | ✅ (+ M03 teacher assignments, class teachers) |
 | 1.9 | Students, guardians, student_guardians, enrollments, documents, search, 360° endpoint | M04 | ✅ (documents/electives/transfers API later) |
 | 1.10 | Student CSV import (validate → preview → commit job) | M04/M24 | ✅ (River job queue added) |
-| 1.11 | Fee heads, fee structures + lines, installment plans | M07 | ⬜ |
+| 1.11 | Fee heads, fee structures + lines, installment plans | M07 | ✅ |
 | 1.12 | Discount types (rules: sibling, staff child, manual) + student discounts with approval | M07 | ⬜ |
 | 1.13 | Invoice generation batch job (River), idempotent; invoice calc engine with unit tests | M07 | ⬜ |
 | 1.14 | Payments + FIFO allocation + receipts + credits; student/family ledger; fines | M07 | ⬜ |
@@ -50,7 +51,8 @@ River worker in the module constructor (`jobs.Register(d.Jobs, ...)`), enqueue w
 role_permissions, user_roles, refresh_tokens, auth_tokens, audit_logs, branches, academic_years, terms, settings,
 number_sequences, files, calendar_events, weekly_offs, buildings, rooms, departments, designations,
 class_levels, classes, sections, subjects, elective_groups, class_subjects, houses, employees, teacher_assignments, students, guardians, student_guardians, enrollments,
-student_electives, student_documents, student_transfers, imports` (+ River: `river_*`)
+student_electives, student_documents, student_transfers, imports, fee_heads, fee_structures,
+fee_structure_lines, installment_plans` (+ River: `river_*`)
 
 ## Implemented endpoints
 `GET /healthz`, `GET /readyz` ·
@@ -58,9 +60,11 @@ student_electives, student_documents, student_transfers, imports` (+ River: `riv
 `POST /auth/login|refresh|logout|switch-tenant|forgot-password|reset-password|accept-invite`, `GET /me`, `GET /public/invite` (iam) ·
 `/users` (list, get, invite, resend/cancel invite, roles, status), `/roles` CRUD, `/permissions`, `/audit-logs` (iam) ·
 school, academics, hr: see `api/openapi.yaml` ·
-`/students` (list/search, admit, 360°, patch, archive, enroll, link/unlink guardians), `/enrollments/{id}`, `/guardians`, `/students/imports` (+ `/{id}`, `/{id}/commit`) (students)
+`/students` (list/search, admit, 360°, patch, archive, enroll, link/unlink guardians), `/enrollments/{id}`, `/guardians`, `/students/imports` (+ `/{id}`, `/{id}/commit`) (students) ·
+`/fee-heads` (+ `/defaults`), `/fee-structures` (+ `/{id}/lines`, `/{id}/installment-plans`), `/installment-plans/{id}` (fees)
 
 ## Session log (newest first, one line each)
+- 2026-12-04 — 1.11 Fees setup: migration 00011 (fee_heads, fee_structures with NULLS NOT DISTINCT category override, fee_structure_lines, installment_plans), `fees` module: heads (+ idempotent defaults, tenant-wide only, in-use guard), structures with line upsert by head + annual totals, installment plans (percent in hundredths, exact integer split, single default). Closed years read-only.
 - 2026-12-04 — 1.10 CSV import: River job queue (`core/jobs`, River schema migrated by `migrations.Up` / `cmd/migrate`), migration 00010 `imports`, student import with header auto-mapping + aliases, day-first dates, guardian matching by phone, validation = dry run of the real admission in savepoints (rolled back), all-or-nothing commit job with skip_invalid. Error-report file waits for 1.16 uploads.
 - 2026-12-04 — 1.9 Students: migration 00009 (students, guardians, student_guardians, enrollments, electives, documents, transfers), `students` module — admission in one tx (sequence number, new/existing guardians with primary/fee-payer defaults, first enrollment with section capacity + roll checks), list with search (name/admission/guardian phone) + class/section/year filters, 360° view with siblings, guardian search/CRUD/link rules, placement changes. Admission-number template setting, electives, documents and transfers APIs still to do.
 - 2026-12-04 — 1.8 HR: migration 00008 (employees + deferred employee FKs, teacher_assignments), `hr` module (directory with search/filters/cursor, profile, status/exit), codes from number sequences via `numbersAdapter`; teacher assignments + class teacher in `academics`. Bank details encryption deferred (needs a KMS/key decision).

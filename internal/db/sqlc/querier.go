@@ -19,8 +19,10 @@ type Querier interface {
 	// ── Lookups into M02 (read-only; academics never writes school tables) ──
 	AcademicsYear(ctx context.Context, arg AcademicsYearParams) (AcademicsYearRow, error)
 	ActivateInvitedMembership(ctx context.Context, arg ActivateInvitedMembershipParams) (uuid.UUID, error)
+	ActiveFeeHeadIDs(ctx context.Context, arg ActiveFeeHeadIDsParams) ([]uuid.UUID, error)
 	ArchiveStudent(ctx context.Context, arg ArchiveStudentParams) error
 	ClassSubjectExists(ctx context.Context, arg ClassSubjectExistsParams) (bool, error)
+	ClearDefaultInstallmentPlan(ctx context.Context, arg ClearDefaultInstallmentPlanParams) error
 	ClearPrimaryContact(ctx context.Context, arg ClearPrimaryContactParams) error
 	ConsumeAuthToken(ctx context.Context, arg ConsumeAuthTokenParams) (uuid.UUID, error)
 	ConsumeInviteToken(ctx context.Context, tokenHash []byte) (ConsumeInviteTokenRow, error)
@@ -41,7 +43,11 @@ type Querier interface {
 	// Removes class subjects that are no longer in the curriculum.
 	DeleteClassSubjectsExcept(ctx context.Context, arg DeleteClassSubjectsExceptParams) error
 	DeleteElectiveGroupsExcept(ctx context.Context, arg DeleteElectiveGroupsExceptParams) error
+	DeleteFeeHead(ctx context.Context, arg DeleteFeeHeadParams) error
+	DeleteFeeStructure(ctx context.Context, arg DeleteFeeStructureParams) error
+	DeleteFeeStructureLinesExcept(ctx context.Context, arg DeleteFeeStructureLinesExceptParams) error
 	DeleteHouse(ctx context.Context, arg DeleteHouseParams) error
+	DeleteInstallmentPlan(ctx context.Context, arg DeleteInstallmentPlanParams) error
 	DeleteInvitedMembership(ctx context.Context, arg DeleteInvitedMembershipParams) (int64, error)
 	DeleteMemberRoles(ctx context.Context, arg DeleteMemberRolesParams) error
 	DeleteRole(ctx context.Context, arg DeleteRoleParams) (int64, error)
@@ -54,6 +60,12 @@ type Querier interface {
 	DeleteWeeklyOffs(ctx context.Context, arg DeleteWeeklyOffsParams) error
 	EmailExists(ctx context.Context, email *string) (bool, error)
 	ExpireInviteTokens(ctx context.Context, arg ExpireInviteTokensParams) error
+	FeeHeadInUse(ctx context.Context, arg FeeHeadInUseParams) (bool, error)
+	FeesClassBranch(ctx context.Context, arg FeesClassBranchParams) (uuid.UUID, error)
+	FeesTermCount(ctx context.Context, arg FeesTermCountParams) (int32, error)
+	// M07 Fees & Billing.
+	// ── Lookups in other modules' tables (read-only, D022) ─────────────────
+	FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow, error)
 	FinishImportStep(ctx context.Context, arg FinishImportStepParams) error
 	GetAcademicYear(ctx context.Context, arg GetAcademicYearParams) (GetAcademicYearRow, error)
 	GetActiveAcademicYear(ctx context.Context, arg GetActiveAcademicYearParams) (GetActiveAcademicYearRow, error)
@@ -66,10 +78,13 @@ type Querier interface {
 	GetDesignation(ctx context.Context, arg GetDesignationParams) (GetDesignationRow, error)
 	GetEmployee(ctx context.Context, arg GetEmployeeParams) (GetEmployeeRow, error)
 	GetEnrollment(ctx context.Context, arg GetEnrollmentParams) (GetEnrollmentRow, error)
+	GetFeeHead(ctx context.Context, arg GetFeeHeadParams) (GetFeeHeadRow, error)
+	GetFeeStructure(ctx context.Context, arg GetFeeStructureParams) (GetFeeStructureRow, error)
 	GetGuardian(ctx context.Context, arg GetGuardianParams) (GetGuardianRow, error)
 	GetHouse(ctx context.Context, arg GetHouseParams) (GetHouseRow, error)
 	GetImport(ctx context.Context, arg GetImportParams) (GetImportRow, error)
 	GetImportRows(ctx context.Context, arg GetImportRowsParams) ([]byte, error)
+	GetInstallmentPlan(ctx context.Context, arg GetInstallmentPlanParams) (GetInstallmentPlanRow, error)
 	// ── Invites (auth_tokens, purpose = invite, meta.tenant_id) ─────────────
 	GetInviteToken(ctx context.Context, tokenHash []byte) (GetInviteTokenRow, error)
 	GetMember(ctx context.Context, arg GetMemberParams) (GetMemberRow, error)
@@ -118,10 +133,13 @@ type Querier interface {
 	InsertDesignation(ctx context.Context, arg InsertDesignationParams) error
 	InsertEmployee(ctx context.Context, arg InsertEmployeeParams) error
 	InsertEnrollment(ctx context.Context, arg InsertEnrollmentParams) error
+	InsertFeeHead(ctx context.Context, arg InsertFeeHeadParams) error
+	InsertFeeStructure(ctx context.Context, arg InsertFeeStructureParams) error
 	InsertGuardian(ctx context.Context, arg InsertGuardianParams) error
 	InsertHouse(ctx context.Context, arg InsertHouseParams) error
 	// M24 imports (student CSV import lives in the students module for now).
 	InsertImport(ctx context.Context, arg InsertImportParams) error
+	InsertInstallmentPlan(ctx context.Context, arg InsertInstallmentPlanParams) error
 	InsertInvitedMembership(ctx context.Context, arg InsertInvitedMembershipParams) error
 	InsertMembership(ctx context.Context, arg InsertMembershipParams) error
 	// ── Number sequences ────────────────────────────────────────────────────
@@ -167,10 +185,17 @@ type Querier interface {
 	ListElectiveGroups(ctx context.Context, arg ListElectiveGroupsParams) ([]ListElectiveGroupsRow, error)
 	// M06 Staff & HR (basic employees).
 	ListEmployees(ctx context.Context, arg ListEmployeesParams) ([]ListEmployeesRow, error)
+	// ── Fee heads ──────────────────────────────────────────────────────────
+	ListFeeHeads(ctx context.Context, tenantID uuid.UUID) ([]ListFeeHeadsRow, error)
+	ListFeeStructureLines(ctx context.Context, arg ListFeeStructureLinesParams) ([]ListFeeStructureLinesRow, error)
+	// ── Fee structures ─────────────────────────────────────────────────────
+	ListFeeStructures(ctx context.Context, arg ListFeeStructuresParams) ([]ListFeeStructuresRow, error)
 	ListGuardianStudents(ctx context.Context, arg ListGuardianStudentsParams) ([]ListGuardianStudentsRow, error)
 	// ── Houses ──────────────────────────────────────────────────────────────
 	ListHouses(ctx context.Context, arg ListHousesParams) ([]ListHousesRow, error)
 	ListImports(ctx context.Context, arg ListImportsParams) ([]ListImportsRow, error)
+	// ── Installment plans ──────────────────────────────────────────────────
+	ListInstallmentPlans(ctx context.Context, arg ListInstallmentPlansParams) ([]ListInstallmentPlansRow, error)
 	ListMemberRoles(ctx context.Context, arg ListMemberRolesParams) ([]ListMemberRolesRow, error)
 	// M01 administration: users (memberships), invites, roles, audit log. All tenant-scoped (RLS).
 	// ── Members ─────────────────────────────────────────────────────────────
@@ -246,8 +271,11 @@ type Querier interface {
 	UpdateDesignation(ctx context.Context, arg UpdateDesignationParams) error
 	UpdateEmployee(ctx context.Context, arg UpdateEmployeeParams) error
 	UpdateEnrollmentPlacement(ctx context.Context, arg UpdateEnrollmentPlacementParams) error
+	UpdateFeeHead(ctx context.Context, arg UpdateFeeHeadParams) error
+	UpdateFeeStructure(ctx context.Context, arg UpdateFeeStructureParams) error
 	UpdateGuardian(ctx context.Context, arg UpdateGuardianParams) error
 	UpdateHouse(ctx context.Context, arg UpdateHouseParams) error
+	UpdateInstallmentPlan(ctx context.Context, arg UpdateInstallmentPlanParams) error
 	UpdateMembershipStatus(ctx context.Context, arg UpdateMembershipStatusParams) (int64, error)
 	UpdateNumberSequence(ctx context.Context, arg UpdateNumberSequenceParams) error
 	UpdateRole(ctx context.Context, arg UpdateRoleParams) error
@@ -259,6 +287,7 @@ type Querier interface {
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	UpsertClassSubject(ctx context.Context, arg UpsertClassSubjectParams) error
 	UpsertElectiveGroup(ctx context.Context, arg UpsertElectiveGroupParams) (uuid.UUID, error)
+	UpsertFeeStructureLine(ctx context.Context, arg UpsertFeeStructureLineParams) error
 	UpsertPermissions(ctx context.Context, arg UpsertPermissionsParams) error
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
 	UpsertStudentGuardian(ctx context.Context, arg UpsertStudentGuardianParams) error
