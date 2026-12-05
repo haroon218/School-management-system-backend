@@ -203,6 +203,14 @@ type Querier interface {
 	AxVoidIncome(ctx context.Context, arg AxVoidIncomeParams) error
 	AxVoidPayment(ctx context.Context, arg AxVoidPaymentParams) error
 	BatchTotals(ctx context.Context, arg BatchTotalsParams) (BatchTotalsRow, error)
+	BgBudget(ctx context.Context, arg BgBudgetParams) (BgBudgetRow, error)
+	BgBudgets(ctx context.Context, arg BgBudgetsParams) ([]BgBudgetsRow, error)
+	BgDeleteBudget(ctx context.Context, arg BgDeleteBudgetParams) error
+	BgDeleteLines(ctx context.Context, arg BgDeleteLinesParams) error
+	BgInsertBudget(ctx context.Context, arg BgInsertBudgetParams) error
+	BgInsertLine(ctx context.Context, arg BgInsertLineParams) error
+	BgLines(ctx context.Context, arg BgLinesParams) ([]BgLinesRow, error)
+	BgUpdateBudget(ctx context.Context, arg BgUpdateBudgetParams) error
 	BillableEnrollments(ctx context.Context, arg BillableEnrollmentsParams) ([]BillableEnrollmentsRow, error)
 	// Fee heads already billed to a student (in a year, or ever when the year is NULL) on live invoices.
 	BilledHeads(ctx context.Context, arg BilledHeadsParams) ([]uuid.UUID, error)
@@ -773,15 +781,30 @@ type Querier interface {
 	PromoSetStudentStatus(ctx context.Context, arg PromoSetStudentStatusParams) error
 	// ── Year-end promotion (M04, D041) ──
 	PromoYear(ctx context.Context, arg PromoYearParams) (PromoYearRow, error)
+	RcClear(ctx context.Context, arg RcClearParams) error
+	// Of these lines, those another reconciliation already cleared.
+	RcClearedOther(ctx context.Context, arg RcClearedOtherParams) ([]uuid.UUID, error)
 	// term_id = uuid.Nil → the whole-year grades (term_id IS NULL).
 	RcCoGrades(ctx context.Context, arg RcCoGradesParams) ([]RcCoGradesRow, error)
+	RcComplete(ctx context.Context, arg RcCompleteParams) error
 	// Subject percentages of the component exams, for an aggregation report card's per-exam columns.
 	RcComponentSubjects(ctx context.Context, arg RcComponentSubjectsParams) ([]RcComponentSubjectsRow, error)
+	RcDelete(ctx context.Context, arg RcDeleteParams) error
 	RcDeleteCoGrades(ctx context.Context, arg RcDeleteCoGradesParams) error
 	RcExamNames(ctx context.Context, arg RcExamNamesParams) ([]RcExamNamesRow, error)
+	RcGet(ctx context.Context, arg RcGetParams) (RcGetRow, error)
 	// School, branch and year for a report card header.
 	RcHeader(ctx context.Context, arg RcHeaderParams) (RcHeaderRow, error)
+	RcInsert(ctx context.Context, arg RcInsertParams) error
 	RcInsertCoGrades(ctx context.Context, arg RcInsertCoGradesParams) error
+	RcLastCompleted(ctx context.Context, arg RcLastCompletedParams) (BankReconciliation, error)
+	// The account and date of lines being ticked (to check they belong to the reconciliation).
+	RcLineAccounts(ctx context.Context, arg RcLineAccountsParams) ([]RcLineAccountsRow, error)
+	// Posted lines on the account up to the statement date that no other reconciliation cleared, with whether
+	// this one cleared them.
+	RcLines(ctx context.Context, arg RcLinesParams) ([]RcLinesRow, error)
+	RcList(ctx context.Context, arg RcListParams) ([]RcListRow, error)
+	RcLock(ctx context.Context, arg RcLockParams) (BankReconciliation, error)
 	// Classes of a branch in promotion order, for promotion suggestions.
 	RcNextClass(ctx context.Context, arg RcNextClassParams) ([]RcNextClassRow, error)
 	// M10 report cards and co-scholastic grades (2.4 part 2).
@@ -793,6 +816,10 @@ type Querier interface {
 	// Student details for report cards.
 	RcStudents(ctx context.Context, arg RcStudentsParams) ([]RcStudentsRow, error)
 	RcTermOf(ctx context.Context, arg RcTermOfParams) (RcTermOfRow, error)
+	RcUnclear(ctx context.Context, arg RcUnclearParams) error
+	// Lines dated after a (moved) statement date drop out of the reconciliation.
+	RcUnclearAfter(ctx context.Context, arg RcUnclearAfterParams) error
+	RcUpdate(ctx context.Context, arg RcUpdateParams) error
 	RecordLoginFailure(ctx context.Context, arg RecordLoginFailureParams) error
 	RecordLoginSuccess(ctx context.Context, id uuid.UUID) error
 	// Unpaid balances by days past due on the given day.
@@ -844,6 +871,15 @@ type Querier interface {
 	RevokeRefreshToken(ctx context.Context, arg RevokeRefreshTokenParams) (int64, error)
 	RevokeUserRefreshTokens(ctx context.Context, userID uuid.UUID) error
 	RevokeUserTenantRefreshTokens(ctx context.Context, arg RevokeUserTenantRefreshTokensParams) error
+	// 3.9 (D055): financial reports, budgets, bank reconciliation.
+	// Posted totals per account in a range, optionally leaving out year-end closing entries (for P&L).
+	RpBalances(ctx context.Context, arg RpBalancesParams) ([]RpBalancesRow, error)
+	// Net movement on bank and cash accounts per entry source in a range: inflows and outflows by source.
+	RpCashMoves(ctx context.Context, arg RpCashMovesParams) ([]RpCashMovesRow, error)
+	// Posted entries with their lines in a range, oldest first.
+	RpDayBook(ctx context.Context, arg RpDayBookParams) ([]RpDayBookRow, error)
+	// Combined bank and cash balance up to a date.
+	RpMoneyBalance(ctx context.Context, arg RpMoneyBalanceParams) (int64, error)
 	RuleDiscountTypes(ctx context.Context, tenantID uuid.UUID) ([]RuleDiscountTypesRow, error)
 	// ── Guardians ───────────────────────────────────────────────────────────
 	SearchGuardians(ctx context.Context, arg SearchGuardiansParams) ([]SearchGuardiansRow, error)

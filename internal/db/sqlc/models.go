@@ -253,6 +253,30 @@ type AuthToken struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
+type BankReconciliation struct {
+	ID                    uuid.UUID   `json:"id"`
+	TenantID              uuid.UUID   `json:"tenant_id"`
+	AccountID             uuid.UUID   `json:"account_id"`
+	StatementDate         pgtype.Date `json:"statement_date"`
+	StatementBalanceMinor int64       `json:"statement_balance_minor"`
+	OpeningBalanceMinor   int64       `json:"opening_balance_minor"`
+	Status                string      `json:"status"`
+	CreatedBy             *uuid.UUID  `json:"created_by"`
+	CompletedBy           *uuid.UUID  `json:"completed_by"`
+	CompletedAt           *time.Time  `json:"completed_at"`
+	CreatedAt             time.Time   `json:"created_at"`
+	UpdatedAt             time.Time   `json:"updated_at"`
+}
+
+type BankReconciliationItem struct {
+	ID               uuid.UUID `json:"id"`
+	TenantID         uuid.UUID `json:"tenant_id"`
+	ReconciliationID uuid.UUID `json:"reconciliation_id"`
+	JournalLineID    uuid.UUID `json:"journal_line_id"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
 type BellSchedule struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`
@@ -283,6 +307,28 @@ type Branch struct {
 	CreatedAt           time.Time  `json:"created_at"`
 	UpdatedAt           time.Time  `json:"updated_at"`
 	DeletedAt           *time.Time `json:"deleted_at"`
+}
+
+type Budget struct {
+	ID           uuid.UUID  `json:"id"`
+	TenantID     uuid.UUID  `json:"tenant_id"`
+	FiscalYearID uuid.UUID  `json:"fiscal_year_id"`
+	BranchID     *uuid.UUID `json:"branch_id"`
+	Name         string     `json:"name"`
+	Notes        *string    `json:"notes"`
+	CreatedBy    *uuid.UUID `json:"created_by"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
+type BudgetLine struct {
+	ID          uuid.UUID `json:"id"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	BudgetID    uuid.UUID `json:"budget_id"`
+	AccountID   uuid.UUID `json:"account_id"`
+	AmountMinor int64     `json:"amount_minor"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type Building struct {

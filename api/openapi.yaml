@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.33.0
+  version: 0.34.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4222,6 +4222,100 @@ paths:
         "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Income" } } } } } }
   /api/v1/accounts/income/{id}/void:
     post: { tags: [accounts], summary: Void an income receipt (accounts.expense.approve); reverses it on the next open day, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Income" } } } } } } } }
+  /api/v1/accounts/reports/profit-loss:
+    get:
+      tags: [accounts]
+      summary: Profit and loss (income less expenses) for a period; default this fiscal year to date; closing entries left out (D055)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ProfitLoss" } } } } } }
+  /api/v1/accounts/reports/balance-sheet:
+    get:
+      tags: [accounts]
+      summary: Balance sheet as of a day (default today) with the unclosed surplus under equity
+      parameters:
+        - { name: as_of, in: query, schema: { type: string, format: date } }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BalanceSheet" } } } } } }
+  /api/v1/accounts/reports/cash-flow:
+    get:
+      tags: [accounts]
+      summary: Cash flow over bank and cash accounts by entry source (direct method)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/CashFlow" } } } } } }
+  /api/v1/accounts/reports/day-book:
+    get:
+      tags: [accounts]
+      summary: Posted entries with lines for a range (default today; at most 5000 lines)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/DayBook" } } } } } }
+  /api/v1/accounts/budgets:
+    get:
+      tags: [accounts]
+      summary: Budgets, newest fiscal year first
+      parameters:
+        - { name: fiscal_year_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Budget" } } } } } } }
+    post:
+      tags: [accounts]
+      summary: Create a budget (accounts.setup.manage; 409 budget_exists)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BudgetRequest" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BudgetDetail" } } } } } }
+  /api/v1/accounts/budgets/{id}:
+    get: { tags: [accounts], summary: A budget with its lines, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BudgetDetail" } } } } } } } }
+    put: { tags: [accounts], summary: Replace a budget and its lines, parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BudgetRequest" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BudgetDetail" } } } } } } } }
+    delete: { tags: [accounts], summary: Delete a budget, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted } } }
+  /api/v1/accounts/budgets/{id}/variance:
+    get:
+      tags: [accounts]
+      summary: Budget against actuals from the year's start to a day, budget pro-rated by days elapsed
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BudgetVariance" } } } } } }
+  /api/v1/accounts/reconciliations:
+    get:
+      tags: [accounts]
+      summary: Bank reconciliations, latest statement first
+      parameters:
+        - { name: account_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Reconciliation" } } } } } } }
+    post:
+      tags: [accounts]
+      summary: Start a reconciliation for a bank or cash account's statement (409 reconciliation_open; 422 not_after_last)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ReconciliationRequest" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ReconciliationDetail" } } } } } }
+  /api/v1/accounts/reconciliations/{id}:
+    get: { tags: [accounts], summary: A reconciliation with the account's uncleared lines up to the statement date, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ReconciliationDetail" } } } } } } } }
+    put: { tags: [accounts], summary: Change an open reconciliation's statement date or balance, parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ReconciliationRequest" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ReconciliationDetail" } } } } } } } }
+    delete: { tags: [accounts], summary: Discard an open reconciliation, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted } } }
+  /api/v1/accounts/reconciliations/{id}/items:
+    post:
+      tags: [accounts]
+      summary: Tick (clear) and untick lines (409 line_cleared when another reconciliation cleared one)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { clear: { type: array, items: { type: string, format: uuid } }, unclear: { type: array, items: { type: string, format: uuid } } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ReconciliationDetail" } } } } } }
+  /api/v1/accounts/reconciliations/{id}/complete:
+    post: { tags: [accounts], summary: "Complete when the cleared balance equals the statement (422 not_balanced)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ReconciliationDetail" } } } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4250,6 +4344,143 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    StatementSection: { type: object, properties: { type: { type: string }, total_minor: { type: integer, format: int64 }, rows: { type: array, items: { type: object, properties: { account_id: { type: string, format: uuid }, parent_id: { type: string, format: uuid, nullable: true }, code: { type: string }, name: { type: string }, is_group: { type: boolean }, depth: { type: integer }, amount_minor: { type: integer, format: int64 } } } } } }
+    ProfitLoss:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        income: { $ref: "#/components/schemas/StatementSection" }
+        expenses: { $ref: "#/components/schemas/StatementSection" }
+        net_minor: { type: integer, format: int64 }
+    BalanceSheet:
+      type: object
+      properties:
+        as_of: { type: string, format: date }
+        assets: { $ref: "#/components/schemas/StatementSection" }
+        liabilities: { $ref: "#/components/schemas/StatementSection" }
+        equity: { $ref: "#/components/schemas/StatementSection" }
+        surplus_minor: { type: integer, format: int64 }
+        liabilities_and_equity_minor: { type: integer, format: int64 }
+        balanced: { type: boolean }
+    CashFlow:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        opening_minor: { type: integer, format: int64 }
+        inflow_minor: { type: integer, format: int64 }
+        outflow_minor: { type: integer, format: int64 }
+        closing_minor: { type: integer, format: int64 }
+        rows:
+          type: array
+          items: { type: object, properties: { source_type: { type: string }, inflow_minor: { type: integer, format: int64 }, outflow_minor: { type: integer, format: int64 }, net_minor: { type: integer, format: int64 }, entries: { type: integer } } }
+    DayBook:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        debit_minor: { type: integer, format: int64 }
+        credit_minor: { type: integer, format: int64 }
+        truncated: { type: boolean }
+        entries:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              number: { type: string, nullable: true }
+              date: { type: string, format: date }
+              source_type: { type: string }
+              memo: { type: string, nullable: true }
+              branch_name: { type: string }
+              status: { type: string }
+              total_minor: { type: integer, format: int64 }
+              lines:
+                type: array
+                items: { type: object, properties: { account_code: { type: string }, account_name: { type: string }, memo: { type: string, nullable: true }, debit_minor: { type: integer, format: int64 }, credit_minor: { type: integer, format: int64 } } }
+    Budget:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        fiscal_year_id: { type: string, format: uuid }
+        fiscal_year_name: { type: string }
+        branch_id: { type: string, format: uuid, nullable: true }
+        branch_name: { type: string, nullable: true }
+        name: { type: string }
+        notes: { type: string, nullable: true }
+        total_minor: { type: integer, format: int64 }
+        line_count: { type: integer }
+        created_at: { type: string, format: date-time }
+    BudgetDetail:
+      allOf:
+        - $ref: "#/components/schemas/Budget"
+        - type: object
+          properties:
+            lines:
+              type: array
+              items: { type: object, properties: { account_id: { type: string, format: uuid }, code: { type: string }, name: { type: string }, type: { type: string }, amount_minor: { type: integer, format: int64 } } }
+    BudgetRequest:
+      type: object
+      required: [fiscal_year_id, name]
+      properties:
+        fiscal_year_id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        name: { type: string, maxLength: 120 }
+        notes: { type: string, maxLength: 500 }
+        lines:
+          type: array
+          maxItems: 500
+          items: { type: object, required: [account_id, amount_minor], properties: { account_id: { type: string, format: uuid }, amount_minor: { type: integer, format: int64, minimum: 0 } } }
+    BudgetVariance:
+      type: object
+      properties:
+        budget: { $ref: "#/components/schemas/Budget" }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        days_elapsed: { type: integer }
+        days_in_year: { type: integer }
+        rows:
+          type: array
+          items: { type: object, properties: { account_id: { type: string, format: uuid }, code: { type: string }, name: { type: string }, type: { type: string }, amount_minor: { type: integer, format: int64 }, budget_to_date_minor: { type: integer, format: int64 }, actual_minor: { type: integer, format: int64 }, variance_minor: { type: integer, format: int64 }, used_pct: { type: integer } } }
+        income: { type: object, properties: { budget_minor: { type: integer, format: int64 }, budget_to_date_minor: { type: integer, format: int64 }, actual_minor: { type: integer, format: int64 }, variance_minor: { type: integer, format: int64 } } }
+        expenses: { type: object, properties: { budget_minor: { type: integer, format: int64 }, budget_to_date_minor: { type: integer, format: int64 }, actual_minor: { type: integer, format: int64 }, variance_minor: { type: integer, format: int64 } } }
+    Reconciliation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        account_id: { type: string, format: uuid }
+        account_code: { type: string }
+        account_name: { type: string }
+        statement_date: { type: string, format: date }
+        statement_balance_minor: { type: integer, format: int64 }
+        opening_balance_minor: { type: integer, format: int64 }
+        status: { type: string, enum: [open, completed] }
+        cleared_count: { type: integer }
+        completed_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    ReconciliationDetail:
+      allOf:
+        - $ref: "#/components/schemas/Reconciliation"
+        - type: object
+          properties:
+            lines:
+              type: array
+              items: { type: object, properties: { id: { type: string, format: uuid }, entry_id: { type: string, format: uuid }, number: { type: string, nullable: true }, date: { type: string, format: date }, source_type: { type: string }, memo: { type: string, nullable: true }, debit_minor: { type: integer, format: int64 }, credit_minor: { type: integer, format: int64 }, cleared: { type: boolean } } }
+            cleared_debit_minor: { type: integer, format: int64 }
+            cleared_credit_minor: { type: integer, format: int64 }
+            cleared_balance_minor: { type: integer, format: int64 }
+            difference_minor: { type: integer, format: int64 }
+            uncleared_debit_minor: { type: integer, format: int64 }
+            uncleared_credit_minor: { type: integer, format: int64 }
+            truncated: { type: boolean }
+    ReconciliationRequest:
+      type: object
+      required: [statement_date, statement_balance_minor]
+      properties:
+        account_id: { type: string, format: uuid, description: Required when starting }
+        statement_date: { type: string, format: date }
+        statement_balance_minor: { type: integer, format: int64 }
     MoneyAccount:
       type: object
       properties:
