@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.18.0
+  version: 0.19.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -3106,6 +3106,30 @@ paths:
       summary: "Revoke with {reason} (1–500 chars); verification then reports revoked. 409 already_revoked (documents.certificate.revoke)"
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK }
+  /api/v1/promotions:
+    get:
+      tags: [students]
+      summary: "Promotion wizard overview: {from_year, to_year, classes [{id, name, next_class_id (null = last class), active, placed, done}], sections (to-year) [{id, class_id, name, capacity, enrolled}]}. to-year: same branch, later start, not closed (422 promotion_years) (students.promotion.manage)"
+      parameters:
+        - { name: from_year_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: to_year_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [students]
+      summary: "Apply decisions for from-year enrollments, all or nothing: {from_year_id, to_year_id, leave_reason?, items: [{enrollment_id, action promote|detain|graduate|leave, class_id (required to promote; detain defaults to the same class), section_id?, roll_no?}]} (≤500). Returns {promoted, detained, graduated, left}. A failing row → 422 with code row and the student's name (students.promotion.manage)"
+      responses:
+        "200": { description: OK }
+  /api/v1/promotions/roster:
+    get:
+      tags: [students]
+      summary: "Active students of a class in the from-year: [{enrollment_id, student_id, full_name, admission_no, section_id, section_name, roll_no, placed_in, already_placed}] (students.promotion.manage)"
+      parameters:
+        - { name: from_year_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: to_year_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: class_id, in: query, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: OK }
 components:

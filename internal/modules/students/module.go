@@ -49,6 +49,10 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(guardians).Delete("/{id}/guardians/{guardianId}", m.h.unlinkGuardian)
 	})
 	r.With(update).Patch("/enrollments/{id}", m.h.placement)
+	promote := auth.Require(httpx.Error, "students.promotion.manage")
+	r.With(promote).Get("/promotions", m.h.promotionOverview)
+	r.With(promote).Get("/promotions/roster", m.h.promotionRoster)
+	r.With(promote).Post("/promotions", m.h.applyPromotion)
 	r.Route("/guardians", func(r chi.Router) {
 		r.With(findGuardians).Get("/", m.h.searchGuardians)
 		r.With(guardians).Post("/", m.h.createGuardian)

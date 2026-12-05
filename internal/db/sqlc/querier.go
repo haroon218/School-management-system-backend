@@ -529,6 +529,18 @@ type Querier interface {
 	OverdueInvoicesForUpdate(ctx context.Context, arg OverdueInvoicesForUpdateParams) ([]OverdueInvoicesForUpdateRow, error)
 	PaymentByIdempotencyKey(ctx context.Context, arg PaymentByIdempotencyKeyParams) (uuid.UUID, error)
 	PaymentCreditForUpdate(ctx context.Context, arg PaymentCreditForUpdateParams) (PaymentCreditForUpdateRow, error)
+	// Classes of a branch in promotion order, with how many students are still active in the from-year and how
+	// many of those already have a place in the to-year.
+	PromoClasses(ctx context.Context, arg PromoClassesParams) ([]PromoClassesRow, error)
+	PromoCloseEnrollment(ctx context.Context, arg PromoCloseEnrollmentParams) error
+	PromoEnrollments(ctx context.Context, arg PromoEnrollmentsParams) ([]PromoEnrollmentsRow, error)
+	// Active students of a class in the from-year and any place they already have in the to-year.
+	PromoRoster(ctx context.Context, arg PromoRosterParams) ([]PromoRosterRow, error)
+	// Sections of a year with their active enrolment.
+	PromoSections(ctx context.Context, arg PromoSectionsParams) ([]PromoSectionsRow, error)
+	PromoSetStudentStatus(ctx context.Context, arg PromoSetStudentStatusParams) error
+	// ── Year-end promotion (M04, D041) ──
+	PromoYear(ctx context.Context, arg PromoYearParams) (PromoYearRow, error)
 	// term_id = uuid.Nil → the whole-year grades (term_id IS NULL).
 	RcCoGrades(ctx context.Context, arg RcCoGradesParams) ([]RcCoGradesRow, error)
 	// Subject percentages of the component exams, for an aggregation report card's per-exam columns.

@@ -170,3 +170,56 @@ SELECT EXISTS (SELECT 1 FROM branches WHERE tenant_id = @tenant_id AND id = @id 
 
 -- name: StuTenantTimezone :one
 SELECT timezone FROM tenants WHERE id = @tenant_id;
+
+-- ── Year-end promotion (M04, D041) ──
+
+-- name: PromoYear :one
+SELECT id, branch_id, name, status, start_date, end_date FROM academic_years WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: PromoClasses :many
+-- Classes of a branch in promotion order, with how many students are still active in the from-year and how
+-- many of those already have a place in the to-year.
+SELECT c.id, c.name, c.sort,
+       count(e.id) FILTER (WHERE e.status = 'active')::int AS active,
+       count(e.id) FILTER (WHERE e.status = 'active' AND EXISTS (
+           SELECT 1 FROM enrollments n WHERE n.student_id = e.student_id AND n.academic_year_id = @to_year_id AND n.status <> 'transferred'))::int AS placed,
+       count(e.id) FILTER (WHERE e.status IN ('promoted','detained','graduated','left'))::int AS done
+FROM classes c
+LEFT JOIN enrollments e ON e.class_id = c.id AND e.academic_year_id = @from_year_id
+WHERE c.tenant_id = @tenant_id AND c.branch_id = @branch_id AND c.deleted_at IS NULL
+GROUP BY c.id
+ORDER BY c.sort, c.name;
+
+-- name: PromoSections :many
+-- Sections of a year with their active enrolment.
+SELECT sc.id, sc.class_id, sc.name, sc.capacity,
+       (SELECT count(*) FROM enrollments e WHERE e.section_id = sc.id AND e.status = 'active')::int AS enrolled
+FROM sections sc JOIN classes c ON c.id = sc.class_id
+WHERE sc.tenant_id = @tenant_id AND sc.academic_year_id = @academic_year_id
+ORDER BY c.sort, sc.name;
+
+-- name: PromoRoster :many
+-- Active students of a class in the from-year and any place they already have in the to-year.
+SELECT e.id AS enrollment_id, s.id AS student_id, s.full_name, s.admission_no, e.section_id,
+       COALESCE(sc.name, '')::text AS section_name, COALESCE(e.roll_no, '')::text AS roll_no,
+       n.id AS next_enrollment_id, COALESCE(nc.name, '')::text AS next_class_name
+FROM enrollments e
+JOIN students s ON s.id = e.student_id AND s.deleted_at IS NULL
+LEFT JOIN sections sc ON sc.id = e.section_id
+LEFT JOIN enrollments n ON n.student_id = e.student_id AND n.academic_year_id = @to_year_id AND n.status <> 'transferred'
+LEFT JOIN classes nc ON nc.id = n.class_id
+WHERE e.tenant_id = @tenant_id AND e.academic_year_id = @from_year_id AND e.class_id = @class_id AND e.status = 'active'
+ORDER BY sc.name NULLS LAST, NULLIF(regexp_replace(COALESCE(e.roll_no, ''), '\D', '', 'g'), '')::int NULLS LAST, s.full_name;
+
+-- name: PromoEnrollments :many
+SELECT e.id, e.student_id, e.academic_year_id, e.class_id, e.status, s.branch_id, s.full_name, s.status AS student_status
+FROM enrollments e JOIN students s ON s.id = e.student_id
+WHERE e.tenant_id = @tenant_id AND e.id = ANY(@ids::uuid[])
+FOR UPDATE OF e;
+
+-- name: PromoCloseEnrollment :exec
+UPDATE enrollments SET status = @status, left_on = @left_on, leave_reason = sqlc.narg(leave_reason), updated_by = sqlc.narg(updated_by)
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: PromoSetStudentStatus :exec
+UPDATE students SET status = @status, updated_by = sqlc.narg(updated_by) WHERE tenant_id = @tenant_id AND id = @id;

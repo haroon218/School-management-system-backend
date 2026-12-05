@@ -242,3 +242,55 @@ func (h *handler) commitImport(w http.ResponseWriter, r *http.Request) {
 		return h.svc.CommitImport(ctx, p, id, in, m)
 	})
 }
+
+// ── Year-end promotion ──
+
+func requiredUUID(r *http.Request, key string) (uuid.UUID, error) {
+	id, err := uuid.Parse(r.URL.Query().Get(key))
+	if err != nil {
+		return uuid.Nil, apperr.BadRequest("invalid_"+key, key+" is required and must be a UUID.")
+	}
+	return id, nil
+}
+
+func (h *handler) promotionOverview(w http.ResponseWriter, r *http.Request) {
+	from, err := requiredUUID(r, "from_year_id")
+	var to uuid.UUID
+	if err == nil {
+		to, err = requiredUUID(r, "to_year_id")
+	}
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.PromotionOverview(r.Context(), auth.MustPrincipal(r.Context()), from, to)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
+func (h *handler) promotionRoster(w http.ResponseWriter, r *http.Request) {
+	ids := make([]uuid.UUID, 3)
+	for i, k := range []string{"from_year_id", "to_year_id", "class_id"} {
+		id, err := requiredUUID(r, k)
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		ids[i] = id
+	}
+	out, err := h.svc.PromotionRoster(r.Context(), auth.MustPrincipal(r.Context()), ids[0], ids[1], ids[2])
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
+func (h *handler) applyPromotion(w http.ResponseWriter, r *http.Request) {
+	withBody(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, in promotionRequest, m audit.Meta) (PromotionResult, error) {
+		return h.svc.ApplyPromotion(ctx, p, in, m)
+	})
+}

@@ -4,7 +4,7 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 2 done.** Pick up the pending follow-ups in this order: (1) the M04 year-end promotion wizard (applies `/exams/aggregations/{id}/promotion` suggestions: promote/detain/graduate into the next year's classes in one transaction); (2) fees default issue/overdue dates to the UTC date (use `clock.DateIn`); (3) comms follow-ups (fee-due reminders, messaging threads, push/WhatsApp, real SMS gateway); (4) admissions applicant notifications + document uploads. Then Phase 3 per `docs/product/PRODUCT_PLAN.md §5`. Frontend: F2.7 Documents & certificates can build against 2.7.
+**Phase 2 done.** Pick up the pending follow-ups in this order: (1) ✅ promotion API done (D041); (2) fees default issue/overdue dates to the UTC date (use `clock.DateIn`); (3) comms follow-ups (fee-due reminders, messaging threads, push/WhatsApp, real SMS gateway); (4) admissions applicant notifications + document uploads. Then Phase 3 per `docs/product/PRODUCT_PLAN.md §5`. Frontend: the promotion wizard can build against `/promotions` (D041).
 
 ## Status by phase
 
@@ -85,6 +85,7 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/announcements` (+ `/lookups`, `/audience-count`, `/{id}`, publish/archive, `/receipts`), `/my/notices` (+ `/{id}`, `/acknowledge`, `/attachments/{fileId}`), `/my/notifications` (+ `/unread`, `/read-all`, `/{id}/read`), `/notification-templates`, `/notification-deliveries` (+ `/stats`) (comms)
 
 ## Session log (newest first, one line each)
+- 2026-12-05 — M04 year-end promotion: `GET /promotions` (overview), `GET /promotions/roster`, `POST /promotions` (promote/detain/graduate/leave, all-or-nothing, section capacity, student status alumni/left) under `students.promotion.manage`. D041. OpenAPI 0.19.0. Integration test green.
 - 2026-12-05 — 2.7 Documents & certificates (M22): migration 00024 (`document_templates`, `issued_documents`; 4 `documents.*` permissions, receptionist + branch admin view/issue), module `documents`: templates CRUD + starter templates + placeholder validation, preview, bulk issue (certificate serials, verification code + QR, stored snapshot), register, single/bulk PDF, revoke, public `GET /public/verify/{school}/{code}`. D040. OpenAPI 0.18.0. Unit + integration tests green.
 - 2026-12-04 — `GET /admissions/lookups` also returns the branch form's `fields` and `application_fee_minor` (office entry by staff without `admissions.setup.manage`). OpenAPI 0.17.1.
 - 2026-12-04 — 2.6 Admissions (M05): migration 00023 (`admission_enquiries`, `enquiry_followups`, `admission_form_configs`, `admission_applications`; 5 `admissions.*` permissions, receptionist gets enquiry + application view/manage), module `admissions`: enquiries CRUD + status + follow-ups (due filter), applications (office + online, `application` numbers, duplicate check, enquiry link), test/score/fee/decision (seat check, `class_full`)/withdraw, enrolment via `students.AdmitInTx` (guardian reuse by phone), seats, summary, lookups, per-branch online form config + public form/apply. D039. OpenAPI 0.17.0. Unit + integration tests green.

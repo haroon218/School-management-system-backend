@@ -697,6 +697,318 @@ func (q *Queries) ListStudents(ctx context.Context, arg ListStudentsParams) ([]L
 	return items, nil
 }
 
+const promoClasses = `-- name: PromoClasses :many
+SELECT c.id, c.name, c.sort,
+       count(e.id) FILTER (WHERE e.status = 'active')::int AS active,
+       count(e.id) FILTER (WHERE e.status = 'active' AND EXISTS (
+           SELECT 1 FROM enrollments n WHERE n.student_id = e.student_id AND n.academic_year_id = $1 AND n.status <> 'transferred'))::int AS placed,
+       count(e.id) FILTER (WHERE e.status IN ('promoted','detained','graduated','left'))::int AS done
+FROM classes c
+LEFT JOIN enrollments e ON e.class_id = c.id AND e.academic_year_id = $2
+WHERE c.tenant_id = $3 AND c.branch_id = $4 AND c.deleted_at IS NULL
+GROUP BY c.id
+ORDER BY c.sort, c.name
+`
+
+type PromoClassesParams struct {
+	ToYearID   uuid.UUID `json:"to_year_id"`
+	FromYearID uuid.UUID `json:"from_year_id"`
+	TenantID   uuid.UUID `json:"tenant_id"`
+	BranchID   uuid.UUID `json:"branch_id"`
+}
+
+type PromoClassesRow struct {
+	ID     uuid.UUID `json:"id"`
+	Name   string    `json:"name"`
+	Sort   int32     `json:"sort"`
+	Active int32     `json:"active"`
+	Placed int32     `json:"placed"`
+	Done   int32     `json:"done"`
+}
+
+// Classes of a branch in promotion order, with how many students are still active in the from-year and how
+// many of those already have a place in the to-year.
+func (q *Queries) PromoClasses(ctx context.Context, arg PromoClassesParams) ([]PromoClassesRow, error) {
+	rows, err := q.db.Query(ctx, promoClasses,
+		arg.ToYearID,
+		arg.FromYearID,
+		arg.TenantID,
+		arg.BranchID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PromoClassesRow{}
+	for rows.Next() {
+		var i PromoClassesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Sort,
+			&i.Active,
+			&i.Placed,
+			&i.Done,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const promoCloseEnrollment = `-- name: PromoCloseEnrollment :exec
+UPDATE enrollments SET status = $1, left_on = $2, leave_reason = $3, updated_by = $4
+WHERE tenant_id = $5 AND id = $6
+`
+
+type PromoCloseEnrollmentParams struct {
+	Status      string      `json:"status"`
+	LeftOn      pgtype.Date `json:"left_on"`
+	LeaveReason *string     `json:"leave_reason"`
+	UpdatedBy   *uuid.UUID  `json:"updated_by"`
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	ID          uuid.UUID   `json:"id"`
+}
+
+func (q *Queries) PromoCloseEnrollment(ctx context.Context, arg PromoCloseEnrollmentParams) error {
+	_, err := q.db.Exec(ctx, promoCloseEnrollment,
+		arg.Status,
+		arg.LeftOn,
+		arg.LeaveReason,
+		arg.UpdatedBy,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const promoEnrollments = `-- name: PromoEnrollments :many
+SELECT e.id, e.student_id, e.academic_year_id, e.class_id, e.status, s.branch_id, s.full_name, s.status AS student_status
+FROM enrollments e JOIN students s ON s.id = e.student_id
+WHERE e.tenant_id = $1 AND e.id = ANY($2::uuid[])
+FOR UPDATE OF e
+`
+
+type PromoEnrollmentsParams struct {
+	TenantID uuid.UUID   `json:"tenant_id"`
+	Ids      []uuid.UUID `json:"ids"`
+}
+
+type PromoEnrollmentsRow struct {
+	ID             uuid.UUID `json:"id"`
+	StudentID      uuid.UUID `json:"student_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+	ClassID        uuid.UUID `json:"class_id"`
+	Status         string    `json:"status"`
+	BranchID       uuid.UUID `json:"branch_id"`
+	FullName       string    `json:"full_name"`
+	StudentStatus  string    `json:"student_status"`
+}
+
+func (q *Queries) PromoEnrollments(ctx context.Context, arg PromoEnrollmentsParams) ([]PromoEnrollmentsRow, error) {
+	rows, err := q.db.Query(ctx, promoEnrollments, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PromoEnrollmentsRow{}
+	for rows.Next() {
+		var i PromoEnrollmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StudentID,
+			&i.AcademicYearID,
+			&i.ClassID,
+			&i.Status,
+			&i.BranchID,
+			&i.FullName,
+			&i.StudentStatus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const promoRoster = `-- name: PromoRoster :many
+SELECT e.id AS enrollment_id, s.id AS student_id, s.full_name, s.admission_no, e.section_id,
+       COALESCE(sc.name, '')::text AS section_name, COALESCE(e.roll_no, '')::text AS roll_no,
+       n.id AS next_enrollment_id, COALESCE(nc.name, '')::text AS next_class_name
+FROM enrollments e
+JOIN students s ON s.id = e.student_id AND s.deleted_at IS NULL
+LEFT JOIN sections sc ON sc.id = e.section_id
+LEFT JOIN enrollments n ON n.student_id = e.student_id AND n.academic_year_id = $1 AND n.status <> 'transferred'
+LEFT JOIN classes nc ON nc.id = n.class_id
+WHERE e.tenant_id = $2 AND e.academic_year_id = $3 AND e.class_id = $4 AND e.status = 'active'
+ORDER BY sc.name NULLS LAST, NULLIF(regexp_replace(COALESCE(e.roll_no, ''), '\D', '', 'g'), '')::int NULLS LAST, s.full_name
+`
+
+type PromoRosterParams struct {
+	ToYearID   uuid.UUID `json:"to_year_id"`
+	TenantID   uuid.UUID `json:"tenant_id"`
+	FromYearID uuid.UUID `json:"from_year_id"`
+	ClassID    uuid.UUID `json:"class_id"`
+}
+
+type PromoRosterRow struct {
+	EnrollmentID     uuid.UUID  `json:"enrollment_id"`
+	StudentID        uuid.UUID  `json:"student_id"`
+	FullName         string     `json:"full_name"`
+	AdmissionNo      string     `json:"admission_no"`
+	SectionID        *uuid.UUID `json:"section_id"`
+	SectionName      string     `json:"section_name"`
+	RollNo           string     `json:"roll_no"`
+	NextEnrollmentID *uuid.UUID `json:"next_enrollment_id"`
+	NextClassName    string     `json:"next_class_name"`
+}
+
+// Active students of a class in the from-year and any place they already have in the to-year.
+func (q *Queries) PromoRoster(ctx context.Context, arg PromoRosterParams) ([]PromoRosterRow, error) {
+	rows, err := q.db.Query(ctx, promoRoster,
+		arg.ToYearID,
+		arg.TenantID,
+		arg.FromYearID,
+		arg.ClassID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PromoRosterRow{}
+	for rows.Next() {
+		var i PromoRosterRow
+		if err := rows.Scan(
+			&i.EnrollmentID,
+			&i.StudentID,
+			&i.FullName,
+			&i.AdmissionNo,
+			&i.SectionID,
+			&i.SectionName,
+			&i.RollNo,
+			&i.NextEnrollmentID,
+			&i.NextClassName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const promoSections = `-- name: PromoSections :many
+SELECT sc.id, sc.class_id, sc.name, sc.capacity,
+       (SELECT count(*) FROM enrollments e WHERE e.section_id = sc.id AND e.status = 'active')::int AS enrolled
+FROM sections sc JOIN classes c ON c.id = sc.class_id
+WHERE sc.tenant_id = $1 AND sc.academic_year_id = $2
+ORDER BY c.sort, sc.name
+`
+
+type PromoSectionsParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+}
+
+type PromoSectionsRow struct {
+	ID       uuid.UUID `json:"id"`
+	ClassID  uuid.UUID `json:"class_id"`
+	Name     string    `json:"name"`
+	Capacity *int32    `json:"capacity"`
+	Enrolled int32     `json:"enrolled"`
+}
+
+// Sections of a year with their active enrolment.
+func (q *Queries) PromoSections(ctx context.Context, arg PromoSectionsParams) ([]PromoSectionsRow, error) {
+	rows, err := q.db.Query(ctx, promoSections, arg.TenantID, arg.AcademicYearID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PromoSectionsRow{}
+	for rows.Next() {
+		var i PromoSectionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClassID,
+			&i.Name,
+			&i.Capacity,
+			&i.Enrolled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const promoSetStudentStatus = `-- name: PromoSetStudentStatus :exec
+UPDATE students SET status = $1, updated_by = $2 WHERE tenant_id = $3 AND id = $4
+`
+
+type PromoSetStudentStatusParams struct {
+	Status    string     `json:"status"`
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	ID        uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) PromoSetStudentStatus(ctx context.Context, arg PromoSetStudentStatusParams) error {
+	_, err := q.db.Exec(ctx, promoSetStudentStatus,
+		arg.Status,
+		arg.UpdatedBy,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const promoYear = `-- name: PromoYear :one
+
+SELECT id, branch_id, name, status, start_date, end_date FROM academic_years WHERE tenant_id = $1 AND id = $2
+`
+
+type PromoYearParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type PromoYearRow struct {
+	ID        uuid.UUID   `json:"id"`
+	BranchID  uuid.UUID   `json:"branch_id"`
+	Name      string      `json:"name"`
+	Status    string      `json:"status"`
+	StartDate pgtype.Date `json:"start_date"`
+	EndDate   pgtype.Date `json:"end_date"`
+}
+
+// ── Year-end promotion (M04, D041) ──
+func (q *Queries) PromoYear(ctx context.Context, arg PromoYearParams) (PromoYearRow, error) {
+	row := q.db.QueryRow(ctx, promoYear, arg.TenantID, arg.ID)
+	var i PromoYearRow
+	err := row.Scan(
+		&i.ID,
+		&i.BranchID,
+		&i.Name,
+		&i.Status,
+		&i.StartDate,
+		&i.EndDate,
+	)
+	return i, err
+}
+
 const searchGuardians = `-- name: SearchGuardians :many
 SELECT g.id, g.full_name, g.phone, g.email, g.user_id,
        (SELECT count(*) FROM student_guardians sg JOIN students s ON s.id = sg.student_id AND s.deleted_at IS NULL
