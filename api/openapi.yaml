@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.37.0
+  version: 0.38.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4486,6 +4486,21 @@ paths:
     delete: { tags: [learning], summary: "Delete a lesson plan that isn't done (409 plan_done)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted } } }
   /api/v1/lesson-plans/{id}/status:
     put: { tags: [learning], summary: "Mark done (not before its date, 422 future_lesson), skipped or planned again, with an optional reflection", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [planned, done, skipped] }, reflection: { type: string, maxLength: 4000 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LessonPlan" } } } } } } } }
+  /api/v1/library/books:
+    get: { tags: [library], summary: "Catalog, newest first; q matches title (typos too), author, ISBN, accession number or barcode; copy counts cover the caller's branches", parameters: [{ name: q, in: query, schema: { type: string } }, { name: category, in: query, schema: { type: string } }, { name: branch_id, in: query, description: "Only titles with copies in this branch", schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/Limit" }, { $ref: "#/components/parameters/Cursor" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/BookSummary" } }, meta: { $ref: "#/components/schemas/ListMeta" } } } } } } } }
+    post: { tags: [library], summary: "Add a title (409 duplicate_isbn, 422 for an invalid ISBN), optionally with copies in one branch", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BookRequest" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Book" } } } } } } } }
+  /api/v1/library/categories:
+    get: { tags: [library], summary: Categories in use, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: string } } } } } } } } }
+  /api/v1/library/books/{id}:
+    get: { tags: [library], summary: A title with its copies in the caller's branches, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Book" } } } } } } } }
+    put: { tags: [library], summary: "Edit a title's details (copies are ignored here)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BookRequest" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Book" } } } } } } } }
+    delete: { tags: [library], summary: "Remove a title and withdraw its copies (409 copies_issued, copies_elsewhere)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted } } }
+  /api/v1/library/books/{id}/copies:
+    post: { tags: [library], summary: "Add copies to a branch: count numbers from the accession sequence, or the given accession_nos (409 duplicate_accession)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BookCopiesRequest" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Book" } } } } } } } }
+  /api/v1/library/copies/{id}:
+    put: { tags: [library], summary: "Edit a copy; status can't move into or out of issued here (409 copy_issued, 409 duplicate_barcode)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [available, lost, damaged, withdrawn, issued] }, barcode: { type: string }, rack: { type: string }, price_minor: { type: integer, format: int64 }, acquired_on: { type: string, format: date }, source: { type: string, enum: [purchase, donation, other] }, notes: { type: string } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BookCopy" } } } } } } } }
+  /api/v1/library/copies/lookup:
+    get: { tags: [library], summary: A copy by accession number or barcode (for scanning), parameters: [{ name: code, in: query, required: true, schema: { type: string } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { allOf: [ { $ref: "#/components/schemas/BookCopy" }, { type: object, properties: { title: { type: string }, authors: { type: array, items: { type: string } } } } ] } } } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4514,6 +4529,72 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    BookSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        isbn: { type: string, nullable: true, description: "Digits only (ISBN-10 may end in X)" }
+        title: { type: string }
+        subtitle: { type: string, nullable: true }
+        authors: { type: array, items: { type: string } }
+        publisher: { type: string, nullable: true }
+        publish_year: { type: integer, nullable: true }
+        category: { type: string, nullable: true }
+        language: { type: string, nullable: true }
+        copies: { type: integer, description: "Copies not withdrawn, in the caller's branches" }
+        available: { type: integer }
+        created_at: { type: string, format: date-time }
+    Book:
+      allOf:
+        - { $ref: "#/components/schemas/BookSummary" }
+        - type: object
+          properties:
+            edition: { type: string, nullable: true }
+            description: { type: string, nullable: true }
+            created_by_name: { type: string }
+            copy_list: { type: array, items: { $ref: "#/components/schemas/BookCopy" } }
+    BookCopy:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        book_id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        branch_name: { type: string }
+        accession_no: { type: string }
+        barcode: { type: string, nullable: true }
+        rack: { type: string, nullable: true }
+        status: { type: string, enum: [available, issued, lost, damaged, withdrawn] }
+        price_minor: { type: integer, format: int64, nullable: true }
+        acquired_on: { type: string, format: date, nullable: true }
+        source: { type: string, enum: [purchase, donation, other], nullable: true }
+        notes: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+    BookCopiesRequest:
+      type: object
+      required: [branch_id]
+      properties:
+        branch_id: { type: string, format: uuid }
+        count: { type: integer, minimum: 1, maximum: 100, default: 1 }
+        accession_nos: { type: array, maxItems: 100, items: { type: string, maxLength: 50 } }
+        rack: { type: string, maxLength: 50 }
+        price_minor: { type: integer, format: int64, minimum: 0 }
+        acquired_on: { type: string, format: date }
+        source: { type: string, enum: [purchase, donation, other] }
+    BookRequest:
+      type: object
+      required: [title]
+      properties:
+        isbn: { type: string, description: "ISBN-10 or ISBN-13, hyphens allowed" }
+        title: { type: string, maxLength: 300 }
+        subtitle: { type: string, maxLength: 300 }
+        authors: { type: array, maxItems: 20, items: { type: string, maxLength: 200 } }
+        publisher: { type: string, maxLength: 200 }
+        edition: { type: string, maxLength: 50 }
+        publish_year: { type: integer, minimum: 1400, maximum: 2200 }
+        category: { type: string, maxLength: 100 }
+        language: { type: string, maxLength: 50 }
+        description: { type: string, maxLength: 4000 }
+        copies: { $ref: "#/components/schemas/BookCopiesRequest" }
     SyllabusUnit:
       type: object
       properties:

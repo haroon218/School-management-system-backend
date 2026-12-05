@@ -553,6 +553,26 @@ type Querier interface {
 	InsertWeeklyOff(ctx context.Context, arg InsertWeeklyOffParams) error
 	IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
 	IsStaffChild(ctx context.Context, arg IsStaffChildParams) (bool, error)
+	LbAccessionTaken(ctx context.Context, arg LbAccessionTakenParams) (bool, error)
+	LbBarcodeTaken(ctx context.Context, arg LbBarcodeTakenParams) (bool, error)
+	LbBook(ctx context.Context, arg LbBookParams) (LbBookRow, error)
+	// Titles, newest first, with copy counts in the caller's branches (branch_ids NULL = all). q matches the title
+	// (substring or trigram), an author, the ISBN, or a copy's accession number or barcode.
+	LbBookList(ctx context.Context, arg LbBookListParams) ([]LbBookListRow, error)
+	LbBranchExists(ctx context.Context, arg LbBranchExistsParams) (bool, error)
+	LbCategories(ctx context.Context, tenantID uuid.UUID) ([]string, error)
+	LbCopies(ctx context.Context, arg LbCopiesParams) ([]LbCopiesRow, error)
+	LbCopy(ctx context.Context, arg LbCopyParams) (LbCopyRow, error)
+	// A copy by accession number (any case) or barcode, for scanning at the desk.
+	LbCopyByCode(ctx context.Context, arg LbCopyByCodeParams) (LbCopyByCodeRow, error)
+	LbDeleteBook(ctx context.Context, arg LbDeleteBookParams) error
+	// M16 Library (4.1 catalog, D059).
+	LbInsertBook(ctx context.Context, arg LbInsertBookParams) error
+	LbInsertCopy(ctx context.Context, arg LbInsertCopyParams) error
+	LbIsbnTaken(ctx context.Context, arg LbIsbnTakenParams) (bool, error)
+	LbUpdateBook(ctx context.Context, arg LbUpdateBookParams) error
+	LbUpdateCopy(ctx context.Context, arg LbUpdateCopyParams) error
+	LbWithdrawCopies(ctx context.Context, arg LbWithdrawCopiesParams) error
 	LeaveAddUsed(ctx context.Context, arg LeaveAddUsedParams) error
 	// M06 Leave (3.1, D047). Day amounts travel as integer half-days (`*_halves`).
 	LeaveCountTypes(ctx context.Context, tenantID uuid.UUID) (int64, error)

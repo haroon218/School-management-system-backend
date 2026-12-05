@@ -290,6 +290,43 @@ type BellSchedule struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
+type Book struct {
+	ID          uuid.UUID  `json:"id"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
+	Isbn        *string    `json:"isbn"`
+	Title       string     `json:"title"`
+	Subtitle    *string    `json:"subtitle"`
+	Authors     []string   `json:"authors"`
+	Publisher   *string    `json:"publisher"`
+	Edition     *string    `json:"edition"`
+	PublishYear *int16     `json:"publish_year"`
+	Category    *string    `json:"category"`
+	Language    *string    `json:"language"`
+	Description *string    `json:"description"`
+	CreatedBy   *uuid.UUID `json:"created_by"`
+	DeletedAt   *time.Time `json:"deleted_at"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
+type BookCopy struct {
+	ID          uuid.UUID   `json:"id"`
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	BookID      uuid.UUID   `json:"book_id"`
+	BranchID    uuid.UUID   `json:"branch_id"`
+	AccessionNo string      `json:"accession_no"`
+	Barcode     *string     `json:"barcode"`
+	Rack        *string     `json:"rack"`
+	Status      string      `json:"status"`
+	PriceMinor  *int64      `json:"price_minor"`
+	AcquiredOn  pgtype.Date `json:"acquired_on"`
+	Source      *string     `json:"source"`
+	Notes       *string     `json:"notes"`
+	CreatedBy   *uuid.UUID  `json:"created_by"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
 type Branch struct {
 	ID                  uuid.UUID  `json:"id"`
 	TenantID            uuid.UUID  `json:"tenant_id"`

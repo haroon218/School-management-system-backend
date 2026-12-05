@@ -139,4 +139,7 @@ var Catalog = []Def{
 	{Code: "learning.plan.view", Module: "learning", Description: "View all syllabi, lesson plans and syllabus coverage"},
 	{Code: "learning.plan.assign", Module: "learning", Description: "Write lesson plans and syllabi for the sections and subjects you teach"},
 	{Code: "learning.plan.manage", Module: "learning", Description: "Write lesson plans and syllabi for any class"},
+	// M16 Library catalog (4.1)
+	{Code: "library.catalog.view", Module: "library", Description: "Browse the library catalog and its copies"},
+	{Code: "library.catalog.manage", Module: "library", Description: "Add and edit books and copies in the library catalog"},
 }

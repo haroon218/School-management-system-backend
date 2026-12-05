@@ -276,8 +276,8 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 **house_points** — `house_id`, `points int`, `reason`, `date`, `awarded_by`
 
 ## M16 Library
-**books** — `isbn?`, `title`, `authors text[]`, `publisher?`, `edition?`, `category?`, `language?`, `rack?`, `cover_file_id?`, `deleted_at?`
-**book_copies** — `book_id`, `branch_id`, `accession_no UQ(tenant)`, `barcode?`, `status text CHECK(available|issued|lost|damaged|withdrawn)`, `price_minor?`
+**books** (D059) — `isbn?` (digits, UQ among live books), `title` (trigram index), `subtitle?`, `authors text[]`, `publisher?`, `edition?`, `publish_year?`, `category?`, `language?`, `description?`, `deleted_at?`
+**book_copies** (D059) — `book_id`, `branch_id`, `accession_no UQ(tenant)`, `barcode? UQ(tenant)`, `rack?`, `status text CHECK(available|issued|lost|damaged|withdrawn)`, `price_minor?`, `acquired_on?`, `source? CHECK(purchase|donation|other)`, `notes?`
 **book_issues** — `copy_id`, `borrower_type text CHECK(student|employee)`, `borrower_id`, `issued_at`, `due_at`, `returned_at?`, `fine_minor`, `fine_invoice_id?`, `renewals smallint`
 **book_reservations** — `book_id`, `borrower_type`, `borrower_id`, `status`, `expires_at`
 
