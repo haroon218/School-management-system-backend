@@ -142,4 +142,6 @@ var Catalog = []Def{
 	// M16 Library catalog (4.1)
 	{Code: "library.catalog.view", Module: "library", Description: "Browse the library catalog and its copies"},
 	{Code: "library.catalog.manage", Module: "library", Description: "Add and edit books and copies in the library catalog"},
+	// M16 Library circulation (4.2)
+	{Code: "library.circulation.manage", Module: "library", Description: "Issue, return and renew library books, take reservations and settle fines"},
 }

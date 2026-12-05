@@ -349,6 +349,50 @@ func (q *Queries) FeesClassBranch(ctx context.Context, arg FeesClassBranchParams
 	return branch_id, err
 }
 
+const feesCurrentEnrollment = `-- name: FeesCurrentEnrollment :one
+SELECT e.id, e.academic_year_id, c.branch_id
+FROM enrollments e
+JOIN classes c ON c.id = e.class_id
+JOIN academic_years y ON y.id = e.academic_year_id AND y.status = 'active'
+WHERE e.tenant_id = $1 AND e.student_id = $2 AND e.status = 'active'
+ORDER BY y.start_date DESC LIMIT 1
+`
+
+type FeesCurrentEnrollmentParams struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	StudentID uuid.UUID `json:"student_id"`
+}
+
+type FeesCurrentEnrollmentRow struct {
+	ID             uuid.UUID `json:"id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+	BranchID       uuid.UUID `json:"branch_id"`
+}
+
+// The student's active enrollment in an active (open) year, for one-off charges (D060).
+func (q *Queries) FeesCurrentEnrollment(ctx context.Context, arg FeesCurrentEnrollmentParams) (FeesCurrentEnrollmentRow, error) {
+	row := q.db.QueryRow(ctx, feesCurrentEnrollment, arg.TenantID, arg.StudentID)
+	var i FeesCurrentEnrollmentRow
+	err := row.Scan(&i.ID, &i.AcademicYearID, &i.BranchID)
+	return i, err
+}
+
+const feesHeadByCode = `-- name: FeesHeadByCode :one
+SELECT id FROM fee_heads WHERE tenant_id = $1 AND code = $2 AND deleted_at IS NULL
+`
+
+type FeesHeadByCodeParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	Code     string    `json:"code"`
+}
+
+func (q *Queries) FeesHeadByCode(ctx context.Context, arg FeesHeadByCodeParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, feesHeadByCode, arg.TenantID, arg.Code)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const feesSetting = `-- name: FeesSetting :one
 
 SELECT value FROM settings

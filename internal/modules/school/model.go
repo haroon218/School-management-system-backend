@@ -170,6 +170,33 @@ func isLateFeePolicy(raw json.RawMessage) bool {
 	return false
 }
 
+// isLibraryPolicy checks library.policy (D060): every field present and in range.
+func isLibraryPolicy(raw json.RawMessage) bool {
+	var v struct {
+		LoanDaysStudent  *int   `json:"loan_days_student"`
+		LoanDaysStaff    *int   `json:"loan_days_staff"`
+		MaxBooksStudent  *int   `json:"max_books_student"`
+		MaxBooksStaff    *int   `json:"max_books_staff"`
+		MaxRenewals      *int   `json:"max_renewals"`
+		FinePerDayMinor  *int64 `json:"fine_per_day_minor"`
+		MaxFineMinor     *int64 `json:"max_fine_minor"`
+		GraceDays        *int   `json:"grace_days"`
+		HoldDays         *int   `json:"hold_days"`
+		BlockWhenOverdue *bool  `json:"block_when_overdue"`
+	}
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&v) != nil || v.LoanDaysStudent == nil || v.LoanDaysStaff == nil || v.MaxBooksStudent == nil ||
+		v.MaxBooksStaff == nil || v.MaxRenewals == nil || v.FinePerDayMinor == nil || v.MaxFineMinor == nil ||
+		v.GraceDays == nil || v.HoldDays == nil || v.BlockWhenOverdue == nil {
+		return false
+	}
+	in := func(x, lo, hi int) bool { return x >= lo && x <= hi }
+	return in(*v.LoanDaysStudent, 1, 365) && in(*v.LoanDaysStaff, 1, 365) && in(*v.MaxBooksStudent, 0, 20) &&
+		in(*v.MaxBooksStaff, 0, 50) && in(*v.MaxRenewals, 0, 10) && *v.FinePerDayMinor >= 0 && *v.MaxFineMinor >= 0 &&
+		in(*v.GraceDays, 0, 60) && in(*v.HoldDays, 1, 30)
+}
+
 var percentRe = regexp.MustCompile(`^\d{1,3}(\.\d{1,2})?$`)
 
 // settingsRegistry is the closed list of settings. Modules add their keys here as they are built.
@@ -197,6 +224,10 @@ var settingsRegistry = []settingDef{
 		intRange(0, 100)},
 	{"accounts.fiscal_year_start_month", "Month (1–12) the accounting year starts; used for new fiscal years.", 7, false, intRange(1, 12)},
 	{"payroll.fiscal_year_start_month", "Month (1–12) the tax year starts; July in Pakistan.", 7, false, intRange(1, 12)},
+	{"library.policy", "Library loans: days and number of books for students and staff, renewals, overdue fine per day (0 = none) with an optional cap, grace days, and how long a reserved copy is held.",
+		map[string]any{"loan_days_student": 14, "loan_days_staff": 30, "max_books_student": 2, "max_books_staff": 5,
+			"max_renewals": 2, "fine_per_day_minor": 0, "max_fine_minor": 0, "grace_days": 0, "hold_days": 3,
+			"block_when_overdue": true}, true, isLibraryPolicy},
 	{"school.week_start", "First day of the school week.", "monday", false,
 		oneOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")},
 }

@@ -327,6 +327,45 @@ type BookCopy struct {
 	UpdatedAt   time.Time   `json:"updated_at"`
 }
 
+type BookIssue struct {
+	ID              uuid.UUID   `json:"id"`
+	TenantID        uuid.UUID   `json:"tenant_id"`
+	BranchID        uuid.UUID   `json:"branch_id"`
+	CopyID          uuid.UUID   `json:"copy_id"`
+	BookID          uuid.UUID   `json:"book_id"`
+	StudentID       *uuid.UUID  `json:"student_id"`
+	EmployeeID      *uuid.UUID  `json:"employee_id"`
+	IssuedAt        time.Time   `json:"issued_at"`
+	DueOn           pgtype.Date `json:"due_on"`
+	Renewals        int16       `json:"renewals"`
+	ReturnedAt      *time.Time  `json:"returned_at"`
+	ReturnCondition *string     `json:"return_condition"`
+	FineMinor       int64       `json:"fine_minor"`
+	ChargeMinor     int64       `json:"charge_minor"`
+	FineStatus      string      `json:"fine_status"`
+	FineInvoiceID   *uuid.UUID  `json:"fine_invoice_id"`
+	Note            *string     `json:"note"`
+	IssuedBy        *uuid.UUID  `json:"issued_by"`
+	ReturnedBy      *uuid.UUID  `json:"returned_by"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
+type BookReservation struct {
+	ID         uuid.UUID   `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	BranchID   uuid.UUID   `json:"branch_id"`
+	BookID     uuid.UUID   `json:"book_id"`
+	StudentID  *uuid.UUID  `json:"student_id"`
+	EmployeeID *uuid.UUID  `json:"employee_id"`
+	Status     string      `json:"status"`
+	CopyID     *uuid.UUID  `json:"copy_id"`
+	ReadyUntil pgtype.Date `json:"ready_until"`
+	CreatedBy  *uuid.UUID  `json:"created_by"`
+	CreatedAt  time.Time   `json:"created_at"`
+	UpdatedAt  time.Time   `json:"updated_at"`
+}
+
 type Branch struct {
 	ID                  uuid.UUID  `json:"id"`
 	TenantID            uuid.UUID  `json:"tenant_id"`

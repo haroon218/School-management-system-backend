@@ -29,6 +29,25 @@ func (q *Queries) LbAccessionTaken(ctx context.Context, arg LbAccessionTakenPara
 	return column_1, err
 }
 
+const lbAvailableCopy = `-- name: LbAvailableCopy :one
+SELECT EXISTS (SELECT 1 FROM book_copies WHERE tenant_id = $1 AND book_id = $2 AND branch_id = $3
+               AND status = 'available')::bool
+`
+
+type LbAvailableCopyParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	BookID   uuid.UUID `json:"book_id"`
+	BranchID uuid.UUID `json:"branch_id"`
+}
+
+// Whether the branch has a copy of the book on the shelf.
+func (q *Queries) LbAvailableCopy(ctx context.Context, arg LbAvailableCopyParams) (bool, error) {
+	row := q.db.QueryRow(ctx, lbAvailableCopy, arg.TenantID, arg.BookID, arg.BranchID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const lbBarcodeTaken = `-- name: LbBarcodeTaken :one
 SELECT EXISTS (SELECT 1 FROM book_copies WHERE tenant_id = $1 AND barcode = $2
                AND id <> $3::uuid IS NOT FALSE)::bool
@@ -185,6 +204,70 @@ func (q *Queries) LbBookList(ctx context.Context, arg LbBookListParams) ([]LbBoo
 			&i.CreatedAt,
 			&i.Copies,
 			&i.Available,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lbBorrowerSearch = `-- name: LbBorrowerSearch :many
+(SELECT 'student'::text AS type, s.id, s.full_name, s.admission_no AS code, s.branch_id,
+        COALESCE((SELECT c.name || COALESCE(' ' || sec.name, '') FROM enrollments e JOIN classes c ON c.id = e.class_id
+                  LEFT JOIN sections sec ON sec.id = e.section_id
+                  JOIN academic_years y ON y.id = e.academic_year_id AND y.status = 'active'
+                  WHERE e.student_id = s.id AND e.status = 'active' ORDER BY y.start_date DESC LIMIT 1), '')::text AS detail
+ FROM students s
+ WHERE s.tenant_id = $1 AND s.deleted_at IS NULL AND s.status = 'active'
+   AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2::uuid[]))
+   AND (s.full_name ILIKE '%' || $3::text || '%' OR upper(s.admission_no) = upper($3::text))
+ ORDER BY s.full_name LIMIT 20)
+UNION ALL
+(SELECT 'employee'::text, e.id, e.full_name, e.employee_code, e.branch_id,
+        COALESCE((SELECT d.name FROM designations d WHERE d.id = e.designation_id), '')::text
+ FROM employees e
+ WHERE e.tenant_id = $1 AND e.deleted_at IS NULL AND e.status IN ('active','on_leave')
+   AND ($2::uuid[] IS NULL OR e.branch_id = ANY($2::uuid[]))
+   AND (e.full_name ILIKE '%' || $3::text || '%' OR upper(e.employee_code) = upper($3::text))
+ ORDER BY e.full_name LIMIT 20)
+`
+
+type LbBorrowerSearchParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+	Q         string      `json:"q"`
+}
+
+type LbBorrowerSearchRow struct {
+	Type     string    `json:"type"`
+	ID       uuid.UUID `json:"id"`
+	FullName string    `json:"full_name"`
+	Code     string    `json:"code"`
+	BranchID uuid.UUID `json:"branch_id"`
+	Detail   string    `json:"detail"`
+}
+
+// Students and staff matching a name, admission number or employee code (active only), at most 20.
+func (q *Queries) LbBorrowerSearch(ctx context.Context, arg LbBorrowerSearchParams) ([]LbBorrowerSearchRow, error) {
+	rows, err := q.db.Query(ctx, lbBorrowerSearch, arg.TenantID, arg.BranchIds, arg.Q)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LbBorrowerSearchRow{}
+	for rows.Next() {
+		var i LbBorrowerSearchRow
+		if err := rows.Scan(
+			&i.Type,
+			&i.ID,
+			&i.FullName,
+			&i.Code,
+			&i.BranchID,
+			&i.Detail,
 		); err != nil {
 			return nil, err
 		}
@@ -419,6 +502,65 @@ func (q *Queries) LbCopyByCode(ctx context.Context, arg LbCopyByCodeParams) (LbC
 	return i, err
 }
 
+const lbCopyForUpdate = `-- name: LbCopyForUpdate :one
+SELECT c.id, c.tenant_id, c.book_id, c.branch_id, c.accession_no, c.barcode, c.rack, c.status, c.price_minor, c.acquired_on, c.source, c.notes, c.created_by, c.created_at, c.updated_at, b.title, b.authors FROM book_copies c JOIN books b ON b.id = c.book_id AND b.deleted_at IS NULL
+WHERE c.tenant_id = $1 AND (c.id = $2::uuid OR ($2::uuid IS NULL
+      AND (upper(c.accession_no) = upper($3::text) OR c.barcode = $3::text)))
+LIMIT 1
+FOR UPDATE OF c
+`
+
+type LbCopyForUpdateParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	ID       *uuid.UUID `json:"id"`
+	Code     *string    `json:"code"`
+}
+
+type LbCopyForUpdateRow struct {
+	ID          uuid.UUID   `json:"id"`
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	BookID      uuid.UUID   `json:"book_id"`
+	BranchID    uuid.UUID   `json:"branch_id"`
+	AccessionNo string      `json:"accession_no"`
+	Barcode     *string     `json:"barcode"`
+	Rack        *string     `json:"rack"`
+	Status      string      `json:"status"`
+	PriceMinor  *int64      `json:"price_minor"`
+	AcquiredOn  pgtype.Date `json:"acquired_on"`
+	Source      *string     `json:"source"`
+	Notes       *string     `json:"notes"`
+	CreatedBy   *uuid.UUID  `json:"created_by"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+	Title       string      `json:"title"`
+	Authors     []string    `json:"authors"`
+}
+
+func (q *Queries) LbCopyForUpdate(ctx context.Context, arg LbCopyForUpdateParams) (LbCopyForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, lbCopyForUpdate, arg.TenantID, arg.ID, arg.Code)
+	var i LbCopyForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.BookID,
+		&i.BranchID,
+		&i.AccessionNo,
+		&i.Barcode,
+		&i.Rack,
+		&i.Status,
+		&i.PriceMinor,
+		&i.AcquiredOn,
+		&i.Source,
+		&i.Notes,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Title,
+		&i.Authors,
+	)
+	return i, err
+}
+
 const lbDeleteBook = `-- name: LbDeleteBook :exec
 UPDATE books SET deleted_at = now() WHERE tenant_id = $1 AND id = $2
 `
@@ -431,6 +573,172 @@ type LbDeleteBookParams struct {
 func (q *Queries) LbDeleteBook(ctx context.Context, arg LbDeleteBookParams) error {
 	_, err := q.db.Exec(ctx, lbDeleteBook, arg.TenantID, arg.ID)
 	return err
+}
+
+const lbEmployeeBorrower = `-- name: LbEmployeeBorrower :one
+SELECT e.id, e.full_name, e.employee_code, e.status, e.branch_id,
+       COALESCE((SELECT d.name FROM designations d WHERE d.id = e.designation_id), '')::text AS designation
+FROM employees e WHERE e.tenant_id = $1 AND e.id = $2 AND e.deleted_at IS NULL
+`
+
+type LbEmployeeBorrowerParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type LbEmployeeBorrowerRow struct {
+	ID           uuid.UUID `json:"id"`
+	FullName     string    `json:"full_name"`
+	EmployeeCode string    `json:"employee_code"`
+	Status       string    `json:"status"`
+	BranchID     uuid.UUID `json:"branch_id"`
+	Designation  string    `json:"designation"`
+}
+
+func (q *Queries) LbEmployeeBorrower(ctx context.Context, arg LbEmployeeBorrowerParams) (LbEmployeeBorrowerRow, error) {
+	row := q.db.QueryRow(ctx, lbEmployeeBorrower, arg.TenantID, arg.ID)
+	var i LbEmployeeBorrowerRow
+	err := row.Scan(
+		&i.ID,
+		&i.FullName,
+		&i.EmployeeCode,
+		&i.Status,
+		&i.BranchID,
+		&i.Designation,
+	)
+	return i, err
+}
+
+const lbEndReservation = `-- name: LbEndReservation :exec
+UPDATE book_reservations SET status = $1,
+    copy_id = CASE WHEN $1::text = 'fulfilled' THEN copy_id ELSE NULL END,
+    ready_until = CASE WHEN $1::text = 'fulfilled' THEN ready_until ELSE NULL END
+WHERE tenant_id = $2 AND id = $3
+`
+
+type LbEndReservationParams struct {
+	Status   string    `json:"status"`
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+// fulfilled keeps the copy; cancelled and expired let it go.
+func (q *Queries) LbEndReservation(ctx context.Context, arg LbEndReservationParams) error {
+	_, err := q.db.Exec(ctx, lbEndReservation, arg.Status, arg.TenantID, arg.ID)
+	return err
+}
+
+const lbExpiredHolds = `-- name: LbExpiredHolds :many
+SELECT id, copy_id, book_id, branch_id FROM book_reservations
+WHERE tenant_id = $1 AND status = 'ready' AND ready_until < $2
+FOR UPDATE
+`
+
+type LbExpiredHoldsParams struct {
+	TenantID uuid.UUID   `json:"tenant_id"`
+	Today    pgtype.Date `json:"today"`
+}
+
+type LbExpiredHoldsRow struct {
+	ID       uuid.UUID  `json:"id"`
+	CopyID   *uuid.UUID `json:"copy_id"`
+	BookID   uuid.UUID  `json:"book_id"`
+	BranchID uuid.UUID  `json:"branch_id"`
+}
+
+func (q *Queries) LbExpiredHolds(ctx context.Context, arg LbExpiredHoldsParams) ([]LbExpiredHoldsRow, error) {
+	rows, err := q.db.Query(ctx, lbExpiredHolds, arg.TenantID, arg.Today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LbExpiredHoldsRow{}
+	for rows.Next() {
+		var i LbExpiredHoldsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CopyID,
+			&i.BookID,
+			&i.BranchID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lbGuardianOf = `-- name: LbGuardianOf :one
+
+SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+               JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+               WHERE sg.tenant_id = $1 AND sg.student_id = $2 AND g.user_id = $3)::bool
+`
+
+type LbGuardianOfParams struct {
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	StudentID uuid.UUID  `json:"student_id"`
+	UserID    *uuid.UUID `json:"user_id"`
+}
+
+// ── Families ──
+func (q *Queries) LbGuardianOf(ctx context.Context, arg LbGuardianOfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, lbGuardianOf, arg.TenantID, arg.StudentID, arg.UserID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const lbHasActiveReservation = `-- name: LbHasActiveReservation :one
+SELECT EXISTS (SELECT 1 FROM book_reservations WHERE tenant_id = $1 AND book_id = $2
+               AND status IN ('waiting','ready')
+               AND (student_id = $3::uuid OR employee_id = $4::uuid))::bool
+`
+
+type LbHasActiveReservationParams struct {
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	BookID     uuid.UUID  `json:"book_id"`
+	StudentID  *uuid.UUID `json:"student_id"`
+	EmployeeID *uuid.UUID `json:"employee_id"`
+}
+
+func (q *Queries) LbHasActiveReservation(ctx context.Context, arg LbHasActiveReservationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, lbHasActiveReservation,
+		arg.TenantID,
+		arg.BookID,
+		arg.StudentID,
+		arg.EmployeeID,
+	)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const lbHasOpenIssueOfBook = `-- name: LbHasOpenIssueOfBook :one
+SELECT EXISTS (SELECT 1 FROM book_issues WHERE tenant_id = $1 AND book_id = $2 AND returned_at IS NULL
+               AND (student_id = $3::uuid OR employee_id = $4::uuid))::bool
+`
+
+type LbHasOpenIssueOfBookParams struct {
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	BookID     uuid.UUID  `json:"book_id"`
+	StudentID  *uuid.UUID `json:"student_id"`
+	EmployeeID *uuid.UUID `json:"employee_id"`
+}
+
+func (q *Queries) LbHasOpenIssueOfBook(ctx context.Context, arg LbHasOpenIssueOfBookParams) (bool, error) {
+	row := q.db.QueryRow(ctx, lbHasOpenIssueOfBook,
+		arg.TenantID,
+		arg.BookID,
+		arg.StudentID,
+		arg.EmployeeID,
+	)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const lbInsertBook = `-- name: LbInsertBook :exec
@@ -517,6 +825,71 @@ func (q *Queries) LbInsertCopy(ctx context.Context, arg LbInsertCopyParams) erro
 	return err
 }
 
+const lbInsertIssue = `-- name: LbInsertIssue :exec
+INSERT INTO book_issues (id, tenant_id, branch_id, copy_id, book_id, student_id, employee_id, issued_at, due_on, note, issued_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+        $10, $11)
+`
+
+type LbInsertIssueParams struct {
+	ID         uuid.UUID   `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	BranchID   uuid.UUID   `json:"branch_id"`
+	CopyID     uuid.UUID   `json:"copy_id"`
+	BookID     uuid.UUID   `json:"book_id"`
+	StudentID  *uuid.UUID  `json:"student_id"`
+	EmployeeID *uuid.UUID  `json:"employee_id"`
+	IssuedAt   time.Time   `json:"issued_at"`
+	DueOn      pgtype.Date `json:"due_on"`
+	Note       *string     `json:"note"`
+	IssuedBy   *uuid.UUID  `json:"issued_by"`
+}
+
+func (q *Queries) LbInsertIssue(ctx context.Context, arg LbInsertIssueParams) error {
+	_, err := q.db.Exec(ctx, lbInsertIssue,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.CopyID,
+		arg.BookID,
+		arg.StudentID,
+		arg.EmployeeID,
+		arg.IssuedAt,
+		arg.DueOn,
+		arg.Note,
+		arg.IssuedBy,
+	)
+	return err
+}
+
+const lbInsertReservation = `-- name: LbInsertReservation :exec
+INSERT INTO book_reservations (id, tenant_id, branch_id, book_id, student_id, employee_id, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type LbInsertReservationParams struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	BranchID   uuid.UUID  `json:"branch_id"`
+	BookID     uuid.UUID  `json:"book_id"`
+	StudentID  *uuid.UUID `json:"student_id"`
+	EmployeeID *uuid.UUID `json:"employee_id"`
+	CreatedBy  *uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) LbInsertReservation(ctx context.Context, arg LbInsertReservationParams) error {
+	_, err := q.db.Exec(ctx, lbInsertReservation,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.BookID,
+		arg.StudentID,
+		arg.EmployeeID,
+		arg.CreatedBy,
+	)
+	return err
+}
+
 const lbIsbnTaken = `-- name: LbIsbnTaken :one
 SELECT EXISTS (SELECT 1 FROM books WHERE tenant_id = $1 AND isbn = $2 AND deleted_at IS NULL
                AND id <> $3::uuid IS NOT FALSE)::bool
@@ -533,6 +906,692 @@ func (q *Queries) LbIsbnTaken(ctx context.Context, arg LbIsbnTakenParams) (bool,
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const lbIssue = `-- name: LbIssue :one
+SELECT i.id, i.tenant_id, i.branch_id, i.copy_id, i.book_id, i.student_id, i.employee_id, i.issued_at, i.due_on, i.renewals, i.returned_at, i.return_condition, i.fine_minor, i.charge_minor, i.fine_status, i.fine_invoice_id, i.note, i.issued_by, i.returned_by, i.created_at, i.updated_at, c.accession_no, c.price_minor, b.title,
+       COALESCE(st.full_name, em.full_name, '')::text AS borrower_name,
+       COALESCE(st.admission_no, em.employee_code, '')::text AS borrower_code,
+       COALESCE(inv.number, '')::text AS fine_invoice_no
+FROM book_issues i
+JOIN book_copies c ON c.id = i.copy_id
+JOIN books b ON b.id = i.book_id
+LEFT JOIN students st ON st.id = i.student_id
+LEFT JOIN employees em ON em.id = i.employee_id
+LEFT JOIN invoices inv ON inv.id = i.fine_invoice_id
+WHERE i.tenant_id = $1 AND i.id = $2
+`
+
+type LbIssueParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type LbIssueRow struct {
+	ID              uuid.UUID   `json:"id"`
+	TenantID        uuid.UUID   `json:"tenant_id"`
+	BranchID        uuid.UUID   `json:"branch_id"`
+	CopyID          uuid.UUID   `json:"copy_id"`
+	BookID          uuid.UUID   `json:"book_id"`
+	StudentID       *uuid.UUID  `json:"student_id"`
+	EmployeeID      *uuid.UUID  `json:"employee_id"`
+	IssuedAt        time.Time   `json:"issued_at"`
+	DueOn           pgtype.Date `json:"due_on"`
+	Renewals        int16       `json:"renewals"`
+	ReturnedAt      *time.Time  `json:"returned_at"`
+	ReturnCondition *string     `json:"return_condition"`
+	FineMinor       int64       `json:"fine_minor"`
+	ChargeMinor     int64       `json:"charge_minor"`
+	FineStatus      string      `json:"fine_status"`
+	FineInvoiceID   *uuid.UUID  `json:"fine_invoice_id"`
+	Note            *string     `json:"note"`
+	IssuedBy        *uuid.UUID  `json:"issued_by"`
+	ReturnedBy      *uuid.UUID  `json:"returned_by"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+	AccessionNo     string      `json:"accession_no"`
+	PriceMinor      *int64      `json:"price_minor"`
+	Title           string      `json:"title"`
+	BorrowerName    string      `json:"borrower_name"`
+	BorrowerCode    string      `json:"borrower_code"`
+	FineInvoiceNo   string      `json:"fine_invoice_no"`
+}
+
+func (q *Queries) LbIssue(ctx context.Context, arg LbIssueParams) (LbIssueRow, error) {
+	row := q.db.QueryRow(ctx, lbIssue, arg.TenantID, arg.ID)
+	var i LbIssueRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.BranchID,
+		&i.CopyID,
+		&i.BookID,
+		&i.StudentID,
+		&i.EmployeeID,
+		&i.IssuedAt,
+		&i.DueOn,
+		&i.Renewals,
+		&i.ReturnedAt,
+		&i.ReturnCondition,
+		&i.FineMinor,
+		&i.ChargeMinor,
+		&i.FineStatus,
+		&i.FineInvoiceID,
+		&i.Note,
+		&i.IssuedBy,
+		&i.ReturnedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AccessionNo,
+		&i.PriceMinor,
+		&i.Title,
+		&i.BorrowerName,
+		&i.BorrowerCode,
+		&i.FineInvoiceNo,
+	)
+	return i, err
+}
+
+const lbIssueList = `-- name: LbIssueList :many
+SELECT i.id, i.branch_id, i.copy_id, i.book_id, i.student_id, i.employee_id, i.issued_at, i.due_on, i.renewals,
+       i.returned_at, i.return_condition, i.fine_minor, i.charge_minor, i.fine_status,
+       c.accession_no, b.title,
+       COALESCE(st.full_name, em.full_name, '')::text AS borrower_name,
+       COALESCE(st.admission_no, em.employee_code, '')::text AS borrower_code
+FROM book_issues i
+JOIN book_copies c ON c.id = i.copy_id
+JOIN books b ON b.id = i.book_id
+LEFT JOIN students st ON st.id = i.student_id
+LEFT JOIN employees em ON em.id = i.employee_id
+WHERE i.tenant_id = $1
+  AND ($2::uuid[] IS NULL OR i.branch_id = ANY($2::uuid[]))
+  AND ($3::uuid IS NULL OR i.student_id = $3::uuid)
+  AND ($4::uuid IS NULL OR i.employee_id = $4::uuid)
+  AND ($5::uuid IS NULL OR i.book_id = $5::uuid)
+  AND ($6::text IS NULL
+       OR ($6::text = 'open' AND i.returned_at IS NULL)
+       OR ($6::text = 'overdue' AND i.returned_at IS NULL AND i.due_on < $7)
+       OR ($6::text = 'returned' AND i.returned_at IS NOT NULL)
+       OR ($6::text = 'fines_due' AND i.fine_status = 'due'))
+  AND ($8::timestamptz IS NULL OR (i.issued_at, i.id) < ($8::timestamptz, $9::uuid))
+ORDER BY i.issued_at DESC, i.id DESC
+LIMIT $10
+`
+
+type LbIssueListParams struct {
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	BranchIds  []uuid.UUID `json:"branch_ids"`
+	StudentID  *uuid.UUID  `json:"student_id"`
+	EmployeeID *uuid.UUID  `json:"employee_id"`
+	BookID     *uuid.UUID  `json:"book_id"`
+	Status     *string     `json:"status"`
+	Today      pgtype.Date `json:"today"`
+	CursorAt   *time.Time  `json:"cursor_at"`
+	CursorID   *uuid.UUID  `json:"cursor_id"`
+	Lim        int32       `json:"lim"`
+}
+
+type LbIssueListRow struct {
+	ID              uuid.UUID   `json:"id"`
+	BranchID        uuid.UUID   `json:"branch_id"`
+	CopyID          uuid.UUID   `json:"copy_id"`
+	BookID          uuid.UUID   `json:"book_id"`
+	StudentID       *uuid.UUID  `json:"student_id"`
+	EmployeeID      *uuid.UUID  `json:"employee_id"`
+	IssuedAt        time.Time   `json:"issued_at"`
+	DueOn           pgtype.Date `json:"due_on"`
+	Renewals        int16       `json:"renewals"`
+	ReturnedAt      *time.Time  `json:"returned_at"`
+	ReturnCondition *string     `json:"return_condition"`
+	FineMinor       int64       `json:"fine_minor"`
+	ChargeMinor     int64       `json:"charge_minor"`
+	FineStatus      string      `json:"fine_status"`
+	AccessionNo     string      `json:"accession_no"`
+	Title           string      `json:"title"`
+	BorrowerName    string      `json:"borrower_name"`
+	BorrowerCode    string      `json:"borrower_code"`
+}
+
+// Issues newest first. status: open | overdue | returned | fines_due (staff fines awaiting collection).
+func (q *Queries) LbIssueList(ctx context.Context, arg LbIssueListParams) ([]LbIssueListRow, error) {
+	rows, err := q.db.Query(ctx, lbIssueList,
+		arg.TenantID,
+		arg.BranchIds,
+		arg.StudentID,
+		arg.EmployeeID,
+		arg.BookID,
+		arg.Status,
+		arg.Today,
+		arg.CursorAt,
+		arg.CursorID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LbIssueListRow{}
+	for rows.Next() {
+		var i LbIssueListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.CopyID,
+			&i.BookID,
+			&i.StudentID,
+			&i.EmployeeID,
+			&i.IssuedAt,
+			&i.DueOn,
+			&i.Renewals,
+			&i.ReturnedAt,
+			&i.ReturnCondition,
+			&i.FineMinor,
+			&i.ChargeMinor,
+			&i.FineStatus,
+			&i.AccessionNo,
+			&i.Title,
+			&i.BorrowerName,
+			&i.BorrowerCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lbMakeReady = `-- name: LbMakeReady :exec
+UPDATE book_reservations SET status = 'ready', copy_id = $1, ready_until = $2
+WHERE tenant_id = $3 AND id = $4
+`
+
+type LbMakeReadyParams struct {
+	CopyID     *uuid.UUID  `json:"copy_id"`
+	ReadyUntil pgtype.Date `json:"ready_until"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	ID         uuid.UUID   `json:"id"`
+}
+
+func (q *Queries) LbMakeReady(ctx context.Context, arg LbMakeReadyParams) error {
+	_, err := q.db.Exec(ctx, lbMakeReady,
+		arg.CopyID,
+		arg.ReadyUntil,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const lbNextWaiting = `-- name: LbNextWaiting :one
+SELECT id FROM book_reservations
+WHERE tenant_id = $1 AND book_id = $2 AND branch_id = $3 AND status = 'waiting'
+ORDER BY created_at, id LIMIT 1 FOR UPDATE
+`
+
+type LbNextWaitingParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	BookID   uuid.UUID `json:"book_id"`
+	BranchID uuid.UUID `json:"branch_id"`
+}
+
+func (q *Queries) LbNextWaiting(ctx context.Context, arg LbNextWaitingParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lbNextWaiting, arg.TenantID, arg.BookID, arg.BranchID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const lbOpenCounts = `-- name: LbOpenCounts :one
+SELECT count(*)::int AS open, count(*) FILTER (WHERE due_on < $1)::int AS overdue
+FROM book_issues
+WHERE tenant_id = $2 AND returned_at IS NULL
+  AND (student_id = $3::uuid OR employee_id = $4::uuid)
+`
+
+type LbOpenCountsParams struct {
+	Today      pgtype.Date `json:"today"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	StudentID  *uuid.UUID  `json:"student_id"`
+	EmployeeID *uuid.UUID  `json:"employee_id"`
+}
+
+type LbOpenCountsRow struct {
+	Open    int32 `json:"open"`
+	Overdue int32 `json:"overdue"`
+}
+
+// A borrower's books out and how many are overdue.
+func (q *Queries) LbOpenCounts(ctx context.Context, arg LbOpenCountsParams) (LbOpenCountsRow, error) {
+	row := q.db.QueryRow(ctx, lbOpenCounts,
+		arg.Today,
+		arg.TenantID,
+		arg.StudentID,
+		arg.EmployeeID,
+	)
+	var i LbOpenCountsRow
+	err := row.Scan(&i.Open, &i.Overdue)
+	return i, err
+}
+
+const lbOpenIssueOfCopy = `-- name: LbOpenIssueOfCopy :one
+SELECT id FROM book_issues WHERE tenant_id = $1 AND copy_id = $2 AND returned_at IS NULL
+`
+
+type LbOpenIssueOfCopyParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	CopyID   uuid.UUID `json:"copy_id"`
+}
+
+func (q *Queries) LbOpenIssueOfCopy(ctx context.Context, arg LbOpenIssueOfCopyParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lbOpenIssueOfCopy, arg.TenantID, arg.CopyID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const lbPopular = `-- name: LbPopular :many
+SELECT b.id, b.title, b.authors, count(*)::int AS issues
+FROM book_issues i JOIN books b ON b.id = i.book_id
+WHERE i.tenant_id = $1 AND i.issued_at >= $2 AND i.issued_at < $3
+  AND ($4::uuid[] IS NULL OR i.branch_id = ANY($4::uuid[]))
+GROUP BY b.id, b.title, b.authors
+ORDER BY count(*) DESC, b.title
+LIMIT 20
+`
+
+type LbPopularParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	FromAt    time.Time   `json:"from_at"`
+	ToAt      time.Time   `json:"to_at"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+}
+
+type LbPopularRow struct {
+	ID      uuid.UUID `json:"id"`
+	Title   string    `json:"title"`
+	Authors []string  `json:"authors"`
+	Issues  int32     `json:"issues"`
+}
+
+func (q *Queries) LbPopular(ctx context.Context, arg LbPopularParams) ([]LbPopularRow, error) {
+	rows, err := q.db.Query(ctx, lbPopular,
+		arg.TenantID,
+		arg.FromAt,
+		arg.ToAt,
+		arg.BranchIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LbPopularRow{}
+	for rows.Next() {
+		var i LbPopularRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Authors,
+			&i.Issues,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lbReadyForCopy = `-- name: LbReadyForCopy :one
+SELECT id, tenant_id, branch_id, book_id, student_id, employee_id, status, copy_id, ready_until, created_by, created_at, updated_at FROM book_reservations WHERE tenant_id = $1 AND copy_id = $2 AND status = 'ready'
+`
+
+type LbReadyForCopyParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	CopyID   *uuid.UUID `json:"copy_id"`
+}
+
+func (q *Queries) LbReadyForCopy(ctx context.Context, arg LbReadyForCopyParams) (BookReservation, error) {
+	row := q.db.QueryRow(ctx, lbReadyForCopy, arg.TenantID, arg.CopyID)
+	var i BookReservation
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.BranchID,
+		&i.BookID,
+		&i.StudentID,
+		&i.EmployeeID,
+		&i.Status,
+		&i.CopyID,
+		&i.ReadyUntil,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lbRenewIssue = `-- name: LbRenewIssue :exec
+UPDATE book_issues SET due_on = $1, renewals = renewals + 1 WHERE tenant_id = $2 AND id = $3
+`
+
+type LbRenewIssueParams struct {
+	DueOn    pgtype.Date `json:"due_on"`
+	TenantID uuid.UUID   `json:"tenant_id"`
+	ID       uuid.UUID   `json:"id"`
+}
+
+func (q *Queries) LbRenewIssue(ctx context.Context, arg LbRenewIssueParams) error {
+	_, err := q.db.Exec(ctx, lbRenewIssue, arg.DueOn, arg.TenantID, arg.ID)
+	return err
+}
+
+const lbReservation = `-- name: LbReservation :one
+SELECT id, tenant_id, branch_id, book_id, student_id, employee_id, status, copy_id, ready_until, created_by, created_at, updated_at FROM book_reservations WHERE tenant_id = $1 AND id = $2
+`
+
+type LbReservationParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LbReservation(ctx context.Context, arg LbReservationParams) (BookReservation, error) {
+	row := q.db.QueryRow(ctx, lbReservation, arg.TenantID, arg.ID)
+	var i BookReservation
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.BranchID,
+		&i.BookID,
+		&i.StudentID,
+		&i.EmployeeID,
+		&i.Status,
+		&i.CopyID,
+		&i.ReadyUntil,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lbReservationList = `-- name: LbReservationList :many
+SELECT r.id, r.branch_id, r.book_id, b.title, r.student_id, r.employee_id, r.status, r.ready_until, r.created_at,
+       c.accession_no AS copy_accession_no,
+       COALESCE(st.full_name, em.full_name, '')::text AS borrower_name,
+       COALESCE(st.admission_no, em.employee_code, '')::text AS borrower_code,
+       (SELECT count(*) FROM book_reservations r2 WHERE r2.book_id = r.book_id AND r2.branch_id = r.branch_id
+          AND r2.status = 'waiting' AND (r2.created_at, r2.id) <= (r.created_at, r.id))::int AS queue_position
+FROM book_reservations r
+JOIN books b ON b.id = r.book_id
+LEFT JOIN book_copies c ON c.id = r.copy_id
+LEFT JOIN students st ON st.id = r.student_id
+LEFT JOIN employees em ON em.id = r.employee_id
+WHERE r.tenant_id = $1
+  AND ($2::uuid[] IS NULL OR r.branch_id = ANY($2::uuid[]))
+  AND ($3::uuid IS NULL OR r.student_id = $3::uuid)
+  AND ($4::uuid IS NULL OR r.employee_id = $4::uuid)
+  AND (CASE WHEN $5::bool THEN r.status IN ('waiting','ready') ELSE true END)
+ORDER BY (r.status = 'ready') DESC, r.created_at
+LIMIT 200
+`
+
+type LbReservationListParams struct {
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	BranchIds  []uuid.UUID `json:"branch_ids"`
+	StudentID  *uuid.UUID  `json:"student_id"`
+	EmployeeID *uuid.UUID  `json:"employee_id"`
+	Active     bool        `json:"active"`
+}
+
+type LbReservationListRow struct {
+	ID              uuid.UUID   `json:"id"`
+	BranchID        uuid.UUID   `json:"branch_id"`
+	BookID          uuid.UUID   `json:"book_id"`
+	Title           string      `json:"title"`
+	StudentID       *uuid.UUID  `json:"student_id"`
+	EmployeeID      *uuid.UUID  `json:"employee_id"`
+	Status          string      `json:"status"`
+	ReadyUntil      pgtype.Date `json:"ready_until"`
+	CreatedAt       time.Time   `json:"created_at"`
+	CopyAccessionNo *string     `json:"copy_accession_no"`
+	BorrowerName    string      `json:"borrower_name"`
+	BorrowerCode    string      `json:"borrower_code"`
+	QueuePosition   int32       `json:"queue_position"`
+}
+
+func (q *Queries) LbReservationList(ctx context.Context, arg LbReservationListParams) ([]LbReservationListRow, error) {
+	rows, err := q.db.Query(ctx, lbReservationList,
+		arg.TenantID,
+		arg.BranchIds,
+		arg.StudentID,
+		arg.EmployeeID,
+		arg.Active,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LbReservationListRow{}
+	for rows.Next() {
+		var i LbReservationListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.BookID,
+			&i.Title,
+			&i.StudentID,
+			&i.EmployeeID,
+			&i.Status,
+			&i.ReadyUntil,
+			&i.CreatedAt,
+			&i.CopyAccessionNo,
+			&i.BorrowerName,
+			&i.BorrowerCode,
+			&i.QueuePosition,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lbReturnIssue = `-- name: LbReturnIssue :exec
+UPDATE book_issues SET returned_at = $1, return_condition = $2, fine_minor = $3,
+    charge_minor = $4, fine_status = $5, fine_invoice_id = $6,
+    returned_by = $7, note = COALESCE($8, note)
+WHERE tenant_id = $9 AND id = $10 AND returned_at IS NULL
+`
+
+type LbReturnIssueParams struct {
+	ReturnedAt      *time.Time `json:"returned_at"`
+	ReturnCondition *string    `json:"return_condition"`
+	FineMinor       int64      `json:"fine_minor"`
+	ChargeMinor     int64      `json:"charge_minor"`
+	FineStatus      string     `json:"fine_status"`
+	FineInvoiceID   *uuid.UUID `json:"fine_invoice_id"`
+	ReturnedBy      *uuid.UUID `json:"returned_by"`
+	Note            *string    `json:"note"`
+	TenantID        uuid.UUID  `json:"tenant_id"`
+	ID              uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) LbReturnIssue(ctx context.Context, arg LbReturnIssueParams) error {
+	_, err := q.db.Exec(ctx, lbReturnIssue,
+		arg.ReturnedAt,
+		arg.ReturnCondition,
+		arg.FineMinor,
+		arg.ChargeMinor,
+		arg.FineStatus,
+		arg.FineInvoiceID,
+		arg.ReturnedBy,
+		arg.Note,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const lbSetCopyStatus = `-- name: LbSetCopyStatus :exec
+UPDATE book_copies SET status = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type LbSetCopyStatusParams struct {
+	Status   string    `json:"status"`
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LbSetCopyStatus(ctx context.Context, arg LbSetCopyStatusParams) error {
+	_, err := q.db.Exec(ctx, lbSetCopyStatus, arg.Status, arg.TenantID, arg.ID)
+	return err
+}
+
+const lbSetFineStatus = `-- name: LbSetFineStatus :exec
+UPDATE book_issues SET fine_status = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type LbSetFineStatusParams struct {
+	FineStatus string    `json:"fine_status"`
+	TenantID   uuid.UUID `json:"tenant_id"`
+	ID         uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LbSetFineStatus(ctx context.Context, arg LbSetFineStatusParams) error {
+	_, err := q.db.Exec(ctx, lbSetFineStatus, arg.FineStatus, arg.TenantID, arg.ID)
+	return err
+}
+
+const lbSetting = `-- name: LbSetting :one
+
+SELECT value FROM settings
+WHERE tenant_id = $1 AND key = $2 AND (branch_id = $3 OR branch_id IS NULL)
+ORDER BY branch_id NULLS LAST LIMIT 1
+`
+
+type LbSettingParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	Key      string     `json:"key"`
+	BranchID *uuid.UUID `json:"branch_id"`
+}
+
+// ── Circulation (4.2, D060) ──
+func (q *Queries) LbSetting(ctx context.Context, arg LbSettingParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, lbSetting, arg.TenantID, arg.Key, arg.BranchID)
+	var value []byte
+	err := row.Scan(&value)
+	return value, err
+}
+
+const lbStudentBorrower = `-- name: LbStudentBorrower :one
+SELECT s.id, s.full_name, s.admission_no, s.status, s.branch_id,
+       COALESCE((SELECT c.name || COALESCE(' ' || sec.name, '') FROM enrollments e JOIN classes c ON c.id = e.class_id
+                 LEFT JOIN sections sec ON sec.id = e.section_id
+                 JOIN academic_years y ON y.id = e.academic_year_id AND y.status = 'active'
+                 WHERE e.student_id = s.id AND e.status = 'active' ORDER BY y.start_date DESC LIMIT 1), '')::text AS class_name
+FROM students s WHERE s.tenant_id = $1 AND s.id = $2 AND s.deleted_at IS NULL
+`
+
+type LbStudentBorrowerParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type LbStudentBorrowerRow struct {
+	ID          uuid.UUID `json:"id"`
+	FullName    string    `json:"full_name"`
+	AdmissionNo string    `json:"admission_no"`
+	Status      string    `json:"status"`
+	BranchID    uuid.UUID `json:"branch_id"`
+	ClassName   string    `json:"class_name"`
+}
+
+func (q *Queries) LbStudentBorrower(ctx context.Context, arg LbStudentBorrowerParams) (LbStudentBorrowerRow, error) {
+	row := q.db.QueryRow(ctx, lbStudentBorrower, arg.TenantID, arg.ID)
+	var i LbStudentBorrowerRow
+	err := row.Scan(
+		&i.ID,
+		&i.FullName,
+		&i.AdmissionNo,
+		&i.Status,
+		&i.BranchID,
+		&i.ClassName,
+	)
+	return i, err
+}
+
+const lbSummary = `-- name: LbSummary :one
+
+SELECT (SELECT count(*) FROM books b WHERE b.tenant_id = $1 AND b.deleted_at IS NULL)::int AS titles,
+       count(*) FILTER (WHERE c.status <> 'withdrawn')::int AS copies,
+       count(*) FILTER (WHERE c.status = 'available')::int AS available,
+       count(*) FILTER (WHERE c.status = 'issued')::int AS issued,
+       count(*) FILTER (WHERE c.status = 'on_hold')::int AS on_hold,
+       count(*) FILTER (WHERE c.status = 'lost')::int AS lost,
+       count(*) FILTER (WHERE c.status = 'damaged')::int AS damaged,
+       (SELECT count(*) FROM book_issues i WHERE i.tenant_id = $1 AND i.returned_at IS NULL AND i.due_on < $2
+          AND ($3::uuid[] IS NULL OR i.branch_id = ANY($3::uuid[])))::int AS overdue,
+       (SELECT COALESCE(sum(i.fine_minor + i.charge_minor), 0) FROM book_issues i WHERE i.tenant_id = $1
+          AND i.fine_status = 'due'
+          AND ($3::uuid[] IS NULL OR i.branch_id = ANY($3::uuid[])))::bigint AS fines_due_minor
+FROM book_copies c
+WHERE c.tenant_id = $1
+  AND ($3::uuid[] IS NULL OR c.branch_id = ANY($3::uuid[]))
+`
+
+type LbSummaryParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	Today     pgtype.Date `json:"today"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+}
+
+type LbSummaryRow struct {
+	Titles        int32 `json:"titles"`
+	Copies        int32 `json:"copies"`
+	Available     int32 `json:"available"`
+	Issued        int32 `json:"issued"`
+	OnHold        int32 `json:"on_hold"`
+	Lost          int32 `json:"lost"`
+	Damaged       int32 `json:"damaged"`
+	Overdue       int32 `json:"overdue"`
+	FinesDueMinor int64 `json:"fines_due_minor"`
+}
+
+// ── Reports ──
+func (q *Queries) LbSummary(ctx context.Context, arg LbSummaryParams) (LbSummaryRow, error) {
+	row := q.db.QueryRow(ctx, lbSummary, arg.TenantID, arg.Today, arg.BranchIds)
+	var i LbSummaryRow
+	err := row.Scan(
+		&i.Titles,
+		&i.Copies,
+		&i.Available,
+		&i.Issued,
+		&i.OnHold,
+		&i.Lost,
+		&i.Damaged,
+		&i.Overdue,
+		&i.FinesDueMinor,
+	)
+	return i, err
+}
+
+const lbTenantZone = `-- name: LbTenantZone :one
+SELECT timezone FROM tenants WHERE id = $1
+`
+
+func (q *Queries) LbTenantZone(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, lbTenantZone, id)
+	var timezone string
+	err := row.Scan(&timezone)
+	return timezone, err
 }
 
 const lbUpdateBook = `-- name: LbUpdateBook :exec
@@ -606,6 +1665,24 @@ func (q *Queries) LbUpdateCopy(ctx context.Context, arg LbUpdateCopyParams) erro
 		arg.ID,
 	)
 	return err
+}
+
+const lbWaitingCount = `-- name: LbWaitingCount :one
+SELECT count(*)::int FROM book_reservations
+WHERE tenant_id = $1 AND book_id = $2 AND branch_id = $3 AND status = 'waiting'
+`
+
+type LbWaitingCountParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	BookID   uuid.UUID `json:"book_id"`
+	BranchID uuid.UUID `json:"branch_id"`
+}
+
+func (q *Queries) LbWaitingCount(ctx context.Context, arg LbWaitingCountParams) (int32, error) {
+	row := q.db.QueryRow(ctx, lbWaitingCount, arg.TenantID, arg.BookID, arg.BranchID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const lbWithdrawCopies = `-- name: LbWithdrawCopies :exec

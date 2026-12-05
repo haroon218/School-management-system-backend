@@ -277,9 +277,10 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 
 ## M16 Library
 **books** (D059) — `isbn?` (digits, UQ among live books), `title` (trigram index), `subtitle?`, `authors text[]`, `publisher?`, `edition?`, `publish_year?`, `category?`, `language?`, `description?`, `deleted_at?`
-**book_copies** (D059) — `book_id`, `branch_id`, `accession_no UQ(tenant)`, `barcode? UQ(tenant)`, `rack?`, `status text CHECK(available|issued|lost|damaged|withdrawn)`, `price_minor?`, `acquired_on?`, `source? CHECK(purchase|donation|other)`, `notes?`
-**book_issues** — `copy_id`, `borrower_type text CHECK(student|employee)`, `borrower_id`, `issued_at`, `due_at`, `returned_at?`, `fine_minor`, `fine_invoice_id?`, `renewals smallint`
-**book_reservations** — `book_id`, `borrower_type`, `borrower_id`, `status`, `expires_at`
+**book_copies** (D059) — `book_id`, `branch_id`, `accession_no UQ(tenant)`, `barcode? UQ(tenant)`, `rack?`, `status text CHECK(available|issued|on_hold|lost|damaged|withdrawn)`, `price_minor?`, `acquired_on?`, `source? CHECK(purchase|donation|other)`, `notes?`
+**book_issues** (D060) — `branch_id`, `copy_id`, `book_id`, `student_id?` / `employee_id?` (exactly one), `issued_at`, `due_on date`, `renewals`, `returned_at?`, `return_condition? CHECK(ok|damaged|lost)`, `fine_minor`, `charge_minor`, `fine_status CHECK(none|invoiced|due|collected|waived)`, `fine_invoice_id? → invoices`, `note?`, `issued_by?`, `returned_by?`; UQ(copy_id) WHERE returned_at IS NULL
+**book_reservations** (D060) — `branch_id`, `book_id`, `student_id?` / `employee_id?`, `status CHECK(waiting|ready|fulfilled|cancelled|expired)`, `copy_id?` + `ready_until?` (set when ready), `created_by?`; UQ(copy_id) WHERE status = 'ready'
+Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 
 ## M17 Transport
 **vehicles** — `branch_id`, `reg_no`, `type`, `capacity`, `driver_employee_id?`, `conductor_employee_id?`, `insurance_expiry date?`, `fitness_expiry date?`, `gps_device_id?`

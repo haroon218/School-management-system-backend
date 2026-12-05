@@ -389,6 +389,9 @@ type Querier interface {
 	FamilyStudents(ctx context.Context, arg FamilyStudentsParams) ([]FamilyStudentsRow, error)
 	FeeHeadInUse(ctx context.Context, arg FeeHeadInUseParams) (bool, error)
 	FeesClassBranch(ctx context.Context, arg FeesClassBranchParams) (uuid.UUID, error)
+	// The student's active enrollment in an active (open) year, for one-off charges (D060).
+	FeesCurrentEnrollment(ctx context.Context, arg FeesCurrentEnrollmentParams) (FeesCurrentEnrollmentRow, error)
+	FeesHeadByCode(ctx context.Context, arg FeesHeadByCodeParams) (uuid.UUID, error)
 	// Students with an open balance on invoices due in [@due_from, @due_to], one row each (at most 5000).
 	FeesReminderTargets(ctx context.Context, arg FeesReminderTargetsParams) ([]FeesReminderTargetsRow, error)
 	// ── Invoicing inputs ───────────────────────────────────────────────────
@@ -554,24 +557,62 @@ type Querier interface {
 	IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
 	IsStaffChild(ctx context.Context, arg IsStaffChildParams) (bool, error)
 	LbAccessionTaken(ctx context.Context, arg LbAccessionTakenParams) (bool, error)
+	// Whether the branch has a copy of the book on the shelf.
+	LbAvailableCopy(ctx context.Context, arg LbAvailableCopyParams) (bool, error)
 	LbBarcodeTaken(ctx context.Context, arg LbBarcodeTakenParams) (bool, error)
 	LbBook(ctx context.Context, arg LbBookParams) (LbBookRow, error)
 	// Titles, newest first, with copy counts in the caller's branches (branch_ids NULL = all). q matches the title
 	// (substring or trigram), an author, the ISBN, or a copy's accession number or barcode.
 	LbBookList(ctx context.Context, arg LbBookListParams) ([]LbBookListRow, error)
+	// Students and staff matching a name, admission number or employee code (active only), at most 20.
+	LbBorrowerSearch(ctx context.Context, arg LbBorrowerSearchParams) ([]LbBorrowerSearchRow, error)
 	LbBranchExists(ctx context.Context, arg LbBranchExistsParams) (bool, error)
 	LbCategories(ctx context.Context, tenantID uuid.UUID) ([]string, error)
 	LbCopies(ctx context.Context, arg LbCopiesParams) ([]LbCopiesRow, error)
 	LbCopy(ctx context.Context, arg LbCopyParams) (LbCopyRow, error)
 	// A copy by accession number (any case) or barcode, for scanning at the desk.
 	LbCopyByCode(ctx context.Context, arg LbCopyByCodeParams) (LbCopyByCodeRow, error)
+	LbCopyForUpdate(ctx context.Context, arg LbCopyForUpdateParams) (LbCopyForUpdateRow, error)
 	LbDeleteBook(ctx context.Context, arg LbDeleteBookParams) error
+	LbEmployeeBorrower(ctx context.Context, arg LbEmployeeBorrowerParams) (LbEmployeeBorrowerRow, error)
+	// fulfilled keeps the copy; cancelled and expired let it go.
+	LbEndReservation(ctx context.Context, arg LbEndReservationParams) error
+	LbExpiredHolds(ctx context.Context, arg LbExpiredHoldsParams) ([]LbExpiredHoldsRow, error)
+	// ── Families ──
+	LbGuardianOf(ctx context.Context, arg LbGuardianOfParams) (bool, error)
+	LbHasActiveReservation(ctx context.Context, arg LbHasActiveReservationParams) (bool, error)
+	LbHasOpenIssueOfBook(ctx context.Context, arg LbHasOpenIssueOfBookParams) (bool, error)
 	// M16 Library (4.1 catalog, D059).
 	LbInsertBook(ctx context.Context, arg LbInsertBookParams) error
 	LbInsertCopy(ctx context.Context, arg LbInsertCopyParams) error
+	LbInsertIssue(ctx context.Context, arg LbInsertIssueParams) error
+	LbInsertReservation(ctx context.Context, arg LbInsertReservationParams) error
 	LbIsbnTaken(ctx context.Context, arg LbIsbnTakenParams) (bool, error)
+	LbIssue(ctx context.Context, arg LbIssueParams) (LbIssueRow, error)
+	// Issues newest first. status: open | overdue | returned | fines_due (staff fines awaiting collection).
+	LbIssueList(ctx context.Context, arg LbIssueListParams) ([]LbIssueListRow, error)
+	LbMakeReady(ctx context.Context, arg LbMakeReadyParams) error
+	LbNextWaiting(ctx context.Context, arg LbNextWaitingParams) (uuid.UUID, error)
+	// A borrower's books out and how many are overdue.
+	LbOpenCounts(ctx context.Context, arg LbOpenCountsParams) (LbOpenCountsRow, error)
+	LbOpenIssueOfCopy(ctx context.Context, arg LbOpenIssueOfCopyParams) (uuid.UUID, error)
+	LbPopular(ctx context.Context, arg LbPopularParams) ([]LbPopularRow, error)
+	LbReadyForCopy(ctx context.Context, arg LbReadyForCopyParams) (BookReservation, error)
+	LbRenewIssue(ctx context.Context, arg LbRenewIssueParams) error
+	LbReservation(ctx context.Context, arg LbReservationParams) (BookReservation, error)
+	LbReservationList(ctx context.Context, arg LbReservationListParams) ([]LbReservationListRow, error)
+	LbReturnIssue(ctx context.Context, arg LbReturnIssueParams) error
+	LbSetCopyStatus(ctx context.Context, arg LbSetCopyStatusParams) error
+	LbSetFineStatus(ctx context.Context, arg LbSetFineStatusParams) error
+	// ── Circulation (4.2, D060) ──
+	LbSetting(ctx context.Context, arg LbSettingParams) ([]byte, error)
+	LbStudentBorrower(ctx context.Context, arg LbStudentBorrowerParams) (LbStudentBorrowerRow, error)
+	// ── Reports ──
+	LbSummary(ctx context.Context, arg LbSummaryParams) (LbSummaryRow, error)
+	LbTenantZone(ctx context.Context, id uuid.UUID) (string, error)
 	LbUpdateBook(ctx context.Context, arg LbUpdateBookParams) error
 	LbUpdateCopy(ctx context.Context, arg LbUpdateCopyParams) error
+	LbWaitingCount(ctx context.Context, arg LbWaitingCountParams) (int32, error)
 	LbWithdrawCopies(ctx context.Context, arg LbWithdrawCopiesParams) error
 	LeaveAddUsed(ctx context.Context, arg LeaveAddUsedParams) error
 	// M06 Leave (3.1, D047). Day amounts travel as integer half-days (`*_halves`).

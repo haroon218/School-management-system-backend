@@ -28,6 +28,7 @@ type Service struct {
 	db      *pgxpool.Pool
 	clock   clock.Clock
 	numbers Numbers
+	fees    Fees
 }
 
 func (s *Service) tx(ctx context.Context, p *auth.Principal, fn func(context.Context, pgx.Tx, *sqlc.Queries) error) error {

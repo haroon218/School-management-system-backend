@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -61,6 +62,21 @@ var _ fees.Numbers = numbersAdapter{}
 var _ admissions.Numbers = numbersAdapter{}
 var _ documents.Numbers = numbersAdapter{}
 var _ library.Numbers = numbersAdapter{}
+
+// libraryFees bills library fines and replacement charges to a student's fee account (D060).
+type libraryFees struct{ *fees.Service }
+
+func (a libraryFees) ChargeStudent(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, c library.Charge) (uuid.UUID, string, bool, error) {
+	id, no, err := a.Service.ChargeStudent(ctx, tx, tenantID, by, fees.Charge{StudentID: c.StudentID, HeadCode: "LIBRARY",
+		HeadName: "Library fines", Description: c.Description, AmountMinor: c.AmountMinor, Label: c.Label,
+		IssueDate: c.IssueDate, DueDays: 14})
+	if errors.Is(err, fees.ErrNotEnrolled) {
+		return uuid.Nil, "", false, nil
+	}
+	return id, no, err == nil, err
+}
+
+var _ library.Fees = libraryFees{}
 var _ admissions.Students = (*students.Service)(nil)
 
 // calendarAdapter gives Attendance School Setup's closed days (weekly offs, holidays, vacations).

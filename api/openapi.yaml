@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.38.0
+  version: 0.39.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4501,6 +4501,30 @@ paths:
     put: { tags: [library], summary: "Edit a copy; status can't move into or out of issued here (409 copy_issued, 409 duplicate_barcode)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [available, lost, damaged, withdrawn, issued] }, barcode: { type: string }, rack: { type: string }, price_minor: { type: integer, format: int64 }, acquired_on: { type: string, format: date }, source: { type: string, enum: [purchase, donation, other] }, notes: { type: string } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BookCopy" } } } } } } } }
   /api/v1/library/copies/lookup:
     get: { tags: [library], summary: A copy by accession number or barcode (for scanning), parameters: [{ name: code, in: query, required: true, schema: { type: string } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { allOf: [ { $ref: "#/components/schemas/BookCopy" }, { type: object, properties: { title: { type: string }, authors: { type: array, items: { type: string } } } } ] } } } } } } } }
+  /api/v1/library/issues:
+    get: { tags: [library], summary: Loans (newest first), parameters: [{ name: status, in: query, schema: { type: string, enum: [open, overdue, returned, fines_due] } }, { name: student_id, in: query, schema: { type: string, format: uuid } }, { name: employee_id, in: query, schema: { type: string, format: uuid } }, { name: book_id, in: query, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/Limit" }, { $ref: "#/components/parameters/Cursor" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/BookIssue" } } } } } } } } }
+    post: { tags: [library], summary: Issue a copy (D060), requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { copy_id: { type: string, format: uuid }, code: { type: string, description: Accession number or barcode }, student_id: { type: string, format: uuid }, employee_id: { type: string, format: uuid }, due_on: { type: string, format: date }, note: { type: string } } } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BookIssue" } } } } } }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/library/returns:
+    post: { tags: [library], summary: Return a book; fines are invoiced to a student's fee account, requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { issue_id: { type: string, format: uuid }, code: { type: string }, condition: { type: string, enum: [ok, damaged, lost] }, charge_minor: { type: integer, format: int64 }, waive_fine: { type: boolean }, note: { type: string } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BookIssue" } } } } } } } }
+  /api/v1/library/issues/{id}/renew:
+    post: { tags: [library], summary: Renew a loan from today, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BookIssue" } } } } } }, "422": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/library/issues/{id}/fine:
+    post: { tags: [library], summary: Collect or waive a fine due at the desk, parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: [collect, waive] } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BookIssue" } } } } } } } }
+  /api/v1/library/borrowers:
+    get: { tags: [library], summary: Search students and staff, parameters: [{ name: q, in: query, schema: { type: string } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Borrower" } } } } } } } } }
+  /api/v1/library/borrowers/{type}/{id}:
+    get: { tags: [library], summary: A borrower's library card, parameters: [{ name: type, in: path, required: true, schema: { type: string, enum: [student, employee] } }, { $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BorrowerCard" } } } } } } } }
+  /api/v1/library/reservations:
+    get: { tags: [library], summary: Active reservations, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/BookReservation" } } } } } } } } }
+    post: { tags: [library], summary: Reserve a title when no copy is on the shelf, requestBody: { required: true, content: { application/json: { schema: { type: object, required: [book_id, branch_id], properties: { book_id: { type: string, format: uuid }, branch_id: { type: string, format: uuid }, student_id: { type: string, format: uuid }, employee_id: { type: string, format: uuid } } } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BookReservation" } } } } } } } }
+  /api/v1/library/reservations/{id}:
+    delete: { tags: [library], summary: Cancel a reservation, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Cancelled } } }
+  /api/v1/library/summary:
+    get: { tags: [library], summary: Library at a glance, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { titles: { type: integer }, copies: { type: integer }, available: { type: integer }, issued: { type: integer }, on_hold: { type: integer }, lost: { type: integer }, damaged: { type: integer }, overdue: { type: integer }, fines_due_minor: { type: integer, format: int64 } } } } } } } } } }
+  /api/v1/library/reports/popular:
+    get: { tags: [library], summary: Most borrowed titles (default the last 90 days), parameters: [{ name: from, in: query, schema: { type: string, format: date } }, { name: to, in: query, schema: { type: string, format: date } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { book_id: { type: string, format: uuid }, title: { type: string }, authors: { type: array, items: { type: string } }, issues: { type: integer } } } } } } } } } } }
+  /api/v1/my/library:
+    get: { tags: [library], summary: "A child's loans and reservations (guardians)", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { issues: { type: array, items: { $ref: "#/components/schemas/BookIssue" } }, history: { type: array, items: { $ref: "#/components/schemas/BookIssue" } }, reservations: { type: array, items: { $ref: "#/components/schemas/BookReservation" } } } } } } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4529,6 +4553,20 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    Borrower:
+      type: object
+      properties: { type: { type: string, enum: [student, employee] }, id: { type: string, format: uuid }, name: { type: string }, code: { type: string }, detail: { type: string }, branch_id: { type: string, format: uuid } }
+    BookIssue:
+      type: object
+      properties: { id: { type: string, format: uuid }, branch_id: { type: string, format: uuid }, copy_id: { type: string, format: uuid }, book_id: { type: string, format: uuid }, title: { type: string }, accession_no: { type: string }, borrower_type: { type: string }, student_id: { type: string, format: uuid, nullable: true }, employee_id: { type: string, format: uuid, nullable: true }, borrower_name: { type: string }, borrower_code: { type: string }, issued_at: { type: string, format: date-time }, due_on: { type: string, format: date }, renewals: { type: integer }, returned_at: { type: string, format: date-time, nullable: true }, return_condition: { type: string, nullable: true }, fine_minor: { type: integer, format: int64 }, charge_minor: { type: integer, format: int64 }, fine_status: { type: string, enum: [none, invoiced, due, collected, waived] }, fine_invoice_id: { type: string, format: uuid }, fine_invoice_no: { type: string }, overdue: { type: boolean }, days_overdue: { type: integer }, note: { type: string }, held_for: { type: string, description: Reserver the returned copy is now held for } }
+    BookReservation:
+      type: object
+      properties: { id: { type: string, format: uuid }, branch_id: { type: string, format: uuid }, book_id: { type: string, format: uuid }, title: { type: string }, borrower_type: { type: string }, student_id: { type: string, format: uuid, nullable: true }, employee_id: { type: string, format: uuid, nullable: true }, borrower_name: { type: string }, borrower_code: { type: string }, status: { type: string, enum: [waiting, ready, fulfilled, cancelled, expired] }, copy_accession_no: { type: string, nullable: true }, ready_until: { type: string, format: date, nullable: true }, queue_position: { type: integer }, created_at: { type: string, format: date-time } }
+    BorrowerCard:
+      allOf:
+        - { $ref: "#/components/schemas/Borrower" }
+        - type: object
+          properties: { open: { type: integer }, overdue_count: { type: integer }, max_books: { type: integer }, can_borrow: { type: boolean }, blocked: { type: string, enum: [inactive, overdue, limit] }, issues: { type: array, items: { $ref: "#/components/schemas/BookIssue" } }, history: { type: array, items: { $ref: "#/components/schemas/BookIssue" } }, reservations: { type: array, items: { $ref: "#/components/schemas/BookReservation" } }, fines_due_minor: { type: integer, format: int64 } }
     BookSummary:
       type: object
       properties:

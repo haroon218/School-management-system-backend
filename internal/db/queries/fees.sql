@@ -350,3 +350,15 @@ FROM invoices WHERE tenant_id = @tenant_id AND batch_id = @batch_id AND status <
 
 -- name: FeesTenantTimezone :one
 SELECT timezone FROM tenants WHERE id = @tenant_id;
+
+-- name: FeesCurrentEnrollment :one
+-- The student's active enrollment in an active (open) year, for one-off charges (D060).
+SELECT e.id, e.academic_year_id, c.branch_id
+FROM enrollments e
+JOIN classes c ON c.id = e.class_id
+JOIN academic_years y ON y.id = e.academic_year_id AND y.status = 'active'
+WHERE e.tenant_id = @tenant_id AND e.student_id = @student_id AND e.status = 'active'
+ORDER BY y.start_date DESC LIMIT 1;
+
+-- name: FeesHeadByCode :one
+SELECT id FROM fee_heads WHERE tenant_id = @tenant_id AND code = @code AND deleted_at IS NULL;

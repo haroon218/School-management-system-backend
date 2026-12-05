@@ -150,6 +150,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 	attendanceMod := attendance.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service})
 	accountsMod := accounts.New(d, numbersAdapter{schoolMod.Service})
 	studentsMod := students.New(d, numbersAdapter{schoolMod.Service}, portalAdapter{iamMod.Service})
+	feesMod := fees.New(d, numbersAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}, feesLedger{accountsMod.Service})
 	mods := []Module{
 		iamMod,
 		schoolMod,
@@ -158,13 +159,13 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		payroll.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}, payrollLedger{accountsMod.Service}),
 		studentsMod,
 		admissions.New(d, numbersAdapter{schoolMod.Service}, studentsMod.Service, notifyAdapter{commsMod.Service}, filesAdapter{filesMod.Service}),
-		fees.New(d, numbersAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}, feesLedger{accountsMod.Service}),
+		feesMod,
 		attendanceMod,
 		timetable.New(d, calendarAdapter{schoolMod.Service}),
 		exams.New(d, notifyAdapter{commsMod.Service}),
 		learning.New(d, learningFiles{filesMod.Service}),
 		documents.New(d, numbersAdapter{schoolMod.Service}),
-		library.New(d, numbersAdapter{schoolMod.Service}),
+		library.New(d, numbersAdapter{schoolMod.Service}, libraryFees{feesMod.Service}),
 		commsMod,
 		reports.New(d),
 		accountsMod,
