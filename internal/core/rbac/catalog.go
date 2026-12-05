@@ -168,4 +168,8 @@ var Catalog = []Def{
 	{Code: "welfare.discipline.report", Module: "welfare", Description: "Report a discipline incident"},
 	{Code: "welfare.discipline.manage", Module: "welfare", Description: "Act on, resolve and tell guardians about discipline incidents"},
 	{Code: "welfare.behaviour.award", Module: "welfare", Description: "Give students merit and demerit points"},
+	// M15 Activities (4.9)
+	{Code: "activities.view", Module: "activities", Description: "See clubs and activities and their members"},
+	{Code: "activities.manage", Module: "activities", Description: "Set up clubs and activities and manage any activity's members"},
+	{Code: "activities.members.manage", Module: "activities", Description: "Manage the members of the activities you are in charge of"},
 }

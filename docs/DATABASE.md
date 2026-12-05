@@ -268,8 +268,8 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 ---
 
 ## M15 Activities & Events
-**activities** — `branch_id`, `name`, `type text CHECK(club|sport|art|academic|other)`, `incharge_employee_id?`, `schedule jsonb?`, `fee_head_id?`, `fee_minor?`, `capacity?`
-**activity_members** — `activity_id`, `student_id`, `academic_year_id`, `joined_on`, `role text?`
+**activities** (D067) — `branch_id`, `academic_year_id`, `name` (UQ per branch+year, case-insensitive), `type CHECK(club|sport|art|music|academic|other)`, `description?`, `incharge_employee_id → employees?`, `venue?`, `schedule jsonb` ([{weekday, start, end}]), `capacity? > 0`, `fee_minor ≥ 0` (one-time, billed on joining), `status CHECK(active|archived)`, `created_by?`
+**activity_members** (D067) — `activity_id`, `student_id`, `role?`, `joined_on`, `left_on? ≥ joined_on`, `invoice_id → invoices?` (the fee, once per student and activity), `added_by?`; UQ(activity_id, student_id) WHERE left_on IS NULL
 **events** — `branch_id?`, `title`, `type`, `start_at`, `end_at`, `venue?`, `budget_minor?`, `requires_consent bool`, `calendar_event_id?`
 **event_participants** — `event_id`, `participant_type text CHECK(student|employee|guardian)`, `participant_id`, `role?`, `consent_status text?`
 **achievements** — `student_id`, `title`, `category`, `level text CHECK(school|district|provincial|national|international)`, `position text?`, `date`, `certificate_file_id?`

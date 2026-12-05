@@ -58,6 +58,32 @@ type Querier interface {
 	// M03 Academic structure.
 	// ── Lookups into M02 (read-only; academics never writes school tables) ──
 	AcademicsYear(ctx context.Context, arg AcademicsYearParams) (AcademicsYearRow, error)
+	ActDelete(ctx context.Context, arg ActDeleteParams) error
+	ActDeleteMember(ctx context.Context, arg ActDeleteMemberParams) error
+	ActEmployee(ctx context.Context, arg ActEmployeeParams) (ActEmployeeRow, error)
+	ActEmployeeOfUser(ctx context.Context, arg ActEmployeeOfUserParams) (uuid.UUID, error)
+	// ── Members ──
+	// The student's active enrollment in the year at the branch.
+	ActEnrollment(ctx context.Context, arg ActEnrollmentParams) (ActEnrollmentRow, error)
+	ActEverHadMembers(ctx context.Context, arg ActEverHadMembersParams) (bool, error)
+	ActGuardianOf(ctx context.Context, arg ActGuardianOfParams) (bool, error)
+	ActInsert(ctx context.Context, arg ActInsertParams) error
+	ActInsertMember(ctx context.Context, arg ActInsertMemberParams) error
+	ActIsMember(ctx context.Context, arg ActIsMemberParams) (bool, error)
+	ActLeave(ctx context.Context, arg ActLeaveParams) error
+	ActList(ctx context.Context, arg ActListParams) ([]ActListRow, error)
+	ActMember(ctx context.Context, arg ActMemberParams) (ActMemberRow, error)
+	ActMembers(ctx context.Context, arg ActMembersParams) ([]ActMembersRow, error)
+	ActNameTaken(ctx context.Context, arg ActNameTakenParams) (bool, error)
+	ActSetRole(ctx context.Context, arg ActSetRoleParams) error
+	ActSetStatus(ctx context.Context, arg ActSetStatusParams) error
+	// A student's current memberships (with the activity) in active activities.
+	ActStudentActivities(ctx context.Context, arg ActStudentActivitiesParams) ([]ActStudentActivitiesRow, error)
+	ActTenantZone(ctx context.Context, id uuid.UUID) (string, error)
+	ActUpdate(ctx context.Context, arg ActUpdateParams) error
+	ActWasBilled(ctx context.Context, arg ActWasBilledParams) (bool, error)
+	// Activities & clubs (M15, 4.9, D067).
+	ActYear(ctx context.Context, arg ActYearParams) (ActYearRow, error)
 	ActivateInvitedMembership(ctx context.Context, arg ActivateInvitedMembershipParams) (uuid.UUID, error)
 	ActiveFeeHeadIDs(ctx context.Context, arg ActiveFeeHeadIDsParams) ([]uuid.UUID, error)
 	// delta may be negative (waiver); paid-up invoices become paid when a waiver closes the balance.

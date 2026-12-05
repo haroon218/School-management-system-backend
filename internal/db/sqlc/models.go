@@ -44,6 +44,39 @@ type Account struct {
 	AccountNumber *string    `json:"account_number"`
 }
 
+type Activity struct {
+	ID                 uuid.UUID  `json:"id"`
+	TenantID           uuid.UUID  `json:"tenant_id"`
+	BranchID           uuid.UUID  `json:"branch_id"`
+	AcademicYearID     uuid.UUID  `json:"academic_year_id"`
+	Name               string     `json:"name"`
+	Type               string     `json:"type"`
+	Description        *string    `json:"description"`
+	InchargeEmployeeID *uuid.UUID `json:"incharge_employee_id"`
+	Venue              *string    `json:"venue"`
+	Schedule           []byte     `json:"schedule"`
+	Capacity           *int32     `json:"capacity"`
+	FeeMinor           int64      `json:"fee_minor"`
+	Status             string     `json:"status"`
+	CreatedBy          *uuid.UUID `json:"created_by"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
+}
+
+type ActivityMember struct {
+	ID         uuid.UUID   `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	ActivityID uuid.UUID   `json:"activity_id"`
+	StudentID  uuid.UUID   `json:"student_id"`
+	Role       *string     `json:"role"`
+	JoinedOn   pgtype.Date `json:"joined_on"`
+	LeftOn     pgtype.Date `json:"left_on"`
+	InvoiceID  *uuid.UUID  `json:"invoice_id"`
+	AddedBy    *uuid.UUID  `json:"added_by"`
+	CreatedAt  time.Time   `json:"created_at"`
+	UpdatedAt  time.Time   `json:"updated_at"`
+}
+
 type AdmissionApplication struct {
 	ID                   uuid.UUID   `json:"id"`
 	TenantID             uuid.UUID   `json:"tenant_id"`

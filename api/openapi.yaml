@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.45.0
+  version: 0.46.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4671,6 +4671,29 @@ paths:
     get: { tags: [welfare], summary: "A student's points and (with discipline view) incidents", parameters: [{ name: studentID, in: path, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Behaviour" } } } } } } } }
   /api/v1/my/behaviour:
     get: { tags: [welfare], summary: "A child's points (last 90 days; totals cover all) and the incidents the school shared", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Behaviour" } } } } } } } }
+  /api/v1/activities:
+    get: { tags: [activities], summary: "Clubs and activities (D067)", parameters: [{ name: academic_year_id, in: query, schema: { type: string, format: uuid } }, { name: type, in: query, schema: { type: string } }, { name: q, in: query, schema: { type: string } }, { name: include_archived, in: query, schema: { type: boolean } }, { name: mine, in: query, description: Only those the caller is in charge of, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Activity" } } } } } } } } }
+    post: { tags: [activities], summary: Set up an activity, requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ActivityInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Activity" } } } } } } } }
+  /api/v1/activities/{id}:
+    get: { tags: [activities], summary: An activity, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Activity" } } } } } } } }
+    put: { tags: [activities], summary: "Edit (year fixed; capacity not below members)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ActivityInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Activity" } } } } } } } }
+    delete: { tags: [activities], summary: Delete an activity that never had members, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted } } }
+  /api/v1/activities/{id}/archive:
+    post: { tags: [activities], summary: Archive, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Activity" } } } } } } } }
+  /api/v1/activities/{id}/restore:
+    post: { tags: [activities], summary: Restore, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Activity" } } } } } } } }
+  /api/v1/activities/{id}/members:
+    get: { tags: [activities], summary: Members, parameters: [{ $ref: "#/components/parameters/ID" }, { name: include_former, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ActivityMember" } } } } } } } } }
+    post: { tags: [activities], summary: "Add students (all or none); the fee is billed once per student unless waived (manage only)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [student_ids], properties: { student_ids: { type: array, minItems: 1, maxItems: 100, items: { type: string, format: uuid } }, role: { type: string, maxLength: 50 }, joined_on: { type: string, format: date }, waive_fee: { type: boolean } } } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { added: { type: integer }, billed: { type: integer } } } } } } } } } }
+  /api/v1/activities/members/{id}:
+    put: { tags: [activities], summary: Set a member's role, parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { role: { type: string, maxLength: 50 } } } } } }, responses: { "204": { description: Done } } }
+    delete: { tags: [activities], summary: "Remove a member added by mistake (not once billed)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Done } } }
+  /api/v1/activities/members/{id}/leave:
+    post: { tags: [activities], summary: "Mark as left (default today)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { content: { application/json: { schema: { type: object, properties: { left_on: { type: string, format: date } } } } } }, responses: { "204": { description: Done } } }
+  /api/v1/activities/students/{studentID}:
+    get: { tags: [activities], summary: "A student's current activities", parameters: [{ name: studentID, in: path, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ActivityMembership" } } } } } } } } }
+  /api/v1/my/activities:
+    get: { tags: [activities], summary: "A child's activities for their guardian", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ActivityMembership" } } } } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4776,6 +4799,11 @@ components:
     PointsTotals: { type: object, properties: { merits: { type: integer }, demerits: { type: integer }, net: { type: integer } } }
     PointsBoardRow: { allOf: [{ $ref: "#/components/schemas/PointsTotals" }, { type: object, properties: { student_id: { type: string, format: uuid }, name: { type: string }, admission_no: { type: string }, class_name: { type: string }, section_name: { type: string } } }] }
     Behaviour: { type: object, properties: { student: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, admission_no: { type: string }, class_name: { type: string } } }, totals: { $ref: "#/components/schemas/PointsTotals" }, points: { type: array, items: { $ref: "#/components/schemas/PointsEntry" } }, incidents: { type: array, items: { $ref: "#/components/schemas/Incident" } } } }
+    ActivitySlot: { type: object, properties: { weekday: { type: integer, minimum: 1, maximum: 7 }, start: { type: string, example: "15:00" }, end: { type: string, example: "16:30" } } }
+    Activity: { type: object, properties: { id: { type: string, format: uuid }, branch_id: { type: string, format: uuid }, academic_year_id: { type: string, format: uuid }, year_name: { type: string }, name: { type: string }, type: { type: string, enum: [club, sport, art, music, academic, other] }, description: { type: string }, incharge_employee_id: { type: string, format: uuid, nullable: true }, incharge_name: { type: string }, venue: { type: string }, schedule: { type: array, items: { $ref: "#/components/schemas/ActivitySlot" } }, capacity: { type: integer, nullable: true }, fee_minor: { type: integer, format: int64 }, status: { type: string, enum: [active, archived] }, member_count: { type: integer }, can_manage_members: { type: boolean }, created_at: { type: string, format: date-time } } }
+    ActivityInput: { type: object, required: [academic_year_id, name, type], properties: { academic_year_id: { type: string, format: uuid }, name: { type: string, maxLength: 100 }, type: { type: string, enum: [club, sport, art, music, academic, other] }, description: { type: string }, incharge_employee_id: { type: string, format: uuid }, venue: { type: string }, schedule: { type: array, maxItems: 14, items: { $ref: "#/components/schemas/ActivitySlot" } }, capacity: { type: integer, minimum: 1 }, fee_minor: { type: integer, format: int64, minimum: 0 } } }
+    ActivityMember: { type: object, properties: { id: { type: string, format: uuid }, student_id: { type: string, format: uuid }, student_name: { type: string }, admission_no: { type: string }, class_name: { type: string }, role: { type: string }, joined_on: { type: string, format: date }, left_on: { type: string, format: date, nullable: true }, invoice_id: { type: string, format: uuid, nullable: true }, invoice_no: { type: string } } }
+    ActivityMembership: { type: object, properties: { activity_id: { type: string, format: uuid }, member_id: { type: string, format: uuid }, name: { type: string }, type: { type: string }, venue: { type: string }, schedule: { type: array, items: { $ref: "#/components/schemas/ActivitySlot" } }, incharge_name: { type: string }, year_name: { type: string }, role: { type: string }, joined_on: { type: string, format: date } } }
     TransportAssignInput:
       type: object
       required: [student_id, stop_id, from_date]

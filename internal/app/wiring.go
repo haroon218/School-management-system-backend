@@ -11,6 +11,7 @@ import (
 
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/modules/accounts"
+	"github.com/haroon218/school-management-system-backend/internal/modules/activities"
 	"github.com/haroon218/school-management-system-backend/internal/modules/admissions"
 	"github.com/haroon218/school-management-system-backend/internal/modules/attendance"
 	"github.com/haroon218/school-management-system-backend/internal/modules/comms"
@@ -80,6 +81,21 @@ func (a libraryFees) ChargeStudent(ctx context.Context, tx pgx.Tx, tenantID uuid
 }
 
 var _ library.Fees = libraryFees{}
+
+// activityFees bills a club's one-time activity fee when a student joins (D067).
+type activityFees struct{ *fees.Service }
+
+func (a activityFees) ChargeStudent(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, c activities.Charge) (uuid.UUID, string, bool, error) {
+	id, no, err := a.Service.ChargeStudent(ctx, tx, tenantID, by, fees.Charge{StudentID: c.StudentID, HeadCode: "ACTIVITY",
+		HeadName: "Activity fees", Description: c.Description, AmountMinor: c.AmountMinor, Label: c.Label,
+		IssueDate: c.IssueDate, DueDays: 14})
+	if errors.Is(err, fees.ErrNotEnrolled) {
+		return uuid.Nil, "", false, nil
+	}
+	return id, no, err == nil, err
+}
+
+var _ activities.Fees = activityFees{}
 var _ admissions.Students = (*students.Service)(nil)
 
 // calendarAdapter gives Attendance School Setup's closed days (weekly offs, holidays, vacations).
