@@ -310,10 +310,13 @@ Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 **hostel_outpasses** (4.11b, planned) — `student_id`, `out_at`, `expected_in_at`, `in_at?`, `approved_by`, `guardian_id?`
 
 ## M19 Inventory, Assets & Store
-**item_categories**, **units** — simple masters
-**items** — `category_id`, `name`, `sku`, `unit_id`, `is_saleable bool`, `sale_price_minor?`, `reorder_level numeric?`
-**stores** — `branch_id`, `name`
-**stock_movements** — `item_id`, `store_id`, `type text CHECK(purchase|issue|sale|transfer_in|transfer_out|adjustment|return)`, `qty numeric(12,3)`, `unit_cost_minor?`, `ref_type?`, `ref_id?`, `date`. Stock balance = Σ qty (a materialized table `stock_balances` updated in the same transaction)
+**inventory_categories** (D072) — `name` (UQ lower), `active`
+**inventory_units** (D072) — `name` (UQ lower), `symbol`, `decimals bool`
+**inventory_items** (D072) — `category_id?`, `unit_id`, `name` (UQ lower), `sku?` (UQ lower), `description?`, `reorder_level numeric(12,3)?`, `is_saleable`, `sale_price_minor?`, `active`, `created_by?`
+**inventory_stores** (D072) — `branch_id`, `name` (UQ per branch), `location?`, `keeper_employee_id?`, `active`
+**stock_entries** (D072) — `branch_id`, `entry_no` (STK-, UQ tenant), `type CHECK(receive|issue|transfer|adjust|return)`, `store_id`, `to_store_id?` (transfers only, ≠ store), `entry_date`, `issued_to_employee_id?`, `issued_to?`, `reference?`, `notes?`, `created_by?`
+**stock_movements** (D072) — `entry_id`, `store_id`, `item_id`, `moved_on`, `qty numeric(12,3)` (signed, ≠ 0), `unit_cost_minor`, `value_minor` (signed), `balance_qty` (after)
+**stock_balances** (D072) — `store_id`, `item_id` (UQ pair), `qty ≥ 0`, `value_minor ≥ 0`; updated with each movement under a row lock
 **purchase_orders** / **purchase_order_lines** / **goods_receipts** — standard purchasing
 **store_sales** / **store_sale_lines** — sale to student (`charge_to text CHECK(cash|fee_ledger)`)
 **assets** — `item_id?`, `asset_tag`, `name`, `purchase_date`, `cost_minor`, `depreciation_method`, `useful_life_months`, `location_room_id?`, `assigned_employee_id?`, `status`

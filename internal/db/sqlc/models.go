@@ -1446,6 +1446,54 @@ type InstallmentPlan struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
+type InventoryCategory struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	Name      string    `json:"name"`
+	Active    bool      `json:"active"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type InventoryItem struct {
+	ID             uuid.UUID      `json:"id"`
+	TenantID       uuid.UUID      `json:"tenant_id"`
+	CategoryID     *uuid.UUID     `json:"category_id"`
+	UnitID         uuid.UUID      `json:"unit_id"`
+	Name           string         `json:"name"`
+	Sku            *string        `json:"sku"`
+	Description    *string        `json:"description"`
+	ReorderLevel   pgtype.Numeric `json:"reorder_level"`
+	IsSaleable     bool           `json:"is_saleable"`
+	SalePriceMinor *int64         `json:"sale_price_minor"`
+	Active         bool           `json:"active"`
+	CreatedBy      *uuid.UUID     `json:"created_by"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+}
+
+type InventoryStore struct {
+	ID               uuid.UUID  `json:"id"`
+	TenantID         uuid.UUID  `json:"tenant_id"`
+	BranchID         uuid.UUID  `json:"branch_id"`
+	Name             string     `json:"name"`
+	Location         *string    `json:"location"`
+	KeeperEmployeeID *uuid.UUID `json:"keeper_employee_id"`
+	Active           bool       `json:"active"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+type InventoryUnit struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	Name      string    `json:"name"`
+	Symbol    string    `json:"symbol"`
+	Decimals  bool      `json:"decimals"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 type Invoice struct {
 	ID             uuid.UUID   `json:"id"`
 	TenantID       uuid.UUID   `json:"tenant_id"`
@@ -2212,6 +2260,50 @@ type StaffAttendance struct {
 	MarkedBy   *uuid.UUID  `json:"marked_by"`
 	CreatedAt  time.Time   `json:"created_at"`
 	UpdatedAt  time.Time   `json:"updated_at"`
+}
+
+type StockBalance struct {
+	ID         uuid.UUID      `json:"id"`
+	TenantID   uuid.UUID      `json:"tenant_id"`
+	StoreID    uuid.UUID      `json:"store_id"`
+	ItemID     uuid.UUID      `json:"item_id"`
+	Qty        pgtype.Numeric `json:"qty"`
+	ValueMinor int64          `json:"value_minor"`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
+}
+
+type StockEntry struct {
+	ID                 uuid.UUID   `json:"id"`
+	TenantID           uuid.UUID   `json:"tenant_id"`
+	BranchID           uuid.UUID   `json:"branch_id"`
+	EntryNo            string      `json:"entry_no"`
+	Type               string      `json:"type"`
+	StoreID            uuid.UUID   `json:"store_id"`
+	ToStoreID          *uuid.UUID  `json:"to_store_id"`
+	EntryDate          pgtype.Date `json:"entry_date"`
+	IssuedToEmployeeID *uuid.UUID  `json:"issued_to_employee_id"`
+	IssuedTo           *string     `json:"issued_to"`
+	Reference          *string     `json:"reference"`
+	Notes              *string     `json:"notes"`
+	CreatedBy          *uuid.UUID  `json:"created_by"`
+	CreatedAt          time.Time   `json:"created_at"`
+	UpdatedAt          time.Time   `json:"updated_at"`
+}
+
+type StockMovement struct {
+	ID            uuid.UUID      `json:"id"`
+	TenantID      uuid.UUID      `json:"tenant_id"`
+	EntryID       uuid.UUID      `json:"entry_id"`
+	StoreID       uuid.UUID      `json:"store_id"`
+	ItemID        uuid.UUID      `json:"item_id"`
+	MovedOn       pgtype.Date    `json:"moved_on"`
+	Qty           pgtype.Numeric `json:"qty"`
+	UnitCostMinor int64          `json:"unit_cost_minor"`
+	ValueMinor    int64          `json:"value_minor"`
+	BalanceQty    pgtype.Numeric `json:"balance_qty"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
 }
 
 type Student struct {

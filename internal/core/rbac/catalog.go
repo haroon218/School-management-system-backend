@@ -184,4 +184,8 @@ var Catalog = []Def{
 	// M18 Hostel life (4.11b)
 	{Code: "hostel.visitor.log", Module: "hostel", Description: "Log hostel visitors in and out"},
 	{Code: "hostel.outpass.manage", Module: "hostel", Description: "Issue and approve out-passes and record leaving and returning"},
+	// M19 Inventory (4.12a)
+	{Code: "inventory.view", Module: "inventory", Description: "See items, stores and stock"},
+	{Code: "inventory.manage", Module: "inventory", Description: "Set up items, categories, units and stores"},
+	{Code: "inventory.stock", Module: "inventory", Description: "Receive, issue, transfer and adjust stock"},
 }

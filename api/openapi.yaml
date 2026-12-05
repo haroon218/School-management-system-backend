@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.50.0
+  version: 0.51.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4798,6 +4798,42 @@ paths:
     post: { tags: [hostel], summary: "A guardian asks for an out-pass (status requested)", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/HostelOutpassInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelOutpass" } } } } } } } }
   /api/v1/my/hostel/outpasses/{id}/cancel:
     post: { tags: [hostel], summary: "A guardian withdraws an unused out-pass", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string, maxLength: 300 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelOutpass" } } } } } } } }
+  /api/v1/inventory/categories:
+    get: { tags: [inventory], summary: "Item categories", parameters: [{ name: archived, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/InventoryCategory" } } } } } } } } }
+    post: { tags: [inventory], summary: "Add a category (409 duplicate_category)", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/InventoryCategoryInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InventoryCategory" } } } } } } } }
+  /api/v1/inventory/categories/{id}:
+    put: { tags: [inventory], summary: "Rename or archive a category", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/InventoryCategoryInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InventoryCategory" } } } } } } } }
+    delete: { tags: [inventory], summary: "Delete a category no item uses (409 category_in_use)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/inventory/units:
+    get: { tags: [inventory], summary: "Units items are counted in", responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/InventoryUnit" } } } } } } } } }
+    post: { tags: [inventory], summary: "Add a unit (409 duplicate_unit)", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/InventoryUnitInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InventoryUnit" } } } } } } } }
+  /api/v1/inventory/units/defaults:
+    post: { tags: [inventory], summary: "Add the usual units when there are none (piece, box, packet, ream, set, dozen, kg, litre, metre)", responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/InventoryUnit" } } } } } } } } }
+  /api/v1/inventory/units/{id}:
+    put: { tags: [inventory], summary: "Edit a unit; decimals can't be turned off once fractional stock exists (422 fractions_in_use)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/InventoryUnitInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InventoryUnit" } } } } } } } }
+    delete: { tags: [inventory], summary: "Delete an unused unit (409 unit_in_use)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/inventory/items:
+    get: { tags: [inventory], summary: "Items with stock in the caller's stores (or one store); low = at or below the reorder level", parameters: [{ name: q, in: query, schema: { type: string } }, { name: category_id, in: query, schema: { type: string, format: uuid } }, { name: store_id, in: query, schema: { type: string, format: uuid } }, { name: archived, in: query, schema: { type: boolean } }, { name: saleable, in: query, schema: { type: boolean } }, { name: low, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/InventoryItem" } } } } } } } } }
+    post: { tags: [inventory], summary: "Add an item (409 duplicate_item / duplicate_sku)", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/InventoryItemInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InventoryItem" } } } } } } } }
+  /api/v1/inventory/items/{id}:
+    get: { tags: [inventory], summary: "An item", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InventoryItem" } } } } } } } }
+    put: { tags: [inventory], summary: "Edit an item; with stock it can't be archived or change unit (422 in_stock)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/InventoryItemInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InventoryItem" } } } } } } } }
+    delete: { tags: [inventory], summary: "Delete an item that never moved (409 item_in_use)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/inventory/items/{id}/ledger:
+    get: { tags: [inventory], summary: "The item's stock card, newest first, with the balance after each movement", parameters: [{ $ref: "#/components/parameters/ID" }, { name: store_id, in: query, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/StockMovement" } } } } } } } } }
+  /api/v1/inventory/stores:
+    get: { tags: [inventory], summary: "Stores at the caller's branches", parameters: [{ name: archived, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/InventoryStore" } } } } } } } } }
+    post: { tags: [inventory], summary: "Add a store at a branch (409 duplicate_store)", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/InventoryStoreInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InventoryStore" } } } } } } } }
+  /api/v1/inventory/stores/{id}:
+    put: { tags: [inventory], summary: "Edit a store (branch fixed); one with stock can't be archived", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/InventoryStoreInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InventoryStore" } } } } } } } }
+    delete: { tags: [inventory], summary: "Delete a store that never held stock (409 store_in_use)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/inventory/stock:
+    get: { tags: [inventory], summary: "Balances per store and item at moving average cost", parameters: [{ name: store_id, in: query, schema: { type: string, format: uuid } }, { name: item_id, in: query, schema: { type: string, format: uuid } }, { name: empty, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/StockBalance" } } } } } } } } }
+  /api/v1/inventory/entries:
+    get: { tags: [inventory], summary: "Stock entries, newest first", parameters: [{ name: store_id, in: query, schema: { type: string, format: uuid } }, { name: type, in: query, schema: { type: string, enum: [receive, issue, transfer, adjust, return] } }, { name: from, in: query, schema: { type: string, format: date } }, { name: to, in: query, schema: { type: string, format: date } }, { name: q, in: query, schema: { type: string } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/StockEntry" } } } } } } } } }
+    post: { tags: [inventory], summary: "Record a stock entry (inventory.stock): receive/return in, issue out (needs issued_to), transfer between stores, adjust (signed, needs notes). 422 insufficient_stock, whole_units, inactive", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/StockEntryInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StockEntry" } } } } } } } }
+  /api/v1/inventory/entries/{id}:
+    get: { tags: [inventory], summary: "A stock entry with its lines", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StockEntry" } } } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -5192,6 +5228,145 @@ components:
         left_at: { type: string, format: date-time, nullable: true }
         returned_at: { type: string, format: date-time, nullable: true }
         overdue: { type: boolean, description: "Out and past the expected return" }
+    InventoryCategory:
+      type: object
+      properties: { id: { type: string, format: uuid }, name: { type: string }, active: { type: boolean }, items: { type: integer } }
+    InventoryCategoryInput:
+      type: object
+      required: [name]
+      properties: { name: { type: string, maxLength: 80 }, active: { type: boolean } }
+    InventoryUnit:
+      type: object
+      properties: { id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, decimals: { type: boolean }, items: { type: integer } }
+    InventoryUnitInput:
+      type: object
+      required: [name, symbol]
+      properties: { name: { type: string, maxLength: 40 }, symbol: { type: string, maxLength: 12 }, decimals: { type: boolean } }
+    InventoryItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        category_id: { type: string, format: uuid, nullable: true }
+        category_name: { type: string }
+        unit_id: { type: string, format: uuid }
+        unit_name: { type: string }
+        unit_symbol: { type: string }
+        decimals: { type: boolean }
+        name: { type: string }
+        sku: { type: string }
+        description: { type: string }
+        reorder_level: { type: number, nullable: true }
+        is_saleable: { type: boolean }
+        sale_price_minor: { type: integer, format: int64, nullable: true }
+        active: { type: boolean }
+        qty: { type: number }
+        value_minor: { type: integer, format: int64 }
+        low: { type: boolean }
+    InventoryItemInput:
+      type: object
+      required: [name, unit_id]
+      properties:
+        category_id: { type: string, format: uuid }
+        unit_id: { type: string, format: uuid }
+        name: { type: string, maxLength: 120 }
+        sku: { type: string, maxLength: 40 }
+        description: { type: string, maxLength: 500 }
+        reorder_level: { type: number, minimum: 0 }
+        is_saleable: { type: boolean }
+        sale_price_minor: { type: integer, format: int64, description: "Required when is_saleable" }
+        active: { type: boolean }
+    InventoryStore:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        branch_name: { type: string }
+        name: { type: string }
+        location: { type: string }
+        keeper_employee_id: { type: string, format: uuid, nullable: true }
+        keeper_name: { type: string }
+        active: { type: boolean }
+        items: { type: integer, description: "Items in stock" }
+        value_minor: { type: integer, format: int64 }
+    InventoryStoreInput:
+      type: object
+      required: [branch_id, name]
+      properties: { branch_id: { type: string, format: uuid }, name: { type: string, maxLength: 80 }, location: { type: string }, keeper_employee_id: { type: string, format: uuid }, active: { type: boolean } }
+    StockEntryInput:
+      type: object
+      required: [type, store_id, entry_date, lines]
+      properties:
+        type: { type: string, enum: [receive, issue, transfer, adjust, return] }
+        store_id: { type: string, format: uuid }
+        to_store_id: { type: string, format: uuid, description: "Transfers only" }
+        entry_date: { type: string, format: date, description: "Not in the future" }
+        issued_to_employee_id: { type: string, format: uuid }
+        issued_to: { type: string, maxLength: 120 }
+        reference: { type: string, maxLength: 80 }
+        notes: { type: string, maxLength: 500 }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [item_id, qty]
+            properties:
+              item_id: { type: string, format: uuid }
+              qty: { type: number, description: "Positive; signed for an adjustment. Whole numbers unless the unit allows decimals." }
+              unit_cost_minor: { type: integer, format: int64, description: "For stock coming in; default the moving average" }
+    StockEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        entry_no: { type: string, example: STK-00001 }
+        type: { type: string }
+        store_id: { type: string, format: uuid }
+        store_name: { type: string }
+        to_store_id: { type: string, format: uuid, nullable: true }
+        to_store_name: { type: string }
+        entry_date: { type: string, format: date }
+        issued_to: { type: string }
+        reference: { type: string }
+        notes: { type: string }
+        created_by_name: { type: string }
+        line_count: { type: integer }
+        value_minor: { type: integer, format: int64 }
+        lines:
+          type: array
+          items:
+            type: object
+            properties: { item_id: { type: string, format: uuid }, item_name: { type: string }, unit_symbol: { type: string }, qty: { type: number }, unit_cost_minor: { type: integer }, value_minor: { type: integer } }
+    StockBalance:
+      type: object
+      properties:
+        store_id: { type: string, format: uuid }
+        store_name: { type: string }
+        item_id: { type: string, format: uuid }
+        item_name: { type: string }
+        sku: { type: string }
+        category_name: { type: string }
+        unit_symbol: { type: string }
+        qty: { type: number }
+        value_minor: { type: integer, format: int64 }
+        avg_cost_minor: { type: integer, format: int64 }
+        low: { type: boolean }
+    StockMovement:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        entry_id: { type: string, format: uuid }
+        entry_no: { type: string }
+        type: { type: string }
+        store_id: { type: string, format: uuid }
+        store_name: { type: string }
+        date: { type: string, format: date }
+        qty: { type: number }
+        unit_cost_minor: { type: integer }
+        value_minor: { type: integer }
+        balance_qty: { type: number }
+        issued_to: { type: string }
+        reference: { type: string }
     TransportAssignInput:
       type: object
       required: [student_id, stop_id, from_date]

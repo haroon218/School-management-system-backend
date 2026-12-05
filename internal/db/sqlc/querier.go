@@ -765,6 +765,45 @@ type Querier interface {
 	InsertWeeklyOff(ctx context.Context, arg InsertWeeklyOffParams) error
 	IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
 	IsStaffChild(ctx context.Context, arg IsStaffChildParams) (bool, error)
+	// Inventory (M19, 4.12a, D072). Quantities are numeric(12,3), read and written as float8.
+	IvCategories(ctx context.Context, arg IvCategoriesParams) ([]IvCategoriesRow, error)
+	IvCategoryExists(ctx context.Context, arg IvCategoryExistsParams) (bool, error)
+	IvDeleteCategory(ctx context.Context, arg IvDeleteCategoryParams) (int64, error)
+	IvDeleteItem(ctx context.Context, arg IvDeleteItemParams) error
+	IvDeleteStore(ctx context.Context, arg IvDeleteStoreParams) error
+	IvDeleteUnit(ctx context.Context, arg IvDeleteUnitParams) (int64, error)
+	IvEnsureBalance(ctx context.Context, arg IvEnsureBalanceParams) error
+	IvEntries(ctx context.Context, arg IvEntriesParams) ([]IvEntriesRow, error)
+	IvEntryLines(ctx context.Context, arg IvEntryLinesParams) ([]IvEntryLinesRow, error)
+	IvInsertCategory(ctx context.Context, arg IvInsertCategoryParams) error
+	IvInsertEntry(ctx context.Context, arg IvInsertEntryParams) error
+	IvInsertItem(ctx context.Context, arg IvInsertItemParams) error
+	IvInsertMovement(ctx context.Context, arg IvInsertMovementParams) error
+	IvInsertStore(ctx context.Context, arg IvInsertStoreParams) error
+	IvInsertUnit(ctx context.Context, arg IvInsertUnitParams) error
+	IvItemInStock(ctx context.Context, arg IvItemInStockParams) (bool, error)
+	IvItemMoved(ctx context.Context, arg IvItemMovedParams) (bool, error)
+	// Items with their stock across the stores the caller can see.
+	IvItems(ctx context.Context, arg IvItemsParams) ([]IvItemsRow, error)
+	IvKeeper(ctx context.Context, arg IvKeeperParams) (IvKeeperRow, error)
+	// An item's movements in a store (or all stores), oldest first, with the balance after each.
+	IvLedger(ctx context.Context, arg IvLedgerParams) ([]IvLedgerRow, error)
+	IvLockBalance(ctx context.Context, arg IvLockBalanceParams) (IvLockBalanceRow, error)
+	IvSetBalance(ctx context.Context, arg IvSetBalanceParams) error
+	// Balances per store and item.
+	IvStock(ctx context.Context, arg IvStockParams) ([]IvStockRow, error)
+	IvStoreHasStock(ctx context.Context, arg IvStoreHasStockParams) (bool, error)
+	IvStoreMoved(ctx context.Context, arg IvStoreMovedParams) (bool, error)
+	IvStores(ctx context.Context, arg IvStoresParams) ([]IvStoresRow, error)
+	IvTenantZone(ctx context.Context, id uuid.UUID) (string, error)
+	IvUnit(ctx context.Context, arg IvUnitParams) (IvUnitRow, error)
+	// Whether stock of any item in this unit has a fractional quantity (then decimals can't be turned off).
+	IvUnitHasFractions(ctx context.Context, arg IvUnitHasFractionsParams) (bool, error)
+	IvUnits(ctx context.Context, tenantID uuid.UUID) ([]IvUnitsRow, error)
+	IvUpdateCategory(ctx context.Context, arg IvUpdateCategoryParams) (int64, error)
+	IvUpdateItem(ctx context.Context, arg IvUpdateItemParams) (int64, error)
+	IvUpdateStore(ctx context.Context, arg IvUpdateStoreParams) (int64, error)
+	IvUpdateUnit(ctx context.Context, arg IvUpdateUnitParams) (int64, error)
 	LbAccessionTaken(ctx context.Context, arg LbAccessionTakenParams) (bool, error)
 	// Whether the branch has a copy of the book on the shelf.
 	LbAvailableCopy(ctx context.Context, arg LbAvailableCopyParams) (bool, error)

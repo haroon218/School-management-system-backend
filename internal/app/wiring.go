@@ -23,6 +23,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/modules/hostel"
 	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
+	"github.com/haroon218/school-management-system-backend/internal/modules/inventory"
 	"github.com/haroon218/school-management-system-backend/internal/modules/learning"
 	"github.com/haroon218/school-management-system-backend/internal/modules/library"
 	"github.com/haroon218/school-management-system-backend/internal/modules/payroll"
@@ -67,6 +68,7 @@ var _ admissions.Numbers = numbersAdapter{}
 var _ documents.Numbers = numbersAdapter{}
 var _ library.Numbers = numbersAdapter{}
 var _ frontoffice.Numbers = numbersAdapter{}
+var _ inventory.Numbers = numbersAdapter{}
 
 // libraryFees bills library fines and replacement charges to a student's fee account (D060).
 type libraryFees struct{ *fees.Service }

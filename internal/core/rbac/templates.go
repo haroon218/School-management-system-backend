@@ -63,7 +63,7 @@ func RoleTemplates() []RoleTemplate {
 		{RolePrincipal, "Principal", "Runs the school; everything except subscription changes.",
 			tenantPermissions("school.subscription.manage")},
 		{RoleBranchAdmin, "Branch Admin", "Day-to-day administration of a branch.", append(
-			withPrefix("students.", "academics.", "attendance.", "timetable.", "learning.", "library.", "transport.", "frontoffice.", "welfare.", "activities.", "hostel.", "hr.employee.view", "school.branch.view", "school.academic_year.view", "school.calendar."),
+			withPrefix("students.", "academics.", "attendance.", "timetable.", "learning.", "library.", "transport.", "frontoffice.", "welfare.", "activities.", "hostel.", "inventory.", "hr.employee.view", "school.branch.view", "school.academic_year.view", "school.calendar."),
 			"exams.exam.view", "exams.exam.manage", "exams.marks.enter", "exams.marks.approve",
 			"exams.results.view", "exams.results.manage", "exams.results.remark",
 			"comms.announcement.view", "comms.announcement.manage", "comms.delivery.view", "comms.message.send",
@@ -75,7 +75,7 @@ func RoleTemplates() []RoleTemplate {
 		{RoleAccountant, "Accountant", "Fees, payments and finance reports.", append(
 			withPrefix("fees."), "payroll.setup.manage", "payroll.salary.view", "payroll.salary.manage",
 			"payroll.run.view", "payroll.run.manage", "payroll.payslip.own", "payroll.loan.manage",
-			"accounts.ledger.view", "accounts.setup.manage", "accounts.journal.create", "accounts.expense.manage", "students.student.view", "academics.structure.view", "reports.dashboard.view", "hr.leave.apply")},
+			"accounts.ledger.view", "accounts.setup.manage", "accounts.journal.create", "accounts.expense.manage", "inventory.view", "students.student.view", "academics.structure.view", "reports.dashboard.view", "hr.leave.apply")},
 		{RoleHRManager, "HR Manager", "Staff records and HR.", append(
 			withPrefix("hr.", "attendance.staff."), "reports.dashboard.view", "payroll.salary.view", "payroll.salary.manage",
 			"payroll.run.view", "payroll.payslip.own")},
