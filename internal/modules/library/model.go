@@ -32,7 +32,7 @@ var (
 	errCopy            = apperr.NotFound("Copy")
 	errDuplicateISBN   = apperr.Conflict("duplicate_isbn", "A book with this ISBN is already in the catalog.")
 	errCopiesIssued    = apperr.Conflict("copies_issued", "Some copies of this book are issued; take them back first.")
-	errCopyIssued      = apperr.Conflict("copy_issued", "This copy is issued; return it before changing its status.")
+	errCopyIssued      = apperr.Conflict("copy_issued", "This copy is issued or held for a reservation; its status changes at the desk.")
 	errAccession       = apperr.Conflict("duplicate_accession", "This accession number is already used.")
 	errBarcode         = apperr.Conflict("duplicate_barcode", "This barcode is already used by another copy.")
 	errCopiesElsewhere = apperr.Conflict("copies_elsewhere", "Other branches hold copies of this book; ask a school-wide librarian to remove it.")
@@ -206,5 +206,5 @@ type copyRequest struct {
 	AcquiredOn *string `json:"acquired_on" validate:"omitempty,datetime=2006-01-02"`
 	Source     *string `json:"source" validate:"omitempty,oneof=purchase donation other"`
 	Notes      *string `json:"notes" validate:"omitempty,max=1000"`
-	Status     string  `json:"status" validate:"required,oneof=available lost damaged withdrawn issued"`
+	Status     string  `json:"status" validate:"required,oneof=available lost damaged withdrawn issued on_hold"`
 }

@@ -396,11 +396,15 @@ func (s *Service) UpdateCopy(ctx context.Context, p *auth.Principal, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		if (c.Status == CopyIssued) != (in.Status == CopyIssued) {
-			if c.Status == CopyIssued {
-				return errCopyIssued
+		// issued and on_hold belong to circulation (D060): a copy can't be edited into or out of them.
+		desk := func(st string) bool { return st == CopyIssued || st == CopyOnHold }
+		if desk(c.Status) || desk(in.Status) {
+			if c.Status != in.Status {
+				if desk(c.Status) {
+					return errCopyIssued
+				}
+				return fieldErr("status", "issued", "Copies are issued from the circulation desk.")
 			}
-			return fieldErr("status", "issued", "Copies are issued from the circulation desk.")
 		}
 		if barcode != nil {
 			taken, err := q.LbBarcodeTaken(ctx, sqlc.LbBarcodeTakenParams{TenantID: p.TenantID, Barcode: barcode, ExceptID: &id})

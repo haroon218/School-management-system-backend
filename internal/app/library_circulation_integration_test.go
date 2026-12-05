@@ -180,6 +180,8 @@ func TestLibraryCirculation(t *testing.T) {
 	if len(active) != 1 || active[0].Status != "ready" {
 		t.Fatalf("active: %+v", active)
 	}
+	expect(t, a.do("PUT", "/library/copies/"+web.CopyList[0].ID.String(), tok, map[string]any{"status": "lost"}, nil), 409, "held copy is the desk's")
+	expect(t, a.do("PUT", "/library/copies/"+web.CopyList[0].ID.String(), tok, map[string]any{"status": "on_hold", "rack": "F-9"}, nil), 200, "held copy edit")
 	expect(t, a.do("DELETE", "/library/reservations/"+res.ID.String(), tok, nil, nil), 204, "cancel")
 	expect(t, a.do("DELETE", "/library/reservations/"+res.ID.String(), tok, nil, nil), 409, "cancel twice")
 

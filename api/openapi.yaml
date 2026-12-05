@@ -4601,7 +4601,7 @@ components:
         accession_no: { type: string }
         barcode: { type: string, nullable: true }
         rack: { type: string, nullable: true }
-        status: { type: string, enum: [available, issued, lost, damaged, withdrawn] }
+        status: { type: string, enum: [available, issued, on_hold, lost, damaged, withdrawn] }
         price_minor: { type: integer, format: int64, nullable: true }
         acquired_on: { type: string, format: date, nullable: true }
         source: { type: string, enum: [purchase, donation, other], nullable: true }
