@@ -87,22 +87,22 @@ type ApplicationSummary struct {
 
 // applicationRequest is the office form (branch, year, enquiry and fee) and, without those, the online form.
 type applicationRequest struct {
-	BranchID             string          `json:"branch_id" validate:"omitempty,uuid"`
-	AcademicYearID       *string         `json:"academic_year_id" validate:"omitempty,uuid"`
-	EnquiryID            *string         `json:"enquiry_id" validate:"omitempty,uuid"`
-	FeeMinor             *int64          `json:"fee_minor" validate:"omitempty,min=0"`
-	ClassID              string          `json:"class_id" validate:"required,uuid"`
-	FirstName            string          `json:"first_name" validate:"required,max=80"`
-	LastName             string          `json:"last_name" validate:"max=80"`
-	DOB                  string          `json:"dob" validate:"required,datetime=2006-01-02"`
-	Gender               string          `json:"gender" validate:"required,oneof=male female other"`
-	PreviousSchool       *string         `json:"previous_school" validate:"omitempty,max=160"`
-	GuardianName         string          `json:"guardian_name" validate:"required,min=2,max=120"`
-	GuardianRelationship string          `json:"guardian_relationship" validate:"omitempty,oneof=father mother guardian grandparent sibling uncle aunt other"`
-	GuardianPhone        string          `json:"guardian_phone" validate:"required,min=5,max=30"`
-	GuardianEmail        *string         `json:"guardian_email" validate:"omitempty,email,max=254"`
-	Address              *string         `json:"address" validate:"omitempty,max=500"`
-	Answers              json.RawMessage `json:"answers"`
+	BranchID             string            `json:"branch_id" validate:"omitempty,uuid"`
+	AcademicYearID       *string           `json:"academic_year_id" validate:"omitempty,uuid"`
+	EnquiryID            *string           `json:"enquiry_id" validate:"omitempty,uuid"`
+	FeeMinor             *int64            `json:"fee_minor" validate:"omitempty,min=0"`
+	ClassID              string            `json:"class_id" validate:"required,uuid"`
+	FirstName            string            `json:"first_name" validate:"required,max=80"`
+	LastName             string            `json:"last_name" validate:"max=80"`
+	DOB                  string            `json:"dob" validate:"required,datetime=2006-01-02"`
+	Gender               string            `json:"gender" validate:"required,oneof=male female other"`
+	PreviousSchool       *string           `json:"previous_school" validate:"omitempty,max=160"`
+	GuardianName         string            `json:"guardian_name" validate:"required,min=2,max=120"`
+	GuardianRelationship string            `json:"guardian_relationship" validate:"omitempty,oneof=father mother guardian grandparent sibling uncle aunt other"`
+	GuardianPhone        string            `json:"guardian_phone" validate:"required,min=5,max=30"`
+	GuardianEmail        *string           `json:"guardian_email" validate:"omitempty,email,max=254"`
+	Address              *string           `json:"address" validate:"omitempty,max=500"`
+	Answers              json.RawMessage   `json:"answers"`
 	Documents            []documentRequest `json:"documents" validate:"max=20,dive"` // on create only (D045/D046)
 }
 
