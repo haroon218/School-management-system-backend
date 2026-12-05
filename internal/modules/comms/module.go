@@ -26,7 +26,7 @@ func New(d deps.Deps) *Module {
 // PublicRoutes: none.
 func (m *Module) PublicRoutes(chi.Router) {}
 
-// Routes mounts /announcements, /my/notices, /my/notifications, /notification-templates and
+// Routes mounts /announcements, /my/notices, /my/notifications, /my/threads, /notification-templates and
 // /notification-deliveries. The /my routes need only a session: everyone sees what was sent to them.
 func (m *Module) Routes(r chi.Router) {
 	view := auth.Require(httpx.Error, permView, permManage)
@@ -52,6 +52,12 @@ func (m *Module) Routes(r chi.Router) {
 		r.Get("/notifications/unread", m.h.unread)
 		r.Post("/notifications/read-all", m.h.readAll)
 		r.Post("/notifications/{id}/read", m.h.readNotification)
+		r.Get("/threads", m.h.myThreads)
+		r.Post("/threads", m.h.startThread)
+		r.Get("/threads/recipients", m.h.threadRecipients)
+		r.Get("/threads/{id}", m.h.getThread)
+		r.Get("/threads/{id}/messages", m.h.olderMessages)
+		r.Post("/threads/{id}/messages", m.h.reply)
 	})
 	tpl := auth.Require(httpx.Error, "comms.template.manage")
 	r.With(tpl).Get("/notification-templates", m.h.templates)

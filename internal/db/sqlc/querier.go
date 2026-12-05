@@ -523,6 +523,26 @@ type Querier interface {
 	MarkFileReady(ctx context.Context, arg MarkFileReadyParams) (int64, error)
 	// Moves an import from one status to the next; 0 rows means it wasn't in `from` (a concurrent or stale request).
 	MoveImportStatus(ctx context.Context, arg MoveImportStatusParams) (int64, error)
+	// Class teachers (with an active membership) of the student's current sections.
+	MsgClassTeacherUsers(ctx context.Context, arg MsgClassTeacherUsersParams) ([]MsgClassTeacherUsersRow, error)
+	// The student's guardians who can sign in to the portal (an active membership).
+	MsgGuardianUsers(ctx context.Context, arg MsgGuardianUsersParams) ([]MsgGuardianUsersRow, error)
+	MsgInsertMessage(ctx context.Context, arg MsgInsertMessageParams) error
+	MsgInsertParticipants(ctx context.Context, arg MsgInsertParticipantsParams) error
+	MsgInsertThread(ctx context.Context, arg MsgInsertThreadParams) error
+	MsgIsGuardianOf(ctx context.Context, arg MsgIsGuardianOfParams) (bool, error)
+	MsgMarkRead(ctx context.Context, arg MsgMarkReadParams) error
+	// Newest first; pass the oldest message seen as the cursor to page back.
+	MsgMessages(ctx context.Context, arg MsgMessagesParams) ([]MsgMessagesRow, error)
+	// The user's threads, latest activity first, with the last message and unread count.
+	MsgMyThreads(ctx context.Context, arg MsgMyThreadsParams) ([]MsgMyThreadsRow, error)
+	MsgParticipants(ctx context.Context, arg MsgParticipantsParams) ([]MsgParticipantsRow, error)
+	// Messaging: teacher ↔ guardian threads (D042).
+	MsgStudent(ctx context.Context, arg MsgStudentParams) (MsgStudentRow, error)
+	// The thread when the user takes part in it.
+	MsgThreadForUser(ctx context.Context, arg MsgThreadForUserParams) (MsgThreadForUserRow, error)
+	MsgTouchThread(ctx context.Context, arg MsgTouchThreadParams) error
+	MsgUnreadThreads(ctx context.Context, arg MsgUnreadThreadsParams) (int64, error)
 	// Takes the next number atomically. The most specific sequence wins: (branch, year) > (branch) > (tenant).
 	// Runs inside the caller's business transaction, so a rollback returns the number (gap-free).
 	NextNumber(ctx context.Context, arg NextNumberParams) (NextNumberRow, error)

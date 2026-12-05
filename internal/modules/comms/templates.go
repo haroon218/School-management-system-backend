@@ -21,6 +21,7 @@ const (
 	EventResultsPublished = "exams.results_published"
 	EventFeeDue           = "fees.due"
 	EventFeeOverdue       = "fees.overdue"
+	EventMessage          = "comms.message"
 )
 
 // Channels a template can be written for. in_app goes to the inbox; the rest go through the outbox.
@@ -52,6 +53,8 @@ var Events = []EventDef{
 		[]string{"school.name", "guardian.name", "student.name", "fees.amount", "fees.due_date", "fees.invoices"}},
 	{EventFeeOverdue, "Fee overdue", "Sent to guardians when staff send reminders for overdue invoices.",
 		[]string{"school.name", "guardian.name", "student.name", "fees.amount", "fees.due_date", "fees.days_overdue", "fees.invoices"}},
+	{EventMessage, "New message", "Sent in-app to the other people in a conversation when someone writes.",
+		[]string{"school.name", "recipient.name", "sender.name", "student.name", "message.excerpt"}},
 }
 
 // Template is one event × channel message, either built in or the school's own version.
@@ -103,6 +106,8 @@ var defaults = []Template{
 			"\n\n— {{school.name}}"},
 	{EventKey: EventFeeOverdue, Channel: ChannelSMS,
 		Body: "{{school.name}}: {{fees.amount}} for {{student.name}} is overdue since {{fees.due_date}}. Please pay or contact the office."},
+
+	{EventKey: EventMessage, Channel: ChannelInApp, Subject: "{{sender.name}} · {{student.name}}", Body: "{{message.excerpt}}"},
 }
 
 func init() {

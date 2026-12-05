@@ -368,3 +368,89 @@ func (h *handler) deliveryStats(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.DeliveryStats(r.Context(), auth.MustPrincipal(r.Context()))
 	reply(w, r, http.StatusOK, out, err)
 }
+
+// ── Messaging (/my/threads) ──
+
+func (h *handler) myThreads(w http.ResponseWriter, r *http.Request) {
+	student, err := optQueryID(r, "student_id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	page, err := httpx.ParsePage(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	items, meta, err := h.svc.MyThreads(r.Context(), auth.MustPrincipal(r.Context()), student, page)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.List(w, items, meta)
+}
+
+func (h *handler) threadRecipients(w http.ResponseWriter, r *http.Request) {
+	student, err := optQueryID(r, "student_id")
+	if err == nil && student == nil {
+		err = apperr.BadRequest("student_id_required", "student_id is required.")
+	}
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.ThreadRecipients(r.Context(), auth.MustPrincipal(r.Context()), *student)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) startThread(w http.ResponseWriter, r *http.Request) {
+	var req startThreadRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	out, err := h.svc.StartThread(r.Context(), auth.MustPrincipal(r.Context()), req)
+	reply(w, r, http.StatusCreated, out, err)
+}
+
+func (h *handler) getThread(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "Conversation")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.GetThread(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) olderMessages(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "Conversation")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	page, err := httpx.ParsePage(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	items, meta, err := h.svc.OlderMessages(r.Context(), auth.MustPrincipal(r.Context()), id, page)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.List(w, items, meta)
+}
+
+func (h *handler) reply(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "Conversation")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req messageRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	out, err := h.svc.Reply(r.Context(), auth.MustPrincipal(r.Context()), id, req)
+	reply(w, r, http.StatusCreated, out, err)
+}

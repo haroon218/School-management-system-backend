@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.20.0
+  version: 0.21.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -2782,9 +2782,9 @@ paths:
   /api/v1/my/notifications/unread:
     get:
       tags: [comms]
-      summary: "Bell badge counts {notifications, notices}"
+      summary: "Bell badge counts {notifications, notices, messages (conversations with unread messages)}"
       responses:
-        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { notifications: { type: integer }, notices: { type: integer } } } } } } } }
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { notifications: { type: integer }, notices: { type: integer }, messages: { type: integer } } } } } } } }
   /api/v1/my/notifications/read-all:
     post:
       tags: [comms]
@@ -2798,6 +2798,69 @@ paths:
       parameters: [{ $ref: "#/components/parameters/ID" }]
       responses:
         "204": { description: Read }
+  /api/v1/my/threads:
+    get:
+      tags: [comms]
+      summary: "The caller's conversations, latest activity first: [{id, student_id, student_name, subject, with, last_message, last_sender, last_message_at, unread}] (D042)"
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { name: student_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Conversations }
+    post:
+      tags: [comms]
+      summary: "Start a conversation about a student {student_id, subject?, body} → thread. Staff (comms.message.send + branch access) reach the student's portal guardians (422 no_portal_guardians); a guardian reaches the class teacher (422 no_class_teacher); anyone else 404"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [student_id, body]
+              properties:
+                student_id: { type: string, format: uuid }
+                subject: { type: string, maxLength: 200 }
+                body: { type: string, maxLength: 4000 }
+      responses:
+        "201": { description: "Thread {id, student_id, student_name, subject, my_role, participants[], messages[] (newest 50, oldest first), older_cursor, created_at}" }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/v1/my/threads/recipients:
+    get:
+      tags: [comms]
+      summary: "Who a new conversation about a student would reach → {student_name, as (staff|guardian), to: [{user_id, full_name, role}]}"
+      parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Recipients }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/v1/my/threads/{id}:
+    get:
+      tags: [comms]
+      summary: "A conversation with its newest 50 messages; marks it read for the caller. 404 unless a participant"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Thread }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/v1/my/threads/{id}/messages:
+    get:
+      tags: [comms]
+      summary: "Earlier messages (cursor = older_cursor), oldest first within the page"
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { description: Messages }
+    post:
+      tags: [comms]
+      summary: "Reply {body} → message {id, sender_id, sender_name, body, mine, created_at}; notifies the other participants in-app"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 4000 } } } } }
+      responses:
+        "201": { description: Message }
+        default: { $ref: "#/components/responses/Problem" }
   /api/v1/notification-templates:
     get:
       tags: [comms]

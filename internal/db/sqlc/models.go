@@ -841,6 +841,28 @@ type MarkSheet struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
+type Message struct {
+	ID           uuid.UUID `json:"id"`
+	TenantID     uuid.UUID `json:"tenant_id"`
+	ThreadID     uuid.UUID `json:"thread_id"`
+	SenderUserID uuid.UUID `json:"sender_user_id"`
+	Body         string    `json:"body"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type MessageThread struct {
+	ID            uuid.UUID  `json:"id"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	BranchID      uuid.UUID  `json:"branch_id"`
+	StudentID     *uuid.UUID `json:"student_id"`
+	Subject       string     `json:"subject"`
+	CreatedBy     uuid.UUID  `json:"created_by"`
+	LastMessageAt time.Time  `json:"last_message_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
 type Notification struct {
 	ID        uuid.UUID  `json:"id"`
 	TenantID  uuid.UUID  `json:"tenant_id"`
@@ -1357,6 +1379,17 @@ type Term struct {
 	EndDate        pgtype.Date `json:"end_date"`
 	CreatedAt      time.Time   `json:"created_at"`
 	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
+type ThreadParticipant struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	ThreadID   uuid.UUID  `json:"thread_id"`
+	UserID     uuid.UUID  `json:"user_id"`
+	Role       string     `json:"role"`
+	LastReadAt *time.Time `json:"last_read_at"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 type Timetable struct {

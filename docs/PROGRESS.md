@@ -4,7 +4,7 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 2 done.** Pick up the pending follow-ups in this order: (1) ✅ promotion API done (D041); (2) ✅ fees dates in school time zone; (3) comms follow-ups (✅ fee-due reminders; messaging threads, push/WhatsApp, real SMS gateway); (4) admissions applicant notifications + document uploads. Then Phase 3 per `docs/product/PRODUCT_PLAN.md §5`. Frontend: promotion wizard shipped; fee reminders can build against `/fee-reminders`.
+**Phase 2 done.** Pick up the pending follow-ups in this order: (1) ✅ promotion API done (D041); (2) ✅ fees dates in school time zone; (3) comms follow-ups (✅ fee-due reminders; ✅ messaging threads D042; guardian portal invites, push/WhatsApp, real SMS gateway); (4) admissions applicant notifications + document uploads. Then Phase 3 per `docs/product/PRODUCT_PLAN.md §5`. Frontend: promotion wizard shipped; fee reminders done; messaging screens can build against `/my/threads` (D042).
 
 ## Status by phase
 
@@ -85,6 +85,7 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/announcements` (+ `/lookups`, `/audience-count`, `/{id}`, publish/archive, `/receipts`), `/my/notices` (+ `/{id}`, `/acknowledge`, `/attachments/{fileId}`), `/my/notifications` (+ `/unread`, `/read-all`, `/{id}/read`), `/notification-templates`, `/notification-deliveries` (+ `/stats`) (comms)
 
 ## Session log (newest first, one line each)
+- 2026-12-05 — Messaging (M12, D042): migration 00026 (`message_threads`, `thread_participants`, `messages`; `comms.message.send` for owner/principal/branch admin/teachers/receptionist), `/my/threads` list/start/recipients/get/older/reply, unread `messages` count, `comms.message` in-app template. OpenAPI 0.21.0. Integration test green.
 - 2026-12-05 — Fee reminders: `POST /fee-reminders` {kind due|overdue, branch/year/class/section/student filters, within_days, min_days, dry_run} under new `fees.reminder.send` (migration 00025; owner/principal/accountant). Comms events `fees.due` / `fees.overdue` with default in-app/email/SMS templates; one reminder per student per kind per day. OpenAPI 0.20.0. Frontend: "Send reminders" on defaulters.
 - 2026-12-05 — Fees "today" defaults (invoice issue date, overdue filter, late-fee as-of, defaulters) now use the school's time zone via `clock.DateIn` (was the UTC date). `clock` unit test.
 - 2026-12-05 — M04 year-end promotion: `GET /promotions` (overview), `GET /promotions/roster`, `POST /promotions` (promote/detain/graduate/leave, all-or-nothing, section capacity, student status alumni/left) under `students.promotion.manage`. D041. OpenAPI 0.19.0. Integration test green.

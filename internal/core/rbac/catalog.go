@@ -103,4 +103,5 @@ var Catalog = []Def{
 	{Code: "documents.certificate.issue", Module: "documents", Description: "Issue certificates to students"},
 	{Code: "documents.certificate.revoke", Module: "documents", Description: "Revoke issued certificates"},
 	{Code: "fees.reminder.send", Module: "fees", Description: "Send fee due and overdue reminders to guardians"},
+	{Code: "comms.message.send", Module: "comms", Description: "Start conversations with a student's guardians"},
 }

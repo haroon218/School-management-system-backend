@@ -29,6 +29,7 @@ type Notification struct {
 type Unread struct {
 	Notifications int64 `json:"notifications"`
 	Notices       int64 `json:"notices"`
+	Messages      int64 `json:"messages"` // conversations with unread messages
 }
 
 // Inbox lists the caller's notifications, newest first.
@@ -64,7 +65,11 @@ func (s *Service) UnreadCounts(ctx context.Context, p *auth.Principal) (Unread, 
 	err := s.tx(ctx, p, func(ctx context.Context, _ pgx.Tx, q *sqlc.Queries) error {
 		now := s.clock.Now()
 		r, err := q.CommUnreadCounts(ctx, sqlc.CommUnreadCountsParams{TenantID: p.TenantID, UserID: p.UserID, Now: &now})
+		if err != nil {
+			return err
+		}
 		out = Unread{Notifications: r.Notifications, Notices: r.Announcements}
+		out.Messages, err = q.MsgUnreadThreads(ctx, sqlc.MsgUnreadThreadsParams{TenantID: p.TenantID, UserID: p.UserID})
 		return err
 	})
 	return out, err
