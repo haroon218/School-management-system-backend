@@ -14,7 +14,7 @@ import (
 )
 
 const acAccount = `-- name: AcAccount :one
-SELECT a.id, a.tenant_id, a.parent_id, a.code, a.name, a.type, a.is_group, a.system_key, a.is_active, a.description, a.created_at, a.updated_at, EXISTS (SELECT 1 FROM journal_lines l WHERE l.account_id = a.id) AS used
+SELECT a.id, a.tenant_id, a.parent_id, a.code, a.name, a.type, a.is_group, a.system_key, a.is_active, a.description, a.created_at, a.updated_at, a.money_kind, a.bank_name, a.account_number, EXISTS (SELECT 1 FROM journal_lines l WHERE l.account_id = a.id) AS used
 FROM accounts a WHERE a.tenant_id = $1 AND a.id = $2
 `
 
@@ -24,19 +24,22 @@ type AcAccountParams struct {
 }
 
 type AcAccountRow struct {
-	ID          uuid.UUID  `json:"id"`
-	TenantID    uuid.UUID  `json:"tenant_id"`
-	ParentID    *uuid.UUID `json:"parent_id"`
-	Code        string     `json:"code"`
-	Name        string     `json:"name"`
-	Type        string     `json:"type"`
-	IsGroup     bool       `json:"is_group"`
-	SystemKey   *string    `json:"system_key"`
-	IsActive    bool       `json:"is_active"`
-	Description *string    `json:"description"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	Used        bool       `json:"used"`
+	ID            uuid.UUID  `json:"id"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	ParentID      *uuid.UUID `json:"parent_id"`
+	Code          string     `json:"code"`
+	Name          string     `json:"name"`
+	Type          string     `json:"type"`
+	IsGroup       bool       `json:"is_group"`
+	SystemKey     *string    `json:"system_key"`
+	IsActive      bool       `json:"is_active"`
+	Description   *string    `json:"description"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	MoneyKind     *string    `json:"money_kind"`
+	BankName      *string    `json:"bank_name"`
+	AccountNumber *string    `json:"account_number"`
+	Used          bool       `json:"used"`
 }
 
 func (q *Queries) AcAccount(ctx context.Context, arg AcAccountParams) (AcAccountRow, error) {
@@ -55,13 +58,16 @@ func (q *Queries) AcAccount(ctx context.Context, arg AcAccountParams) (AcAccount
 		&i.Description,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MoneyKind,
+		&i.BankName,
+		&i.AccountNumber,
 		&i.Used,
 	)
 	return i, err
 }
 
 const acAccountByCode = `-- name: AcAccountByCode :one
-SELECT id, tenant_id, parent_id, code, name, type, is_group, system_key, is_active, description, created_at, updated_at FROM accounts WHERE tenant_id = $1 AND lower(code) = lower($2)
+SELECT id, tenant_id, parent_id, code, name, type, is_group, system_key, is_active, description, created_at, updated_at, money_kind, bank_name, account_number FROM accounts WHERE tenant_id = $1 AND lower(code) = lower($2)
 `
 
 type AcAccountByCodeParams struct {
@@ -85,12 +91,15 @@ func (q *Queries) AcAccountByCode(ctx context.Context, arg AcAccountByCodeParams
 		&i.Description,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MoneyKind,
+		&i.BankName,
+		&i.AccountNumber,
 	)
 	return i, err
 }
 
 const acAccountByKey = `-- name: AcAccountByKey :one
-SELECT id, tenant_id, parent_id, code, name, type, is_group, system_key, is_active, description, created_at, updated_at FROM accounts WHERE tenant_id = $1 AND system_key = $2
+SELECT id, tenant_id, parent_id, code, name, type, is_group, system_key, is_active, description, created_at, updated_at, money_kind, bank_name, account_number FROM accounts WHERE tenant_id = $1 AND system_key = $2
 `
 
 type AcAccountByKeyParams struct {
@@ -114,29 +123,35 @@ func (q *Queries) AcAccountByKey(ctx context.Context, arg AcAccountByKeyParams) 
 		&i.Description,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MoneyKind,
+		&i.BankName,
+		&i.AccountNumber,
 	)
 	return i, err
 }
 
 const acAccounts = `-- name: AcAccounts :many
-SELECT a.id, a.tenant_id, a.parent_id, a.code, a.name, a.type, a.is_group, a.system_key, a.is_active, a.description, a.created_at, a.updated_at, EXISTS (SELECT 1 FROM journal_lines l WHERE l.account_id = a.id) AS used
+SELECT a.id, a.tenant_id, a.parent_id, a.code, a.name, a.type, a.is_group, a.system_key, a.is_active, a.description, a.created_at, a.updated_at, a.money_kind, a.bank_name, a.account_number, EXISTS (SELECT 1 FROM journal_lines l WHERE l.account_id = a.id) AS used
 FROM accounts a WHERE a.tenant_id = $1 ORDER BY a.code
 `
 
 type AcAccountsRow struct {
-	ID          uuid.UUID  `json:"id"`
-	TenantID    uuid.UUID  `json:"tenant_id"`
-	ParentID    *uuid.UUID `json:"parent_id"`
-	Code        string     `json:"code"`
-	Name        string     `json:"name"`
-	Type        string     `json:"type"`
-	IsGroup     bool       `json:"is_group"`
-	SystemKey   *string    `json:"system_key"`
-	IsActive    bool       `json:"is_active"`
-	Description *string    `json:"description"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
-	Used        bool       `json:"used"`
+	ID            uuid.UUID  `json:"id"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	ParentID      *uuid.UUID `json:"parent_id"`
+	Code          string     `json:"code"`
+	Name          string     `json:"name"`
+	Type          string     `json:"type"`
+	IsGroup       bool       `json:"is_group"`
+	SystemKey     *string    `json:"system_key"`
+	IsActive      bool       `json:"is_active"`
+	Description   *string    `json:"description"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	MoneyKind     *string    `json:"money_kind"`
+	BankName      *string    `json:"bank_name"`
+	AccountNumber *string    `json:"account_number"`
+	Used          bool       `json:"used"`
 }
 
 func (q *Queries) AcAccounts(ctx context.Context, tenantID uuid.UUID) ([]AcAccountsRow, error) {
@@ -161,6 +176,9 @@ func (q *Queries) AcAccounts(ctx context.Context, tenantID uuid.UUID) ([]AcAccou
 			&i.Description,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MoneyKind,
+			&i.BankName,
+			&i.AccountNumber,
 			&i.Used,
 		); err != nil {
 			return nil, err

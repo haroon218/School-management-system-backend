@@ -172,6 +172,36 @@ type Querier interface {
 	AttUpsertRecords(ctx context.Context, arg AttUpsertRecordsParams) error
 	AttUpsertStaff(ctx context.Context, arg AttUpsertStaffParams) error
 	AvailableCreditsForUpdate(ctx context.Context, arg AvailableCreditsForUpdateParams) ([]AvailableCreditsForUpdateRow, error)
+	AxAddBillPaid(ctx context.Context, arg AxAddBillPaidParams) error
+	AxApproveBill(ctx context.Context, arg AxApproveBillParams) error
+	AxBill(ctx context.Context, arg AxBillParams) (AxBillRow, error)
+	AxBillLines(ctx context.Context, arg AxBillLinesParams) ([]AxBillLinesRow, error)
+	AxBills(ctx context.Context, arg AxBillsParams) ([]AxBillsRow, error)
+	AxChildCodes(ctx context.Context, arg AxChildCodesParams) ([]string, error)
+	AxDeleteBill(ctx context.Context, arg AxDeleteBillParams) error
+	AxDeleteBillLines(ctx context.Context, arg AxDeleteBillLinesParams) error
+	AxIncomes(ctx context.Context, arg AxIncomesParams) ([]AxIncomesRow, error)
+	AxInsertBill(ctx context.Context, arg AxInsertBillParams) error
+	AxInsertBillLine(ctx context.Context, arg AxInsertBillLineParams) error
+	AxInsertIncome(ctx context.Context, arg AxInsertIncomeParams) error
+	AxInsertPayment(ctx context.Context, arg AxInsertPaymentParams) error
+	AxInsertVendor(ctx context.Context, arg AxInsertVendorParams) error
+	AxLockBill(ctx context.Context, arg AxLockBillParams) (ExpenseBill, error)
+	AxLockIncome(ctx context.Context, arg AxLockIncomeParams) (IncomeReceipt, error)
+	AxLockPayment(ctx context.Context, arg AxLockPaymentParams) (ExpensePayment, error)
+	AxMoneyAccounts(ctx context.Context, arg AxMoneyAccountsParams) ([]AxMoneyAccountsRow, error)
+	AxPayments(ctx context.Context, arg AxPaymentsParams) ([]AxPaymentsRow, error)
+	AxRejectBill(ctx context.Context, arg AxRejectBillParams) error
+	// 3.8 (D054): bank and cash accounts, vendors, expense bills, bill payments, other income.
+	AxSetMoney(ctx context.Context, arg AxSetMoneyParams) error
+	AxSubmitBill(ctx context.Context, arg AxSubmitBillParams) error
+	AxUpdateBill(ctx context.Context, arg AxUpdateBillParams) error
+	AxUpdateVendor(ctx context.Context, arg AxUpdateVendorParams) error
+	AxVendor(ctx context.Context, arg AxVendorParams) (Vendor, error)
+	AxVendors(ctx context.Context, arg AxVendorsParams) ([]AxVendorsRow, error)
+	AxVoidBill(ctx context.Context, arg AxVoidBillParams) error
+	AxVoidIncome(ctx context.Context, arg AxVoidIncomeParams) error
+	AxVoidPayment(ctx context.Context, arg AxVoidPaymentParams) error
 	BatchTotals(ctx context.Context, arg BatchTotalsParams) (BatchTotalsRow, error)
 	BillableEnrollments(ctx context.Context, arg BillableEnrollmentsParams) ([]BillableEnrollmentsRow, error)
 	// Fee heads already billed to a student (in a year, or ever when the year is NULL) on live invoices.

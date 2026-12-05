@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.32.0
+  version: 0.33.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4085,6 +4085,143 @@ paths:
         - { name: to, in: query, schema: { type: string, format: date } }
       responses:
         "200": { description: Trial balance, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TrialBalance" } } } } } }
+  /api/v1/accounts/money-accounts:
+    get:
+      tags: [accounts]
+      summary: Bank and cash accounts with balances (posted, optionally one branch's postings) (D054)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/MoneyAccount" } } } } } } }
+    post:
+      tags: [accounts]
+      summary: Add a bank or cash account under Cash and bank with the next free code (accounts.setup.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/MoneyAccountRequest" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MoneyAccount" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/accounts/money-accounts/{id}:
+    put:
+      tags: [accounts]
+      summary: Edit a bank or cash account (built-in ones can't be deactivated, 409 system_account)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/MoneyAccountRequest" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MoneyAccount" } } } } } }
+  /api/v1/accounts/vendors:
+    get:
+      tags: [accounts]
+      summary: Vendors with outstanding (approved, unpaid) bill amounts
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: active, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Vendor" } } } } } } }
+    post:
+      tags: [accounts]
+      summary: Add a vendor (accounts.expense.manage; 409 vendor_exists)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/VendorRequest" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Vendor" } } } } } }
+  /api/v1/accounts/vendors/{id}:
+    put:
+      tags: [accounts]
+      summary: Edit a vendor
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/VendorRequest" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Vendor" } } } } } }
+  /api/v1/accounts/bills:
+    get:
+      tags: [accounts]
+      summary: Expense bills newest first (keyset)
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: vendor_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [draft, pending, approved, rejected, void] } }
+        - { name: unpaid, in: query, description: Approved bills with something still due, schema: { type: boolean } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/BillSummary" } }, meta: { $ref: "#/components/schemas/ListMeta" } } } } } }
+    post:
+      tags: [accounts]
+      summary: Record a bill (draft, or pending with submit); numbered BIL- per branch. Lines book to active expense or asset posting accounts that aren't bank or cash
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BillRequest" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Bill" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/accounts/bills/{id}:
+    get:
+      tags: [accounts]
+      summary: A bill with lines and payments
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Bill" } } } } } }
+    put:
+      tags: [accounts]
+      summary: Replace a draft, pending or rejected bill (back to draft, or pending with submit); the branch can't change
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BillRequest" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Bill" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [accounts]
+      summary: Delete a draft or rejected bill
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+  /api/v1/accounts/bills/{id}/submit:
+    post: { tags: [accounts], summary: Send a draft or rejected bill for approval, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Bill" } } } } } } } }
+  /api/v1/accounts/bills/{id}/approve:
+    post: { tags: [accounts], summary: "Approve (accounts.expense.approve): posts Dr lines / Cr accounts payable on the bill date (source expense)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Bill" } } } } } } } }
+  /api/v1/accounts/bills/{id}/reject:
+    post: { tags: [accounts], summary: Reject a pending bill with a reason, parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, maxLength: 500 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Bill" } } } } } } } }
+  /api/v1/accounts/bills/{id}/void:
+    post: { tags: [accounts], summary: "Void an approved bill with no live payments (409 bill_paid); reverses its posting on the next open day", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Bill" } } } } } } } }
+  /api/v1/accounts/bills/{id}/payments:
+    post:
+      tags: [accounts]
+      summary: Pay an approved bill from a bank or cash account (Dr accounts payable / Cr money, on paid_on); 422 over_due when more than is due
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BillPaymentRequest" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Bill" } } } } } }
+  /api/v1/accounts/bills/{id}/payments/{paymentID}/void:
+    post:
+      tags: [accounts]
+      summary: Void a bill payment (accounts.expense.approve); reverses it on the next open day
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: paymentID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Bill" } } } } } }
+  /api/v1/accounts/income:
+    get:
+      tags: [accounts]
+      summary: Other income receipts newest first (keyset)
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: account_id, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Income" } }, meta: { $ref: "#/components/schemas/ListMeta" } } } } } }
+    post:
+      tags: [accounts]
+      summary: Record other income; posts Dr bank or cash / Cr the income account at once, numbered INC- per branch
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/IncomeRequest" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Income" } } } } } }
+  /api/v1/accounts/income/{id}/void:
+    post: { tags: [accounts], summary: Void an income receipt (accounts.expense.approve); reverses it on the next open day, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Income" } } } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4113,6 +4250,168 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    MoneyAccount:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [cash, bank] }
+        bank_name: { type: string, nullable: true }
+        account_number: { type: string, nullable: true }
+        is_active: { type: boolean }
+        built_in: { type: boolean }
+        balance_minor: { type: integer, format: int64 }
+    MoneyAccountRequest:
+      type: object
+      required: [name, kind]
+      properties:
+        name: { type: string, maxLength: 120 }
+        kind: { type: string, enum: [cash, bank] }
+        bank_name: { type: string, maxLength: 120 }
+        account_number: { type: string, maxLength: 40 }
+        is_active: { type: boolean }
+    Vendor:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        contact: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        email: { type: string, nullable: true }
+        tax_number: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        is_active: { type: boolean }
+        outstanding_minor: { type: integer, format: int64 }
+    VendorRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 120 }
+        contact: { type: string, maxLength: 120 }
+        phone: { type: string, maxLength: 30 }
+        email: { type: string, format: email }
+        tax_number: { type: string, maxLength: 40 }
+        address: { type: string, maxLength: 300 }
+        is_active: { type: boolean }
+    BillSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        bill_date: { type: string, format: date }
+        due_date: { type: string, format: date, nullable: true }
+        branch_id: { type: string, format: uuid }
+        branch_name: { type: string }
+        vendor_id: { type: string, format: uuid, nullable: true }
+        vendor_name: { type: string, nullable: true }
+        reference: { type: string, nullable: true }
+        memo: { type: string, nullable: true }
+        total_minor: { type: integer, format: int64 }
+        paid_minor: { type: integer, format: int64 }
+        due_minor: { type: integer, format: int64, description: Still to pay (approved bills only) }
+        status: { type: string, enum: [draft, pending, approved, rejected, void] }
+        created_at: { type: string, format: date-time }
+    Bill:
+      allOf:
+        - $ref: "#/components/schemas/BillSummary"
+        - type: object
+          properties:
+            lines:
+              type: array
+              items:
+                type: object
+                properties:
+                  line_no: { type: integer }
+                  account_id: { type: string, format: uuid }
+                  account_code: { type: string }
+                  account_name: { type: string }
+                  description: { type: string, nullable: true }
+                  amount_minor: { type: integer, format: int64 }
+            payments:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  paid_on: { type: string, format: date }
+                  amount_minor: { type: integer, format: int64 }
+                  reference: { type: string, nullable: true }
+                  status: { type: string, enum: [posted, void] }
+                  money_account_id: { type: string, format: uuid }
+                  money_account_name: { type: string }
+                  journal_number: { type: string, nullable: true }
+                  created_at: { type: string, format: date-time }
+            reject_reason: { type: string, nullable: true }
+            created_by_name: { type: string }
+            submitted_at: { type: string, format: date-time, nullable: true }
+            decided_by_name: { type: string }
+            decided_at: { type: string, format: date-time, nullable: true }
+            voided_at: { type: string, format: date-time, nullable: true }
+            journal_entry_id: { type: string, format: uuid, nullable: true }
+            journal_number: { type: string, nullable: true }
+    BillRequest:
+      type: object
+      required: [branch_id, bill_date, lines]
+      properties:
+        branch_id: { type: string, format: uuid }
+        vendor_id: { type: string, format: uuid }
+        bill_date: { type: string, format: date }
+        due_date: { type: string, format: date }
+        reference: { type: string, maxLength: 60 }
+        memo: { type: string, maxLength: 500 }
+        submit: { type: boolean }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [account_id, amount_minor]
+            properties:
+              account_id: { type: string, format: uuid }
+              description: { type: string, maxLength: 300 }
+              amount_minor: { type: integer, format: int64, minimum: 1 }
+    BillPaymentRequest:
+      type: object
+      required: [money_account_id, paid_on, amount_minor]
+      properties:
+        money_account_id: { type: string, format: uuid }
+        paid_on: { type: string, format: date }
+        amount_minor: { type: integer, format: int64, minimum: 1 }
+        reference: { type: string, maxLength: 60 }
+    Income:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string }
+        received_on: { type: string, format: date }
+        branch_id: { type: string, format: uuid }
+        branch_name: { type: string }
+        income_account_id: { type: string, format: uuid }
+        income_account_code: { type: string }
+        income_account_name: { type: string }
+        money_account_id: { type: string, format: uuid }
+        money_account_name: { type: string }
+        amount_minor: { type: integer, format: int64 }
+        received_from: { type: string, nullable: true }
+        reference: { type: string, nullable: true }
+        memo: { type: string, nullable: true }
+        status: { type: string, enum: [posted, void] }
+        journal_number: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+    IncomeRequest:
+      type: object
+      required: [branch_id, received_on, income_account_id, money_account_id, amount_minor]
+      properties:
+        branch_id: { type: string, format: uuid }
+        received_on: { type: string, format: date }
+        income_account_id: { type: string, format: uuid }
+        money_account_id: { type: string, format: uuid }
+        amount_minor: { type: integer, format: int64, minimum: 1 }
+        received_from: { type: string, maxLength: 120 }
+        reference: { type: string, maxLength: 60 }
+        memo: { type: string, maxLength: 500 }
     Account:
       type: object
       properties:

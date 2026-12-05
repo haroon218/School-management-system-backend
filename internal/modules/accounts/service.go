@@ -139,6 +139,11 @@ func (s *Service) ensureSetup(ctx context.Context, q *sqlc.Queries, tenantID uui
 		if err := q.AcInsertAccount(ctx, arg); err != nil {
 			return err
 		}
+		if a.key == KeyCash || a.key == KeyBank {
+			if err := q.AxSetMoney(ctx, sqlc.AxSetMoneyParams{MoneyKind: &a.key, TenantID: tenantID, ID: id}); err != nil {
+				return err
+			}
+		}
 	}
 	years, err := q.AcFiscalYears(ctx, tenantID)
 	if err != nil || len(years) > 0 {
@@ -167,6 +172,7 @@ type Account struct {
 	DebitMinor   int64      `json:"debit_minor"`
 	CreditMinor  int64      `json:"credit_minor"`
 	BalanceMinor int64      `json:"balance_minor"` // on the account's normal side
+	MoneyKind    *string    `json:"money_kind"`    // cash | bank for bank and cash accounts (D054)
 }
 
 type accountRequest struct {
@@ -215,7 +221,7 @@ func (s *Service) chart(ctx context.Context, q *sqlc.Queries, p *auth.Principal,
 	for _, n := range Rollup(nodes) {
 		r := byID[n.ID]
 		out = append(out, Account{ID: r.ID, ParentID: r.ParentID, Code: r.Code, Name: r.Name, Type: r.Type,
-			IsGroup: r.IsGroup, SystemKey: r.SystemKey, IsActive: r.IsActive, Description: r.Description, Depth: n.Depth,
+			IsGroup: r.IsGroup, SystemKey: r.SystemKey, IsActive: r.IsActive, Description: r.Description, Depth: n.Depth, MoneyKind: r.MoneyKind,
 			Used: r.Used, DebitMinor: n.DebitMinor, CreditMinor: n.CreditMinor,
 			BalanceMinor: Balance(r.Type, n.DebitMinor, n.CreditMinor)})
 	}

@@ -124,4 +124,7 @@ var Catalog = []Def{
 	{Code: "accounts.setup.manage", Module: "accounts", Description: "Manage the chart of accounts and fiscal years; lock months and close years"},
 	{Code: "accounts.journal.create", Module: "accounts", Description: "Draft and submit manual journal vouchers"},
 	{Code: "accounts.journal.approve", Module: "accounts", Description: "Approve, reject and reverse journal vouchers"},
+	// M14 Expenses & income (3.8)
+	{Code: "accounts.expense.manage", Module: "accounts", Description: "Record bills, vendors, bill payments and other income; manage bank and cash accounts"},
+	{Code: "accounts.expense.approve", Module: "accounts", Description: "Approve, reject and void expense bills"},
 }

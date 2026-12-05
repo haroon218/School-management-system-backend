@@ -27,18 +27,21 @@ type AcademicYear struct {
 }
 
 type Account struct {
-	ID          uuid.UUID  `json:"id"`
-	TenantID    uuid.UUID  `json:"tenant_id"`
-	ParentID    *uuid.UUID `json:"parent_id"`
-	Code        string     `json:"code"`
-	Name        string     `json:"name"`
-	Type        string     `json:"type"`
-	IsGroup     bool       `json:"is_group"`
-	SystemKey   *string    `json:"system_key"`
-	IsActive    bool       `json:"is_active"`
-	Description *string    `json:"description"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	ID            uuid.UUID  `json:"id"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	ParentID      *uuid.UUID `json:"parent_id"`
+	Code          string     `json:"code"`
+	Name          string     `json:"name"`
+	Type          string     `json:"type"`
+	IsGroup       bool       `json:"is_group"`
+	SystemKey     *string    `json:"system_key"`
+	IsActive      bool       `json:"is_active"`
+	Description   *string    `json:"description"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	MoneyKind     *string    `json:"money_kind"`
+	BankName      *string    `json:"bank_name"`
+	AccountNumber *string    `json:"account_number"`
 }
 
 type AdmissionApplication struct {
@@ -655,6 +658,58 @@ type ExamPaper struct {
 	UpdatedAt  time.Time      `json:"updated_at"`
 }
 
+type ExpenseBill struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	VendorID       *uuid.UUID  `json:"vendor_id"`
+	Number         string      `json:"number"`
+	BillDate       pgtype.Date `json:"bill_date"`
+	DueDate        pgtype.Date `json:"due_date"`
+	Reference      *string     `json:"reference"`
+	Memo           *string     `json:"memo"`
+	TotalMinor     int64       `json:"total_minor"`
+	PaidMinor      int64       `json:"paid_minor"`
+	Status         string      `json:"status"`
+	RejectReason   *string     `json:"reject_reason"`
+	JournalEntryID *uuid.UUID  `json:"journal_entry_id"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	SubmittedAt    *time.Time  `json:"submitted_at"`
+	DecidedBy      *uuid.UUID  `json:"decided_by"`
+	DecidedAt      *time.Time  `json:"decided_at"`
+	VoidedAt       *time.Time  `json:"voided_at"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
+type ExpenseBillLine struct {
+	ID          uuid.UUID `json:"id"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	BillID      uuid.UUID `json:"bill_id"`
+	LineNo      int16     `json:"line_no"`
+	AccountID   uuid.UUID `json:"account_id"`
+	Description *string   `json:"description"`
+	AmountMinor int64     `json:"amount_minor"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type ExpensePayment struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BillID         uuid.UUID   `json:"bill_id"`
+	MoneyAccountID uuid.UUID   `json:"money_account_id"`
+	PaidOn         pgtype.Date `json:"paid_on"`
+	AmountMinor    int64       `json:"amount_minor"`
+	Reference      *string     `json:"reference"`
+	Status         string      `json:"status"`
+	JournalEntryID *uuid.UUID  `json:"journal_entry_id"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	VoidedAt       *time.Time  `json:"voided_at"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
 type FeatureFlag struct {
 	ID        uuid.UUID  `json:"id"`
 	Key       string     `json:"key"`
@@ -824,6 +879,26 @@ type Import struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	FinishedAt     *time.Time `json:"finished_at"`
+}
+
+type IncomeReceipt struct {
+	ID              uuid.UUID   `json:"id"`
+	TenantID        uuid.UUID   `json:"tenant_id"`
+	BranchID        uuid.UUID   `json:"branch_id"`
+	Number          string      `json:"number"`
+	ReceivedOn      pgtype.Date `json:"received_on"`
+	IncomeAccountID uuid.UUID   `json:"income_account_id"`
+	MoneyAccountID  uuid.UUID   `json:"money_account_id"`
+	AmountMinor     int64       `json:"amount_minor"`
+	ReceivedFrom    *string     `json:"received_from"`
+	Reference       *string     `json:"reference"`
+	Memo            *string     `json:"memo"`
+	Status          string      `json:"status"`
+	JournalEntryID  *uuid.UUID  `json:"journal_entry_id"`
+	CreatedBy       *uuid.UUID  `json:"created_by"`
+	VoidedAt        *time.Time  `json:"voided_at"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
 }
 
 type InstallmentPlan struct {
@@ -1781,6 +1856,20 @@ type UserRole struct {
 	BranchID     *uuid.UUID `json:"branch_id"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
+type Vendor struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	Name      string    `json:"name"`
+	Contact   *string   `json:"contact"`
+	Phone     *string   `json:"phone"`
+	Email     *string   `json:"email"`
+	TaxNumber *string   `json:"tax_number"`
+	Address   *string   `json:"address"`
+	IsActive  bool      `json:"is_active"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type WeeklyOff struct {

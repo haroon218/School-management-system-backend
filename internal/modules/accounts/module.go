@@ -14,6 +14,8 @@ const (
 	permSetup   = "accounts.setup.manage"
 	permCreate  = "accounts.journal.create"
 	permApprove = "accounts.journal.approve"
+	permExpense = "accounts.expense.manage"
+	permExpOK   = "accounts.expense.approve"
 )
 
 // Module wires the general ledger.
@@ -38,6 +40,10 @@ func (m *Module) Routes(r chi.Router) {
 	create := auth.Require(httpx.Error, permCreate)
 	approve := auth.Require(httpx.Error, permApprove)
 	draft := auth.Require(httpx.Error, permCreate, permApprove)
+	expView := auth.Require(httpx.Error, permView, permExpense, permExpOK)
+	expense := auth.Require(httpx.Error, permExpense)
+	expDraft := auth.Require(httpx.Error, permExpense, permExpOK)
+	expOK := auth.Require(httpx.Error, permExpOK)
 	r.Route("/accounts", func(r chi.Router) {
 		r.With(view).Get("/chart", m.h.chart)
 		r.With(setup).Post("/chart", m.h.saveAccount)
@@ -58,5 +64,25 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(approve).Post("/journals/{id}/reverse", m.h.reverse)
 		r.With(view).Get("/ledger", m.h.ledger)
 		r.With(view).Get("/trial-balance", m.h.trialBalance)
+		r.With(expView).Get("/money-accounts", m.h.moneyAccounts)
+		r.With(setup).Post("/money-accounts", m.h.saveMoneyAccount)
+		r.With(setup).Put("/money-accounts/{id}", m.h.saveMoneyAccount)
+		r.With(expView).Get("/vendors", m.h.vendors)
+		r.With(expense).Post("/vendors", m.h.saveVendor)
+		r.With(expense).Put("/vendors/{id}", m.h.saveVendor)
+		r.With(expView).Get("/bills", m.h.bills)
+		r.With(expDraft).Post("/bills", m.h.createBill)
+		r.With(expView).Get("/bills/{id}", m.h.bill)
+		r.With(expDraft).Put("/bills/{id}", m.h.updateBill)
+		r.With(expDraft).Delete("/bills/{id}", m.h.deleteBill)
+		r.With(expDraft).Post("/bills/{id}/submit", m.h.billTransition("submit"))
+		r.With(expOK).Post("/bills/{id}/approve", m.h.billTransition("approve"))
+		r.With(expOK).Post("/bills/{id}/reject", m.h.billTransition("reject"))
+		r.With(expOK).Post("/bills/{id}/void", m.h.billTransition("void"))
+		r.With(expense).Post("/bills/{id}/payments", m.h.payBill)
+		r.With(expOK).Post("/bills/{id}/payments/{paymentID}/void", m.h.voidBillPayment)
+		r.With(expView).Get("/income", m.h.incomes)
+		r.With(expense).Post("/income", m.h.createIncome)
+		r.With(expOK).Post("/income/{id}/void", m.h.voidIncome)
 	})
 }
