@@ -72,6 +72,20 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(events).Post("/{id}/photos/upload", m.h.photoUpload)
 		r.With(events).Post("/{id}/photos", m.h.addPhoto)
 	})
+	// Achievements and house points (D069).
+	seeHonours := auth.Require(httpx.Error, permView, permManage, permMembers, permEvents, permAchievements, permHouses,
+		"students.student.view")
+	achieve := auth.Require(httpx.Error, permAchievements)
+	r.With(seeHonours).Get("/achievements", m.h.achievements)
+	r.With(achieve).Post("/achievements", m.h.createAchievement)
+	r.With(achieve).Put("/achievements/{id}", m.h.updateAchievement)
+	r.With(achieve).Delete("/achievements/{id}", m.h.deleteAchievement)
+	r.Get("/my/achievements", m.h.myAchievements)
+	r.With(seeHonours).Get("/house-points/standings", m.h.standings)
+	r.With(seeHonours).Get("/house-points", m.h.pointsLog)
+	r.With(auth.Require(httpx.Error, permHouses)).Post("/house-points", m.h.awardPoints)
+	r.With(auth.Require(httpx.Error, permHouses, permManage)).Delete("/house-points/{id}", m.h.removePoints)
+
 	r.Get("/my/events", m.h.myEvents)
 	r.Post("/my/events/{id}/consent", m.h.myConsent)
 	r.Get("/my/events/{id}/photos", m.h.myPhotos)

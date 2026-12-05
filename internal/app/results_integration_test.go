@@ -84,14 +84,17 @@ func TestResults(t *testing.T) {
 	expect(t, a.do("POST", "/subjects", tok, map[string]any{"name": "Art", "code": "ART", "assessment_mode": "grade"}, &art), 201, "art")
 	expect(t, a.do("PUT", "/classes/"+cls.ID.String()+"/curriculum", tok, map[string]any{"academic_year_id": year,
 		"subjects": []map[string]any{{"subject_id": maths.ID}, {"subject_id": eng.ID}, {"subject_id": art.ID}}}, nil), 200, "curriculum")
+	studentIDs := map[string]uuid.UUID{}
 	for _, s := range []struct {
 		name string
 		sec  uuid.UUID
 	}{{"Ali", secA.ID}, {"Sara", secA.ID}, {"Omar", secB.ID}, {"Zara", secB.ID}} {
+		var st struct{ ID uuid.UUID }
 		expect(t, a.do("POST", "/students", tok, map[string]any{
 			"branch_id": branch, "first_name": s.name, "dob": "2018-01-01", "gender": "male",
 			"enrollment": map[string]any{"academic_year_id": year, "class_id": cls.ID, "section_id": s.sec},
-		}, nil), 201, s.name)
+		}, &st), 201, s.name)
+		studentIDs[s.name] = st.ID
 	}
 
 	// Ayesha is a class teacher (section A) with a login.
@@ -344,8 +347,21 @@ func TestResults(t *testing.T) {
 			FullName string `json:"full_name"`
 		}
 		CoScholastic []struct{ Area, Grade string } `json:"co_scholastic"`
+		Achievements []struct{ Title, Level, Position string }
+	}
+	// Achievements marked for the report print on it (D069); hidden ones don't.
+	today := time.Now().Format(time.DateOnly)
+	for _, ach := range []map[string]any{
+		{"title": "Spelling bee", "category": "academic", "level": "district", "position": "1st"},
+		{"title": "Quiet one", "category": "other", "level": "school", "show_on_report": false},
+	} {
+		ach["student_id"], ach["academic_year_id"], ach["achieved_on"] = studentIDs["Ali"], year, today
+		expect(t, a.do("POST", "/achievements", tok, ach, nil), 201, "achievement")
 	}
 	expect(t, a.do("GET", "/exams/results/"+ali+"/report-card", ctTok, nil, &card), 200, "report card")
+	if len(card.Achievements) != 1 || card.Achievements[0].Title != "Spelling bee" || card.Achievements[0].Position != "1st" {
+		t.Fatalf("card achievements: %+v", card.Achievements)
+	}
 	if card.Title != "Mid-term" || !card.Published || card.Result.FullName != "Ali" {
 		t.Fatalf("card: %+v", card)
 	}

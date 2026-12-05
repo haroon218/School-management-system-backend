@@ -58,6 +58,14 @@ type Querier interface {
 	// M03 Academic structure.
 	// ── Lookups into M02 (read-only; academics never writes school tables) ──
 	AcademicsYear(ctx context.Context, arg AcademicsYearParams) (AcademicsYearRow, error)
+	AchDelete(ctx context.Context, arg AchDeleteParams) error
+	AchEventOf(ctx context.Context, arg AchEventOfParams) (AchEventOfRow, error)
+	// Achievements and house points (M15, 4.10b, D069). Prefix Ach / Hp.
+	AchInsert(ctx context.Context, arg AchInsertParams) error
+	AchList(ctx context.Context, arg AchListParams) ([]AchListRow, error)
+	// The student's enrollment (any status) in the year: an achievement belongs to a year the student was in.
+	AchStudentYear(ctx context.Context, arg AchStudentYearParams) (AchStudentYearRow, error)
+	AchUpdate(ctx context.Context, arg AchUpdateParams) error
 	ActDelete(ctx context.Context, arg ActDeleteParams) error
 	ActDeleteMember(ctx context.Context, arg ActDeleteMemberParams) error
 	ActEmployee(ctx context.Context, arg ActEmployeeParams) (ActEmployeeRow, error)
@@ -597,6 +605,15 @@ type Querier interface {
 	HRDesignation(ctx context.Context, arg HRDesignationParams) (bool, error)
 	// Lookups used to validate references (read-only into M01/M02).
 	HRMembershipExists(ctx context.Context, arg HRMembershipExistsParams) (bool, error)
+	HpDelete(ctx context.Context, arg HpDeleteParams) error
+	HpGet(ctx context.Context, arg HpGetParams) (HpGetRow, error)
+	// ── House points ──
+	HpHouse(ctx context.Context, arg HpHouseParams) (HpHouseRow, error)
+	HpInsert(ctx context.Context, arg HpInsertParams) error
+	HpLog(ctx context.Context, arg HpLogParams) ([]HpLogRow, error)
+	// Every house of the branch with its points in the year (0 when none) and its current students.
+	HpStandings(ctx context.Context, arg HpStandingsParams) ([]HpStandingsRow, error)
+	HpStudentHouse(ctx context.Context, arg HpStudentHouseParams) (*uuid.UUID, error)
 	// Another contract of the employee whose dates meet [from, to] (to NULL = open-ended).
 	HrContractOverlaps(ctx context.Context, arg HrContractOverlapsParams) (bool, error)
 	// The type of the contract running on a date, if any.
@@ -833,6 +850,8 @@ type Querier interface {
 	// ── Roles ───────────────────────────────────────────────────────────────
 	ListRoles(ctx context.Context, tenantID uuid.UUID) ([]ListRolesRow, error)
 	ListRooms(ctx context.Context, arg ListRoomsParams) ([]ListRoomsRow, error)
+	// Planned and completed school events (D068) shown read-only on the calendar, by their days in the school's zone (D069).
+	ListSchoolEventsOnCalendar(ctx context.Context, arg ListSchoolEventsOnCalendarParams) ([]ListSchoolEventsOnCalendarRow, error)
 	// ── Sections ────────────────────────────────────────────────────────────
 	ListSections(ctx context.Context, arg ListSectionsParams) ([]ListSectionsRow, error)
 	// ── Settings ────────────────────────────────────────────────────────────
@@ -1069,6 +1088,8 @@ type Querier interface {
 	PromoSetStudentStatus(ctx context.Context, arg PromoSetStudentStatusParams) error
 	// ── Year-end promotion (M04, D041) ──
 	PromoYear(ctx context.Context, arg PromoYearParams) (PromoYearRow, error)
+	// Achievements to print on report cards: those of the students in the year marked for the report (D069).
+	RcAchievements(ctx context.Context, arg RcAchievementsParams) ([]RcAchievementsRow, error)
 	RcClear(ctx context.Context, arg RcClearParams) error
 	// Of these lines, those another reconciliation already cleared.
 	RcClearedOther(ctx context.Context, arg RcClearedOtherParams) ([]uuid.UUID, error)

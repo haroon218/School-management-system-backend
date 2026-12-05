@@ -83,7 +83,8 @@ func RoleTemplates() []RoleTemplate {
 			"students.student.view", "academics.structure.view", "attendance.student.view", "attendance.section.update", "timetable.timetable.view",
 			"exams.exam.view", "exams.marks.enter", "exams.results.view", "comms.message.send", "hr.leave.apply", "payroll.payslip.own",
 			"learning.homework.assign", "learning.content.assign", "learning.plan.assign", "library.catalog.view",
-			"welfare.discipline.report", "welfare.behaviour.award", "activities.view", "activities.members.manage"}},
+			"welfare.discipline.report", "welfare.behaviour.award", "activities.view", "activities.members.manage",
+			"activities.houses.award"}},
 		{RoleClassTeacher, "Class Teacher", "Teacher responsible for a section.", []Permission{
 			"students.student.view", "students.student.update", "academics.structure.view",
 			"attendance.student.view", "attendance.section.update", "timetable.timetable.view",
@@ -91,7 +92,7 @@ func RoleTemplates() []RoleTemplate {
 			"comms.announcement.view", "comms.message.send", "hr.leave.apply", "payroll.payslip.own",
 			"learning.homework.assign", "learning.content.assign", "learning.plan.assign", "library.catalog.view",
 			"welfare.health.view", "welfare.discipline.view", "welfare.discipline.report", "welfare.behaviour.award",
-			"activities.view", "activities.members.manage"}},
+			"activities.view", "activities.members.manage", "activities.achievements.manage", "activities.houses.award"}},
 		{RoleParent, "Parent", "Guardian portal access (own children only).", nil},
 		{RoleStudent, "Student", "Student portal access (own records only).", nil},
 		{RoleReceptionist, "Receptionist", "Front office: enquiries, visitors, basic student lookup.", []Permission{

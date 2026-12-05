@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.47.0
+  version: 0.48.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4732,6 +4732,21 @@ paths:
     post: { tags: [events], summary: "Give or decline consent for a child (until the event starts)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [student_id, decision], properties: { student_id: { type: string, format: uuid }, decision: { type: string, enum: [given, declined] }, note: { type: string } } } } } }, responses: { "204": { description: No content } } }
   /api/v1/my/events/{id}/photos:
     get: { tags: [events], summary: "Shared photos of an event the child took part in", parameters: [{ $ref: "#/components/parameters/ID" }, { name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/EventPhoto" } } } } } } } } }
+  /api/v1/achievements:
+    get: { tags: [achievements], summary: "Achievements (filter by student, year, event, level, category, q)", parameters: [{ name: student_id, in: query, schema: { type: string, format: uuid } }, { name: academic_year_id, in: query, schema: { type: string, format: uuid } }, { name: event_id, in: query, schema: { type: string, format: uuid } }, { name: level, in: query, schema: { type: string } }, { name: category, in: query, schema: { type: string } }, { name: q, in: query, schema: { type: string } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Achievement" } } } } } } } } }
+    post: { tags: [achievements], summary: "Record an achievement (activities.achievements.manage)", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AchievementInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Achievement" } } } } } } } }
+  /api/v1/achievements/{id}:
+    put: { tags: [achievements], summary: "Edit an achievement (student and year can't change)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AchievementInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Achievement" } } } } } } } }
+    delete: { tags: [achievements], summary: "Delete an achievement", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/my/achievements:
+    get: { tags: [achievements], summary: "A guardian's child's achievements (every year)", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Achievement" } } } } } } } } }
+  /api/v1/house-points/standings:
+    get: { tags: [achievements], summary: "House standings for a year (ties share a rank)", parameters: [{ name: academic_year_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/HouseStanding" } } } } } } } } }
+  /api/v1/house-points:
+    get: { tags: [achievements], summary: "House points log for a year", parameters: [{ name: academic_year_id, in: query, required: true, schema: { type: string, format: uuid } }, { name: house_id, in: query, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/HousePoints" } } } } } } } } }
+    post: { tags: [achievements], summary: "Award (or deduct) house points (activities.houses.award); a student's points go to their own house", requestBody: { required: true, content: { application/json: { schema: { type: object, required: [academic_year_id, house_id, points, reason], properties: { academic_year_id: { type: string, format: uuid }, house_id: { type: string, format: uuid }, points: { type: integer, minimum: -1000, maximum: 1000, description: "Not zero" }, reason: { type: string, maxLength: 200 }, awarded_on: { type: string, format: date }, student_id: { type: string, format: uuid }, event_id: { type: string, format: uuid } } } } } }, responses: { "201": { description: Created } } }
+  /api/v1/house-points/{id}:
+    delete: { tags: [achievements], summary: "Take back points (the giver or activities.manage; open years only)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4947,6 +4962,57 @@ components:
         my_note: { type: string }
         can_answer: { type: boolean }
         photo_count: { type: integer }
+    AchievementInput:
+      type: object
+      required: [student_id, academic_year_id, title, category, level, achieved_on]
+      properties:
+        student_id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid, description: The student must have been enrolled in it }
+        title: { type: string, maxLength: 150 }
+        category: { type: string, enum: [academic, sports, arts, leadership, community, other] }
+        level: { type: string, enum: [school, inter_school, district, provincial, national, international] }
+        position: { type: string, maxLength: 50 }
+        achieved_on: { type: string, format: date, description: Not in the future }
+        event_id: { type: string, format: uuid, description: A school event of the same branch and year }
+        description: { type: string, maxLength: 2000 }
+        show_on_report: { type: boolean, default: true }
+    Achievement:
+      allOf:
+        - { $ref: "#/components/schemas/AchievementInput" }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            student_name: { type: string }
+            admission_no: { type: string }
+            year_name: { type: string }
+            event_title: { type: string }
+            created_at: { type: string, format: date-time }
+    HouseStanding:
+      type: object
+      properties:
+        house_id: { type: string, format: uuid }
+        name: { type: string }
+        color: { type: string }
+        points: { type: integer }
+        students: { type: integer, description: Active students in the house }
+        rank: { type: integer }
+    HousePoints:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        house_id: { type: string, format: uuid }
+        house_name: { type: string }
+        color: { type: string }
+        points: { type: integer }
+        reason: { type: string }
+        awarded_on: { type: string, format: date }
+        student_id: { type: string, format: uuid, nullable: true }
+        student_name: { type: string }
+        event_id: { type: string, format: uuid, nullable: true }
+        event_title: { type: string }
+        awarded_by_name: { type: string }
+        can_remove: { type: boolean }
+        created_at: { type: string, format: date-time }
     TransportAssignInput:
       type: object
       required: [student_id, stop_id, from_date]
@@ -7474,6 +7540,8 @@ components:
           properties:
             id: { type: string, format: uuid }
             created_at: { type: string, format: date-time }
+            source: { type: string, enum: [calendar, event], description: "event = a school event (D068) shown read-only" }
+            link: { type: string, description: "Opens the school event (source event only)" }
     WeeklyOffs:
       type: object
       properties:

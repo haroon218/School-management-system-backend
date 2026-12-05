@@ -12,6 +12,55 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const rcAchievements = `-- name: RcAchievements :many
+SELECT en.id AS enrollment_id, a.title, a.level, COALESCE(a.position, '')::text AS position, a.achieved_on
+FROM enrollments en
+JOIN achievements a ON a.tenant_id = en.tenant_id AND a.student_id = en.student_id
+                   AND a.academic_year_id = en.academic_year_id AND a.show_on_report
+WHERE en.tenant_id = $1 AND en.id = ANY($2::uuid[])
+ORDER BY a.achieved_on
+`
+
+type RcAchievementsParams struct {
+	TenantID      uuid.UUID   `json:"tenant_id"`
+	EnrollmentIds []uuid.UUID `json:"enrollment_ids"`
+}
+
+type RcAchievementsRow struct {
+	EnrollmentID uuid.UUID   `json:"enrollment_id"`
+	Title        string      `json:"title"`
+	Level        string      `json:"level"`
+	Position     string      `json:"position"`
+	AchievedOn   pgtype.Date `json:"achieved_on"`
+}
+
+// Achievements to print on report cards: those of the students in the year marked for the report (D069).
+func (q *Queries) RcAchievements(ctx context.Context, arg RcAchievementsParams) ([]RcAchievementsRow, error) {
+	rows, err := q.db.Query(ctx, rcAchievements, arg.TenantID, arg.EnrollmentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RcAchievementsRow{}
+	for rows.Next() {
+		var i RcAchievementsRow
+		if err := rows.Scan(
+			&i.EnrollmentID,
+			&i.Title,
+			&i.Level,
+			&i.Position,
+			&i.AchievedOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rcCoGrades = `-- name: RcCoGrades :many
 SELECT g.enrollment_id, g.area, g.grade
 FROM co_scholastic_grades g

@@ -44,6 +44,24 @@ type Account struct {
 	AccountNumber *string    `json:"account_number"`
 }
 
+type Achievement struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	Title          string      `json:"title"`
+	Category       string      `json:"category"`
+	Level          string      `json:"level"`
+	Position       *string     `json:"position"`
+	AchievedOn     pgtype.Date `json:"achieved_on"`
+	EventID        *uuid.UUID  `json:"event_id"`
+	Description    *string     `json:"description"`
+	ShowOnReport   bool        `json:"show_on_report"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
 type Activity struct {
 	ID                 uuid.UUID  `json:"id"`
 	TenantID           uuid.UUID  `json:"tenant_id"`
@@ -1237,6 +1255,21 @@ type House struct {
 	MasterEmployeeID *uuid.UUID `json:"master_employee_id"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+type HousePoint struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	HouseID        uuid.UUID   `json:"house_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	Points         int32       `json:"points"`
+	Reason         string      `json:"reason"`
+	AwardedOn      pgtype.Date `json:"awarded_on"`
+	StudentID      *uuid.UUID  `json:"student_id"`
+	EventID        *uuid.UUID  `json:"event_id"`
+	AwardedBy      *uuid.UUID  `json:"awarded_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
 }
 
 type Import struct {

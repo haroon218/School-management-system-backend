@@ -274,6 +274,8 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 **event_participants** (D068) — `event_id`, exactly one of `student_id`/`employee_id`, `role?`, `consent_status? CHECK(pending|given|declined)` (students only), `consent_by?`, `consent_at?`, `consent_note?`, `added_by?`; UQ(event, student), UQ(event, employee)
 **event_expenses** (D068) — `event_id`, `description`, `amount_minor > 0`, `spent_on`, `created_by?`
 **event_photos** (D068) — `event_id`, `file_id → files` UQ, `caption?`, `shared` (families see it), `created_by?`
+**achievements** (D069) — `student_id`, `academic_year_id`, `title`, `category CHECK(academic|sports|arts|leadership|community|other)`, `level CHECK(school|inter_school|district|provincial|national|international)`, `position?`, `achieved_on`, `event_id → events?`, `description?`, `show_on_report`, `created_by?`
+**house_points** (D069) — `house_id → houses`, `academic_year_id`, `points` (≠ 0, ±1000), `reason`, `awarded_on`, `student_id?`, `event_id?`, `awarded_by?`
 **achievements** — `student_id`, `title`, `category`, `level text CHECK(school|district|provincial|national|international)`, `position text?`, `date`, `certificate_file_id?`
 **house_points** — `house_id`, `points int`, `reason`, `date`, `awarded_by`
 

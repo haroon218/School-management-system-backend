@@ -258,6 +258,20 @@ type ReportCard struct {
 	Columns          []ReportColumn         `json:"columns"`
 	ComponentScores  map[uuid.UUID][]*Score `json:"component_scores"` // subject → percentage per column (null = not sat)
 	CoScholastic     []CoGrade              `json:"co_scholastic"`
+	Achievements     []CardAchievement      `json:"achievements"`
+}
+
+// CardAchievement is an achievement printed on a report card (D069).
+type CardAchievement struct {
+	Title      string `json:"title"`
+	Level      string `json:"level"`
+	Position   string `json:"position"`
+	AchievedOn Date   `json:"achieved_on"`
+}
+
+// LevelName reads an achievement level for print.
+func (a CardAchievement) LevelName() string {
+	return strings.ToUpper(a.Level[:1]) + strings.ReplaceAll(a.Level[1:], "_", "-")
 }
 
 // CoGrade is one co-scholastic area on a report card.
@@ -330,6 +344,15 @@ func (s *Service) reportCards(ctx context.Context, q *sqlc.Queries, p *auth.Prin
 	for _, g := range co {
 		coBy[g.EnrollmentID] = append(coBy[g.EnrollmentID], CoGrade{Area: g.Area, Grade: g.Grade})
 	}
+	achs, err := q.RcAchievements(ctx, sqlc.RcAchievementsParams{TenantID: p.TenantID, EnrollmentIds: ens})
+	if err != nil {
+		return nil, err
+	}
+	achBy := map[uuid.UUID][]CardAchievement{}
+	for _, a := range achs {
+		achBy[a.EnrollmentID] = append(achBy[a.EnrollmentID], CardAchievement{Title: a.Title, Level: a.Level,
+			Position: a.Position, AchievedOn: Date{a.AchievedOn.Time}})
+	}
 	// Aggregations: a percentage column per component exam.
 	var cols []ReportColumn
 	scores := map[[2]uuid.UUID][]*Score{} // (enrollment, subject) → per column
@@ -380,6 +403,9 @@ func (s *Service) reportCards(ctx context.Context, q *sqlc.Queries, p *auth.Prin
 			Published: r.PublishedAt != nil, DOB: dateOf(st.Dob), GuardianName: st.GuardianName,
 			ClassTeacherName: st.ClassTeacherName, Result: res, Columns: cols,
 			ComponentScores: map[uuid.UUID][]*Score{}, CoScholastic: coBy[r.EnrollmentID]}
+		if card.Achievements = achBy[r.EnrollmentID]; card.Achievements == nil {
+			card.Achievements = []CardAchievement{}
+		}
 		if card.CoScholastic == nil {
 			card.CoScholastic = []CoGrade{}
 		}

@@ -85,3 +85,12 @@ WHERE rs.tenant_id = @tenant_id AND r.exam_id = ANY(@exam_ids::uuid[]) AND r.enr
 SELECT c.id, c.name, c.sort FROM classes c
 WHERE c.tenant_id = @tenant_id AND c.branch_id = @branch_id AND c.deleted_at IS NULL
 ORDER BY c.sort, c.name;
+
+-- name: RcAchievements :many
+-- Achievements to print on report cards: those of the students in the year marked for the report (D069).
+SELECT en.id AS enrollment_id, a.title, a.level, COALESCE(a.position, '')::text AS position, a.achieved_on
+FROM enrollments en
+JOIN achievements a ON a.tenant_id = en.tenant_id AND a.student_id = en.student_id
+                   AND a.academic_year_id = en.academic_year_id AND a.show_on_report
+WHERE en.tenant_id = @tenant_id AND en.id = ANY(@enrollment_ids::uuid[])
+ORDER BY a.achieved_on;

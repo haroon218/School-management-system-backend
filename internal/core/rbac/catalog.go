@@ -174,4 +174,7 @@ var Catalog = []Def{
 	{Code: "activities.members.manage", Module: "activities", Description: "Manage the members of the activities you are in charge of"},
 	// M15 Events (4.10a)
 	{Code: "activities.events.manage", Module: "activities", Description: "Plan school events: participants, consent, budget and photos"},
+	// M15 Achievements and houses (4.10b)
+	{Code: "activities.achievements.manage", Module: "activities", Description: "Record student achievements and competition results"},
+	{Code: "activities.houses.award", Module: "activities", Description: "Give and take back house points"},
 }

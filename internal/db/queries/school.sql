@@ -261,3 +261,15 @@ WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: SoftDeleteDesignation :exec
 UPDATE designations SET deleted_at = now(), updated_by = @updated_by WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ListSchoolEventsOnCalendar :many
+-- Planned and completed school events (D068) shown read-only on the calendar, by their days in the school's zone (D069).
+SELECT ev.id, ev.branch_id, ev.academic_year_id, ev.title, ev.description,
+       (ev.starts_at AT TIME ZONE t.timezone)::date AS start_date, (ev.ends_at AT TIME ZONE t.timezone)::date AS end_date,
+       ev.created_at
+FROM events ev JOIN tenants t ON t.id = ev.tenant_id
+WHERE ev.tenant_id = @tenant_id AND ev.status <> 'cancelled'
+  AND (ev.starts_at AT TIME ZONE t.timezone)::date <= @to_date::date AND (ev.ends_at AT TIME ZONE t.timezone)::date >= @from_date::date
+  AND (sqlc.narg(branch_id)::uuid IS NULL OR ev.branch_id = sqlc.narg(branch_id)::uuid)
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR ev.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+ORDER BY ev.starts_at;

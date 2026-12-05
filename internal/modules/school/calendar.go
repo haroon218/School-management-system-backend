@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -41,9 +42,24 @@ func (s *Service) ListEvents(ctx context.Context, p *auth.Principal, branchID *u
 		rows, err := sqlc.New(tx).ListCalendarEvents(ctx, sqlc.ListCalendarEventsParams{
 			TenantID: p.TenantID, FromDate: pgDate(from), ToDate: pgDate(to), BranchID: branchID, BranchIds: scopeIDs(p),
 		})
+		if err != nil {
+			return err
+		}
 		for _, r := range rows {
 			out = append(out, toEvent(sqlc.GetCalendarEventRow(r)))
 		}
+		// School events (D068) appear read-only alongside calendar entries (D069).
+		evs, err := sqlc.New(tx).ListSchoolEventsOnCalendar(ctx, sqlc.ListSchoolEventsOnCalendarParams{
+			TenantID: p.TenantID, FromDate: pgDate(from), ToDate: pgDate(to), BranchID: branchID, BranchIds: scopeIDs(p),
+		})
+		for _, e := range evs {
+			link := "/events/" + e.ID.String()
+			out = append(out, EventResponse{ID: e.ID, BranchID: &e.BranchID, AcademicYearID: &e.AcademicYearID,
+				Type: "event", Title: e.Title, Description: e.Description, StartDate: fromPG(e.StartDate),
+				EndDate: fromPG(e.EndDate), AllDay: true, IsWorkingDay: true, CreatedAt: e.CreatedAt,
+				Source: "event", Link: &link})
+		}
+		sort.SliceStable(out, func(i, j int) bool { return out[i].StartDate.Time.Before(out[j].StartDate.Time) })
 		return err
 	})
 	return out, err
@@ -365,6 +381,6 @@ func toEvent(r sqlc.GetCalendarEventRow) EventResponse {
 	return EventResponse{
 		ID: r.ID, BranchID: r.BranchID, AcademicYearID: r.AcademicYearID, Type: r.Type, Title: r.Title,
 		Description: r.Description, StartDate: fromPG(r.StartDate), EndDate: fromPG(r.EndDate), AllDay: r.AllDay,
-		Audience: r.Audience, IsWorkingDay: r.IsWorkingDay, CreatedAt: r.CreatedAt,
+		Audience: r.Audience, IsWorkingDay: r.IsWorkingDay, CreatedAt: r.CreatedAt, Source: "calendar",
 	}
 }

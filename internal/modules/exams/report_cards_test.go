@@ -83,3 +83,11 @@ func TestReportHelpers(t *testing.T) {
 		t.Errorf("address = %q", got)
 	}
 }
+
+func TestCardAchievementLevelName(t *testing.T) {
+	for in, want := range map[string]string{"school": "School", "inter_school": "Inter-school", "national": "National"} {
+		if got := (CardAchievement{Level: in}).LevelName(); got != want {
+			t.Errorf("%s: got %q", in, got)
+		}
+	}
+}

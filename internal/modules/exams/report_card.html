@@ -107,6 +107,12 @@
     </table>
     {{end}}
   </div>
+  {{with $c.Achievements}}
+  <table>
+    <thead><tr><th>Achievement</th><th>Level</th><th>Position</th><th>Date</th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{.Title}}</td><td>{{.LevelName}}</td><td>{{if .Position}}{{.Position}}{{else}}—{{end}}</td><td>{{.AchievedOn.Format "2 Jan 2006"}}</td></tr>{{end}}</tbody>
+  </table>
+  {{end}}
 
   <div class="remarks"><span>Class teacher's remarks</span>{{$r.TeacherRemarks}}</div>
   <div class="remarks"><span>Principal's remarks</span>{{$r.PrincipalRemarks}}</div>

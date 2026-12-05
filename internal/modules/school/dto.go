@@ -254,6 +254,10 @@ type EventResponse struct {
 	Audience       json.RawMessage `json:"audience"`
 	IsWorkingDay   bool            `json:"is_working_day"`
 	CreatedAt      time.Time       `json:"created_at"`
+	// Source is "calendar" for calendar entries and "event" for school events shown read-only (D069).
+	Source string `json:"source"`
+	// Link opens the source record (school events only).
+	Link *string `json:"link,omitempty"`
 }
 
 // WeeklyOffsResponse lists a branch's weekly days off (0 = Sunday).

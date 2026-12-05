@@ -1245,6 +1245,73 @@ func (q *Queries) ListRooms(ctx context.Context, arg ListRoomsParams) ([]ListRoo
 	return items, nil
 }
 
+const listSchoolEventsOnCalendar = `-- name: ListSchoolEventsOnCalendar :many
+SELECT ev.id, ev.branch_id, ev.academic_year_id, ev.title, ev.description,
+       (ev.starts_at AT TIME ZONE t.timezone)::date AS start_date, (ev.ends_at AT TIME ZONE t.timezone)::date AS end_date,
+       ev.created_at
+FROM events ev JOIN tenants t ON t.id = ev.tenant_id
+WHERE ev.tenant_id = $1 AND ev.status <> 'cancelled'
+  AND (ev.starts_at AT TIME ZONE t.timezone)::date <= $2::date AND (ev.ends_at AT TIME ZONE t.timezone)::date >= $3::date
+  AND ($4::uuid IS NULL OR ev.branch_id = $4::uuid)
+  AND ($5::uuid[] IS NULL OR ev.branch_id = ANY($5::uuid[]))
+ORDER BY ev.starts_at
+`
+
+type ListSchoolEventsOnCalendarParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	ToDate    pgtype.Date `json:"to_date"`
+	FromDate  pgtype.Date `json:"from_date"`
+	BranchID  *uuid.UUID  `json:"branch_id"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+}
+
+type ListSchoolEventsOnCalendarRow struct {
+	ID             uuid.UUID   `json:"id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	Title          string      `json:"title"`
+	Description    *string     `json:"description"`
+	StartDate      pgtype.Date `json:"start_date"`
+	EndDate        pgtype.Date `json:"end_date"`
+	CreatedAt      time.Time   `json:"created_at"`
+}
+
+// Planned and completed school events (D068) shown read-only on the calendar, by their days in the school's zone (D069).
+func (q *Queries) ListSchoolEventsOnCalendar(ctx context.Context, arg ListSchoolEventsOnCalendarParams) ([]ListSchoolEventsOnCalendarRow, error) {
+	rows, err := q.db.Query(ctx, listSchoolEventsOnCalendar,
+		arg.TenantID,
+		arg.ToDate,
+		arg.FromDate,
+		arg.BranchID,
+		arg.BranchIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSchoolEventsOnCalendarRow{}
+	for rows.Next() {
+		var i ListSchoolEventsOnCalendarRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.AcademicYearID,
+			&i.Title,
+			&i.Description,
+			&i.StartDate,
+			&i.EndDate,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSettings = `-- name: ListSettings :many
 SELECT branch_id, key, value FROM settings
 WHERE tenant_id = $1 AND (branch_id IS NULL OR branch_id = $2::uuid)
