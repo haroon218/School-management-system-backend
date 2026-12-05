@@ -83,6 +83,7 @@ type studentRequest struct {
 	CustomFields   json.RawMessage          `json:"custom_fields"`
 	Enrollment     *enrollmentRequest       `json:"enrollment"`
 	Guardians      []studentGuardianRequest `json:"guardians" validate:"max=6,dive"`
+	Documents      []documentRequest        `json:"documents" validate:"max=20,dive"` // uploaded files to attach (D045)
 }
 
 type studentPatch struct {

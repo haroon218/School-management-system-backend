@@ -14,6 +14,7 @@ import (
 
 const fileReferenced = `-- name: FileReferenced :one
 SELECT (EXISTS (SELECT 1 FROM student_documents sd WHERE sd.tenant_id = $1::uuid AND sd.file_id = $2::uuid)
+    OR EXISTS (SELECT 1 FROM application_documents ad WHERE ad.tenant_id = $1::uuid AND ad.file_id = $2::uuid)
     OR EXISTS (SELECT 1 FROM announcements an WHERE an.tenant_id = $1::uuid AND $2::uuid = ANY(an.attachments))
     OR EXISTS (SELECT 1 FROM tenants t WHERE t.id = $1::uuid AND t.logo_file_id = $2::uuid))::boolean AS used
 `
@@ -23,7 +24,7 @@ type FileReferencedParams struct {
 	ID       uuid.UUID `json:"id"`
 }
 
-// A file attached to a student document or a notice, or used as the school logo, can't be deleted from here.
+// A file attached to a student or applicant document or a notice, or used as the school logo, can't be deleted from here.
 func (q *Queries) FileReferenced(ctx context.Context, arg FileReferencedParams) (bool, error) {
 	row := q.db.QueryRow(ctx, fileReferenced, arg.TenantID, arg.ID)
 	var used bool
@@ -117,6 +118,34 @@ type MarkFileReadyParams struct {
 
 func (q *Queries) MarkFileReady(ctx context.Context, arg MarkFileReadyParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markFileReady, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const retagFiles = `-- name: RetagFiles :execrows
+UPDATE files SET owner_type = $1, owner_id = $2
+WHERE tenant_id = $3 AND id = ANY($4::uuid[]) AND owner_type = $5 AND status = 'ready' AND deleted_at IS NULL
+`
+
+type RetagFilesParams struct {
+	ToType   string      `json:"to_type"`
+	OwnerID  *uuid.UUID  `json:"owner_id"`
+	TenantID uuid.UUID   `json:"tenant_id"`
+	Ids      []uuid.UUID `json:"ids"`
+	FromType string      `json:"from_type"`
+}
+
+// Hands ready files over to another owner (an applicant's documents become the new student's, D045).
+func (q *Queries) RetagFiles(ctx context.Context, arg RetagFilesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, retagFiles,
+		arg.ToType,
+		arg.OwnerID,
+		arg.TenantID,
+		arg.Ids,
+		arg.FromType,
+	)
 	if err != nil {
 		return 0, err
 	}

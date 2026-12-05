@@ -233,3 +233,34 @@ WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: PromoSetStudentStatus :exec
 UPDATE students SET status = @status, updated_by = sqlc.narg(updated_by) WHERE tenant_id = @tenant_id AND id = @id;
+
+-- ── Documents (D045) ──
+
+-- name: ListStudentDocuments :many
+SELECT d.id, d.type, d.file_id, f.file_name, f.mime, f.size_bytes, d.verified_by, d.verified_at,
+       COALESCE(vu.full_name, '')::text AS verified_by_name, d.created_at
+FROM student_documents d
+JOIN files f ON f.tenant_id = d.tenant_id AND f.id = d.file_id
+LEFT JOIN users vu ON vu.id = d.verified_by
+WHERE d.tenant_id = @tenant_id AND d.student_id = @student_id
+ORDER BY d.created_at, d.id;
+
+-- name: StudentDocumentFile :one
+-- A ready student-document file that no student document uses yet.
+SELECT (EXISTS (SELECT 1 FROM files f WHERE f.tenant_id = @tenant_id::uuid AND f.id = @file_id::uuid
+                 AND f.owner_type = 'student_document' AND f.status = 'ready' AND f.deleted_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM student_documents d WHERE d.tenant_id = @tenant_id::uuid AND d.file_id = @file_id::uuid))::boolean AS ok;
+
+-- name: InsertStudentDocument :exec
+INSERT INTO student_documents (id, tenant_id, student_id, type, file_id, created_by)
+VALUES (@id, @tenant_id, @student_id, @type, @file_id, @created_by);
+
+-- name: GetStudentDocument :one
+SELECT * FROM student_documents WHERE tenant_id = @tenant_id AND student_id = @student_id AND id = @id;
+
+-- name: VerifyStudentDocument :exec
+UPDATE student_documents SET verified_by = @verified_by, verified_at = @verified_at
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: DeleteStudentDocument :exec
+DELETE FROM student_documents WHERE tenant_id = @tenant_id AND id = @id;

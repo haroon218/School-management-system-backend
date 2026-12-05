@@ -269,6 +269,12 @@ func (s *Service) admit(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth
 	if err != nil {
 		return uuid.Nil, err
 	}
+	docs := make([]uuid.UUID, len(in.Documents))
+	for i, d := range in.Documents {
+		if docs[i], err = checkDocument(d.Type, d.FileID); err != nil {
+			return uuid.Nil, err
+		}
+	}
 	var enr *placement
 	if in.Enrollment != nil {
 		if enr, err = preparePlacement(*in.Enrollment, pr.admission); err != nil {
@@ -309,6 +315,11 @@ func (s *Service) admit(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth
 	}
 	if enr != nil {
 		if err := s.enroll(ctx, q, p, id, branchID, *enr); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	for i, d := range in.Documents {
+		if _, err := attachDocument(ctx, q, p, id, d.Type, docs[i]); err != nil {
 			return uuid.Nil, err
 		}
 	}

@@ -28,8 +28,8 @@ type Module struct {
 }
 
 // New builds the module.
-func New(d deps.Deps, numbers Numbers, students Students, notify Notifier) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, students: students, notify: notify}
+func New(d deps.Deps, numbers Numbers, students Students, notify Notifier, files Files) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, students: students, notify: notify, files: files}
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 
@@ -72,6 +72,9 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(manage).Post("/applications", m.h.createApplication)
 		r.With(view).Get("/applications/{id}", m.h.getApplication)
 		r.With(decide).Get("/applications/{id}/sections", m.h.sections)
+		r.With(view).Get("/applications/{id}/documents", m.h.listDocuments)
+		r.With(manage).Post("/applications/{id}/documents", m.h.addDocument)
+		r.With(manage).Delete("/applications/{id}/documents/{docId}", m.h.removeDocument)
 		r.With(manage).Put("/applications/{id}", withID("Application", func(r *http.Request, p *auth.Principal, id uuid.UUID, in applicationRequest, a audit.Meta) (Application, error) {
 			return s.UpdateApplication(r.Context(), p, id, in, a)
 		}))

@@ -38,6 +38,7 @@ type Service struct {
 	numbers  Numbers
 	students Students
 	notify   Notifier
+	files    Files
 }
 
 var (

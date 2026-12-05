@@ -30,8 +30,12 @@ type Querier interface {
 	AdmBranchByCode(ctx context.Context, arg AdmBranchByCodeParams) (AdmBranchByCodeRow, error)
 	AdmClass(ctx context.Context, arg AdmClassParams) (AdmClassRow, error)
 	AdmClasses(ctx context.Context, arg AdmClassesParams) ([]AdmClassesRow, error)
+	AdmCountDocuments(ctx context.Context, arg AdmCountDocumentsParams) (int64, error)
 	AdmDecide(ctx context.Context, arg AdmDecideParams) error
+	AdmDeleteDocument(ctx context.Context, arg AdmDeleteDocumentParams) (int64, error)
 	AdmDeleteEnquiry(ctx context.Context, arg AdmDeleteEnquiryParams) (int64, error)
+	// A ready applicant-document file that no application uses yet.
+	AdmDocumentFileOK(ctx context.Context, arg AdmDocumentFileOKParams) (bool, error)
 	// Another open application for the same child (name + date of birth) in the same year.
 	AdmDuplicate(ctx context.Context, arg AdmDuplicateParams) (AdmDuplicateRow, error)
 	// Pipeline counts and follow-ups due by @today.
@@ -46,11 +50,14 @@ type Querier interface {
 	AdmGuardianByPhone(ctx context.Context, arg AdmGuardianByPhoneParams) (uuid.UUID, error)
 	// ── Applications ──
 	AdmInsertApplication(ctx context.Context, arg AdmInsertApplicationParams) error
+	AdmInsertDocument(ctx context.Context, arg AdmInsertDocumentParams) error
 	// ── Enquiries ──
 	AdmInsertEnquiry(ctx context.Context, arg AdmInsertEnquiryParams) error
 	AdmInsertFollowup(ctx context.Context, arg AdmInsertFollowupParams) error
 	AdmLinkEnquiry(ctx context.Context, arg AdmLinkEnquiryParams) error
 	AdmListApplications(ctx context.Context, arg AdmListApplicationsParams) ([]AdmListApplicationsRow, error)
+	// ── Documents (D045) ──
+	AdmListDocuments(ctx context.Context, arg AdmListDocumentsParams) ([]AdmListDocumentsRow, error)
 	AdmListEnquiries(ctx context.Context, arg AdmListEnquiriesParams) ([]AdmListEnquiriesRow, error)
 	AdmLockApplication(ctx context.Context, arg AdmLockApplicationParams) (AdmLockApplicationRow, error)
 	// M05 Admissions (2.6, D039). Reads of other modules' tables are single-row lookups (D022).
@@ -206,6 +213,7 @@ type Querier interface {
 	DeleteRolePermissions(ctx context.Context, arg DeleteRolePermissionsParams) error
 	DeleteSection(ctx context.Context, arg DeleteSectionParams) error
 	DeleteSetting(ctx context.Context, arg DeleteSettingParams) (int64, error)
+	DeleteStudentDocument(ctx context.Context, arg DeleteStudentDocumentParams) error
 	DeleteStudentGuardian(ctx context.Context, arg DeleteStudentGuardianParams) (int64, error)
 	DeleteTeacherAssignment(ctx context.Context, arg DeleteTeacherAssignmentParams) error
 	DeleteTerms(ctx context.Context, arg DeleteTermsParams) error
@@ -313,7 +321,7 @@ type Querier interface {
 	// M07 Fees & Billing.
 	// ── Lookups in other modules' tables (read-only, D022) ─────────────────
 	FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow, error)
-	// A file attached to a student document or a notice, or used as the school logo, can't be deleted from here.
+	// A file attached to a student or applicant document or a notice, or used as the school logo, can't be deleted from here.
 	FileReferenced(ctx context.Context, arg FileReferencedParams) (bool, error)
 	FinishImportStep(ctx context.Context, arg FinishImportStepParams) error
 	FinishInvoiceBatch(ctx context.Context, arg FinishInvoiceBatchParams) error
@@ -356,6 +364,7 @@ type Querier interface {
 	GetSchoolProfile(ctx context.Context, id uuid.UUID) (GetSchoolProfileRow, error)
 	GetSection(ctx context.Context, arg GetSectionParams) (GetSectionRow, error)
 	GetStudent(ctx context.Context, arg GetStudentParams) (GetStudentRow, error)
+	GetStudentDocument(ctx context.Context, arg GetStudentDocumentParams) (StudentDocument, error)
 	GetSubject(ctx context.Context, arg GetSubjectParams) (GetSubjectRow, error)
 	GetTeacherAssignment(ctx context.Context, arg GetTeacherAssignmentParams) (GetTeacherAssignmentRow, error)
 	// ── /me ─────────────────────────────────────────────────────────────────
@@ -422,6 +431,7 @@ type Querier interface {
 	// ── Credits ──────────────────────────────────────────────────────────────
 	InsertStudentCredit(ctx context.Context, arg InsertStudentCreditParams) error
 	InsertStudentDiscount(ctx context.Context, arg InsertStudentDiscountParams) error
+	InsertStudentDocument(ctx context.Context, arg InsertStudentDocumentParams) error
 	InsertSubject(ctx context.Context, arg InsertSubjectParams) error
 	InsertSubscription(ctx context.Context, arg InsertSubscriptionParams) error
 	InsertTeacherAssignment(ctx context.Context, arg InsertTeacherAssignmentParams) error
@@ -501,6 +511,8 @@ type Querier interface {
 	// Siblings: other students sharing any guardian.
 	ListSiblings(ctx context.Context, arg ListSiblingsParams) ([]ListSiblingsRow, error)
 	ListStudentDiscounts(ctx context.Context, arg ListStudentDiscountsParams) ([]ListStudentDiscountsRow, error)
+	// ── Documents (D045) ──
+	ListStudentDocuments(ctx context.Context, arg ListStudentDocumentsParams) ([]ListStudentDocumentsRow, error)
 	// ── Enrollments ─────────────────────────────────────────────────────────
 	ListStudentEnrollments(ctx context.Context, arg ListStudentEnrollmentsParams) ([]ListStudentEnrollmentsRow, error)
 	// ── Student ↔ guardian links ────────────────────────────────────────────
@@ -632,6 +644,8 @@ type Querier interface {
 	ResTerm(ctx context.Context, arg ResTermParams) (ResTermRow, error)
 	// Saves computed results; remarks and publication survive a recompute.
 	ResUpsert(ctx context.Context, arg ResUpsertParams) error
+	// Hands ready files over to another owner (an applicant's documents become the new student's, D045).
+	RetagFiles(ctx context.Context, arg RetagFilesParams) (int64, error)
 	ReversePayment(ctx context.Context, arg ReversePaymentParams) (int64, error)
 	RevokeRefreshFamily(ctx context.Context, familyID uuid.UUID) error
 	RevokeRefreshToken(ctx context.Context, arg RevokeRefreshTokenParams) (int64, error)
@@ -658,6 +672,8 @@ type Querier interface {
 	StructureFor(ctx context.Context, arg StructureForParams) (uuid.UUID, error)
 	StuTenantTimezone(ctx context.Context, tenantID uuid.UUID) (string, error)
 	StudentCreditBalance(ctx context.Context, arg StudentCreditBalanceParams) (int64, error)
+	// A ready student-document file that no student document uses yet.
+	StudentDocumentFile(ctx context.Context, arg StudentDocumentFileParams) (bool, error)
 	StudentGrantedDiscounts(ctx context.Context, arg StudentGrantedDiscountsParams) ([]StudentGrantedDiscountsRow, error)
 	StudentsBranchExists(ctx context.Context, arg StudentsBranchExistsParams) (bool, error)
 	StudentsClassBranch(ctx context.Context, arg StudentsClassBranchParams) (uuid.UUID, error)
@@ -751,6 +767,7 @@ type Querier interface {
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
 	UpsertStudentGuardian(ctx context.Context, arg UpsertStudentGuardianParams) error
 	UseCredit(ctx context.Context, arg UseCreditParams) error
+	VerifyStudentDocument(ctx context.Context, arg VerifyStudentDocumentParams) error
 	VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (int64, error)
 }
 

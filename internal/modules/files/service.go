@@ -242,3 +242,12 @@ func (s *Service) Delete(ctx context.Context, p *auth.Principal, id uuid.UUID, m
 			EntityType: "file", EntityID: &id, Before: fileOut(r)}, m)
 	})
 }
+
+// Retag hands ready files of one owner type over to another owner inside the caller's transaction (an
+// applicant's documents become the new student's, D045). It returns how many files moved.
+func (s *Service) Retag(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ids []uuid.UUID, from, to string, ownerID uuid.UUID) (int64, error) {
+	if _, ok := ownerTypes[to]; !ok {
+		return 0, fmt.Errorf("files: unknown owner type %q", to)
+	}
+	return sqlc.New(tx).RetagFiles(ctx, sqlc.RetagFilesParams{ToType: to, OwnerID: &ownerID, TenantID: tenantID, Ids: ids, FromType: from})
+}

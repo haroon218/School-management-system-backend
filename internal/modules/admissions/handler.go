@@ -291,3 +291,45 @@ func (h *handler) publicApply(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.PublicApply(r.Context(), chi.URLParam(r, "school"), chi.URLParam(r, "branch"), in, audit.MetaFrom(r))
 	reply(w, r, http.StatusCreated, out, err)
 }
+
+func (h *handler) listDocuments(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "Application")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.ListDocuments(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) addDocument(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "Application")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var in documentRequest
+	if !httpx.DecodeAndValidate(w, r, &in) {
+		return
+	}
+	out, err := h.svc.AddDocument(r.Context(), auth.MustPrincipal(r.Context()), id, in, audit.MetaFrom(r))
+	reply(w, r, http.StatusCreated, out, err)
+}
+
+func (h *handler) removeDocument(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "Application")
+	var doc uuid.UUID
+	if err == nil {
+		if doc, err = uuid.Parse(chi.URLParam(r, "docId")); err != nil {
+			err = errDocument
+		}
+	}
+	if err == nil {
+		err = h.svc.RemoveDocument(r.Context(), auth.MustPrincipal(r.Context()), id, doc, audit.MetaFrom(r))
+	}
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.NoContent(w)
+}

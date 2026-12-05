@@ -26,12 +26,14 @@ type ownerType struct {
 
 // ownerTypes is the closed registry. Modules that attach files (documents, photos, imports) add theirs here.
 var ownerTypes = map[string]ownerType{
-	"student_document":  {"students.student.update", "students.student.view", 10 * mb, docTypes},
-	"student_photo":     {"students.student.update", "students.student.view", 2 * mb, imageTypes},
-	"employee_document": {"hr.employee.manage", "hr.employee.view", 10 * mb, docTypes},
-	"employee_photo":    {"hr.employee.manage", "hr.employee.view", 2 * mb, imageTypes},
-	"import":            {"students.student.export", "students.student.export", 5 * mb, []string{"text/csv", "application/vnd.ms-excel"}},
-	"school_logo":       {"school.profile.update", "school.branch.view", 1 * mb, imageTypes},
+	"student_document": {"students.student.update", "students.student.view", 10 * mb, docTypes},
+	// Applicant documents; on enrolment they are retagged as the new student's documents (D045).
+	"application_document": {"admissions.application.manage", "admissions.application.view", 10 * mb, docTypes},
+	"student_photo":        {"students.student.update", "students.student.view", 2 * mb, imageTypes},
+	"employee_document":    {"hr.employee.manage", "hr.employee.view", 10 * mb, docTypes},
+	"employee_photo":       {"hr.employee.manage", "hr.employee.view", 2 * mb, imageTypes},
+	"import":               {"students.student.export", "students.student.export", 5 * mb, []string{"text/csv", "application/vnd.ms-excel"}},
+	"school_logo":          {"school.profile.update", "school.branch.view", 1 * mb, imageTypes},
 	// Recipients download notice attachments through /my/notices/{id}/attachments/{fileId}.
 	"announcement": {"comms.announcement.manage", "comms.announcement.view", 10 * mb, docTypes},
 }

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -186,7 +187,61 @@ func TestAdmissions(t *testing.T) {
 	if len(sections) != 1 {
 		t.Fatalf("sections: %+v", sections)
 	}
+	// ── Documents: attached to the application, carried over to the student on enrolment ──
+	birth := a.uploadReady(t, tok, "application_document", "birth.pdf")
+	other := a.uploadReady(t, tok, "student_document", "wrong-purpose.pdf")
+	expect(t, a.do("POST", id+"/documents", tok, map[string]any{"type": "passport", "file_id": birth}, nil), 422, "bad doc type")
+	expect(t, a.do("POST", id+"/documents", tok, map[string]any{"type": "other", "file_id": other}, nil), 422, "wrong purpose")
+	var doc struct {
+		ID       uuid.UUID
+		FileName string `json:"file_name"`
+	}
+	expect(t, a.do("POST", id+"/documents", tok, map[string]any{"type": "birth_certificate", "file_id": birth}, &doc), 201, "attach")
+	expect(t, a.do("POST", id+"/documents", tok, map[string]any{"type": "other", "file_id": birth}, nil), 422, "attached twice")
+	expect(t, a.do("DELETE", "/files/"+birth.String(), tok, nil, nil), 409, "file in use")
+	spare := a.uploadReady(t, tok, "application_document", "spare.pdf")
+	var spareDoc struct{ ID uuid.UUID }
+	expect(t, a.do("POST", id+"/documents", tok, map[string]any{"type": "other", "file_id": spare}, &spareDoc), 201, "attach spare")
+	expect(t, a.do("DELETE", id+"/documents/"+spareDoc.ID.String(), tok, nil, nil), 204, "remove spare")
+	var docs []struct{ Type string }
+	expect(t, a.do("GET", id+"/documents", tok, nil, &docs), 200, "list docs")
+	if len(docs) != 1 || docs[0].Type != "birth_certificate" || doc.FileName != "birth.pdf" {
+		t.Fatalf("docs: %+v %+v", docs, doc)
+	}
 	expect(t, a.do("POST", id+"/enrol", tok, map[string]any{"section_id": sec.ID, "roll_no": "1"}, &hamza), 200, "enrol")
+	expect(t, a.do("POST", id+"/documents", tok, map[string]any{"type": "other", "file_id": spare}, nil), 409, "closed after enrol")
+	var sdocs []struct {
+		ID         uuid.UUID
+		Type       string
+		FileID     uuid.UUID  `json:"file_id"`
+		VerifiedAt *time.Time `json:"verified_at"`
+	}
+	spath := "/students/" + hamza.StudentID.String() + "/documents"
+	expect(t, a.do("GET", spath, tok, nil, &sdocs), 200, "student docs")
+	if len(sdocs) != 1 || sdocs[0].FileID != birth || sdocs[0].Type != "birth_certificate" {
+		t.Fatalf("student docs: %+v", sdocs)
+	}
+	var file struct {
+		File struct {
+			OwnerType string `json:"owner_type"`
+		}
+	}
+	expect(t, a.do("GET", "/files/"+birth.String(), tok, nil, &file), 200, "download handed-over file")
+	if file.File.OwnerType != "student_document" {
+		t.Fatalf("retag: %+v", file)
+	}
+	var vd struct {
+		VerifiedAt     *time.Time `json:"verified_at"`
+		VerifiedByName string     `json:"verified_by_name"`
+	}
+	expect(t, a.do("POST", spath+"/"+sdocs[0].ID.String()+"/verify", tok, nil, &vd), 200, "verify")
+	if vd.VerifiedAt == nil || vd.VerifiedByName == "" {
+		t.Fatalf("verified: %+v", vd)
+	}
+	expect(t, a.do("POST", spath, tok, map[string]any{"type": "medical", "file_id": other}, nil), 201, "student doc")
+	expect(t, a.do("POST", spath, tok, map[string]any{"type": "medical", "file_id": other}, nil), 422, "student doc twice")
+	expect(t, a.do("DELETE", spath+"/"+sdocs[0].ID.String(), tok, nil, nil), 204, "remove student doc")
+	expect(t, a.do("DELETE", spath+"/"+sdocs[0].ID.String(), tok, nil, nil), 404, "removed")
 	if hamza.Status != "enrolled" || hamza.StudentID == nil || hamza.AdmissionNo != "ADM-00001" {
 		t.Fatalf("enrolled: %+v", hamza)
 	}

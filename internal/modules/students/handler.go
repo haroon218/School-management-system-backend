@@ -304,3 +304,55 @@ func (h *handler) applyPromotion(w http.ResponseWriter, r *http.Request) {
 		return h.svc.ApplyPromotion(ctx, p, in, m)
 	})
 }
+
+func (h *handler) listDocuments(w http.ResponseWriter, r *http.Request) {
+	respond(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, _ audit.Meta) ([]Document, error) {
+		id, err := param(r, "id", "Student")
+		if err != nil {
+			return nil, err
+		}
+		return h.svc.ListDocuments(ctx, p, id)
+	})
+}
+
+func (h *handler) addDocument(w http.ResponseWriter, r *http.Request) {
+	sid, err := param(r, "id", "Student")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	withBody(w, r, http.StatusCreated, func(ctx context.Context, p *auth.Principal, in documentRequest, m audit.Meta) (Document, error) {
+		return h.svc.AddDocument(ctx, p, sid, in, m)
+	})
+}
+
+func docParams(r *http.Request) (uuid.UUID, uuid.UUID, error) {
+	sid, err := param(r, "id", "Student")
+	if err != nil {
+		return sid, uuid.Nil, err
+	}
+	did, err := param(r, "docId", "Document")
+	return sid, did, err
+}
+
+func (h *handler) verifyDocument(w http.ResponseWriter, r *http.Request) {
+	respond(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, m audit.Meta) (Document, error) {
+		sid, did, err := docParams(r)
+		if err != nil {
+			return Document{}, err
+		}
+		return h.svc.VerifyDocument(ctx, p, sid, did, m)
+	})
+}
+
+func (h *handler) removeDocument(w http.ResponseWriter, r *http.Request) {
+	sid, did, err := docParams(r)
+	if err == nil {
+		err = h.svc.RemoveDocument(r.Context(), auth.MustPrincipal(r.Context()), sid, did, audit.MetaFrom(r))
+	}
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.NoContent(w)
+}

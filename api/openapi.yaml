@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.23.0
+  version: 0.24.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1145,6 +1145,41 @@ paths:
       parameters: [{ $ref: "#/components/parameters/ID" }]
       responses:
         "204": { description: Archived }
+  /api/v1/students/{id}/documents:
+    get:
+      tags: [students]
+      summary: "The student's documents, oldest first: [{id, type, file_id, file_name, mime, size_bytes, verified_by, verified_by_name, verified_at, created_at}] (students.student.view)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [students]
+      summary: "Attach an uploaded file {type: birth_certificate, national_id, photo, previous_school_record, leaving_certificate, medical, other; file_id: a ready student_document file, attachable once}. POST /students also takes documents[] (≤20). 422 not_ready (students.student.update)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "201": { description: Created }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/v1/students/{id}/documents/{docId}/verify:
+    post:
+      tags: [students]
+      summary: "Mark a document verified against the original (the first verification stands) (students.student.update)"
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: docId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/v1/students/{id}/documents/{docId}:
+    delete:
+      tags: [students]
+      summary: "Detach a document (the file can then be deleted via /files unless an application still lists it) (students.student.update)"
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: docId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Removed }
+        default: { $ref: "#/components/responses/Problem" }
   /api/v1/students/{id}/enrollments:
     post:
       tags: [students]
@@ -1875,7 +1910,7 @@ paths:
     post:
       tags: [files]
       summary: Start an upload (permission depends on owner_type)
-      description: "Returns a pending file and a pre-signed PUT URL (15 min). PUT the bytes with the given headers, then call /files/{id}/complete. owner_type: student_document (pdf/jpeg/png/webp, 10 MB), student_photo (images, 2 MB), employee_document, employee_photo, import (csv, 5 MB), school_logo (images, 1 MB). 503 storage_unavailable if storage isn't configured."
+      description: "Returns a pending file and a pre-signed PUT URL (15 min). PUT the bytes with the given headers, then call /files/{id}/complete. owner_type: student_document (pdf/jpeg/png/webp, 10 MB), application_document (same, admissions.application.manage), student_photo (images, 2 MB), employee_document, employee_photo, import (csv, 5 MB), school_logo (images, 1 MB). 503 storage_unavailable if storage isn't configured."
       requestBody:
         required: true
         content:
@@ -1884,7 +1919,7 @@ paths:
               type: object
               required: [owner_type, file_name, mime, size_bytes]
               properties:
-                owner_type: { type: string, enum: [student_document, student_photo, employee_document, employee_photo, import, school_logo] }
+                owner_type: { type: string, enum: [student_document, application_document, student_photo, employee_document, employee_photo, import, school_logo] }
                 owner_id: { type: string, format: uuid }
                 file_name: { type: string }
                 mime: { type: string }
@@ -3107,6 +3142,31 @@ paths:
       parameters: [{ $ref: "#/components/parameters/ID" }]
       responses:
         "200": { description: OK }
+  /api/v1/admissions/applications/{id}/documents:
+    get:
+      tags: [admissions]
+      summary: "The application's documents, oldest first: [{id, type, file_id, file_name, mime, size_bytes, created_at}] (admissions.application.view | .manage | .decide)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [admissions]
+      summary: "Attach an uploaded file {type: birth_certificate, national_id, photo, previous_school_record, leaving_certificate, medical, other; file_id: a ready application_document file} to an open application (≤20). On enrolment the files become the student's documents. 422 not_ready | too_many_documents, 409 application_closed (admissions.application.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "201": { description: Created }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/v1/admissions/applications/{id}/documents/{docId}:
+    delete:
+      tags: [admissions]
+      summary: "Detach a document from an open application (the file can then be deleted via /files) (admissions.application.manage)"
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: docId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Removed }
+        default: { $ref: "#/components/responses/Problem" }
   /api/v1/admissions/applications/{id}/enrol:
     post:
       tags: [admissions]

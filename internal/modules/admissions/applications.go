@@ -546,10 +546,14 @@ func (s *Service) Enrol(ctx context.Context, p *auth.Principal, id uuid.UUID, in
 		if r := trimPtr(in.RollNo); r != nil {
 			enrol["roll_no"] = *r
 		}
+		docs, err := s.handOver(ctx, tx, q, p.TenantID, id)
+		if err != nil {
+			return err
+		}
 		body, _ := json.Marshal(map[string]any{
 			"branch_id": a.BranchID, "first_name": a.FirstName, "last_name": a.LastName, "dob": a.DOB, "gender": a.Gender,
 			"previous_school": a.PreviousSchool, "admission_date": admitted, "enrollment": enrol,
-			"guardians": []any{link},
+			"guardians": []any{link}, "documents": docs,
 		})
 		studentID, _, err := s.students.AdmitInTx(ctx, tx, p, body)
 		if err != nil {

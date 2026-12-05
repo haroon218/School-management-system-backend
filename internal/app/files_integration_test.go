@@ -118,3 +118,14 @@ func TestSchoolLogo(t *testing.T) {
 	}
 	expect(t, a.do("DELETE", "/files/"+logo, tok, nil, nil), 204, "delete after clearing")
 }
+
+// uploadReady uploads a small PDF for ownerType through the real upload + complete flow and returns its id.
+func (a *testAPI) uploadReady(t *testing.T, tok, ownerType, name string) uuid.UUID {
+	t.Helper()
+	var up uploadDTO
+	expect(t, a.do("POST", "/files/uploads", tok, map[string]any{"owner_type": ownerType, "file_name": name,
+		"mime": "application/pdf", "size_bytes": 400}, &up), 201, "upload "+name)
+	a.store.Put(strings.TrimPrefix(up.Upload.URL, "memory://put/"), 400)
+	expect(t, a.do("POST", "/files/"+up.File.ID.String()+"/complete", tok, nil, nil), 200, "complete "+name)
+	return up.File.ID
+}

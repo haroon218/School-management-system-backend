@@ -13,7 +13,13 @@ UPDATE files SET status = 'ready' WHERE tenant_id = @tenant_id AND id = @id AND 
 UPDATE files SET deleted_at = now() WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
 
 -- name: FileReferenced :one
--- A file attached to a student document or a notice, or used as the school logo, can't be deleted from here.
+-- A file attached to a student or applicant document or a notice, or used as the school logo, can't be deleted from here.
 SELECT (EXISTS (SELECT 1 FROM student_documents sd WHERE sd.tenant_id = @tenant_id::uuid AND sd.file_id = @id::uuid)
+    OR EXISTS (SELECT 1 FROM application_documents ad WHERE ad.tenant_id = @tenant_id::uuid AND ad.file_id = @id::uuid)
     OR EXISTS (SELECT 1 FROM announcements an WHERE an.tenant_id = @tenant_id::uuid AND @id::uuid = ANY(an.attachments))
     OR EXISTS (SELECT 1 FROM tenants t WHERE t.id = @tenant_id::uuid AND t.logo_file_id = @id::uuid))::boolean AS used;
+
+-- name: RetagFiles :execrows
+-- Hands ready files over to another owner (an applicant's documents become the new student's, D045).
+UPDATE files SET owner_type = @to_type, owner_id = @owner_id
+WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND owner_type = @from_type AND status = 'ready' AND deleted_at IS NULL;

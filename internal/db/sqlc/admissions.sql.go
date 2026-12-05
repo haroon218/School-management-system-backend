@@ -184,6 +184,22 @@ func (q *Queries) AdmClasses(ctx context.Context, arg AdmClassesParams) ([]AdmCl
 	return items, nil
 }
 
+const admCountDocuments = `-- name: AdmCountDocuments :one
+SELECT count(*) FROM application_documents WHERE tenant_id = $1 AND application_id = $2
+`
+
+type AdmCountDocumentsParams struct {
+	TenantID      uuid.UUID `json:"tenant_id"`
+	ApplicationID uuid.UUID `json:"application_id"`
+}
+
+func (q *Queries) AdmCountDocuments(ctx context.Context, arg AdmCountDocumentsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, admCountDocuments, arg.TenantID, arg.ApplicationID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const admDecide = `-- name: AdmDecide :exec
 UPDATE admission_applications SET status = $1, decision_note = $2, decided_at = $3,
     decided_by = $4, offer_expires_on = $5, updated_by = $4
@@ -213,6 +229,24 @@ func (q *Queries) AdmDecide(ctx context.Context, arg AdmDecideParams) error {
 	return err
 }
 
+const admDeleteDocument = `-- name: AdmDeleteDocument :execrows
+DELETE FROM application_documents WHERE tenant_id = $1 AND application_id = $2 AND id = $3
+`
+
+type AdmDeleteDocumentParams struct {
+	TenantID      uuid.UUID `json:"tenant_id"`
+	ApplicationID uuid.UUID `json:"application_id"`
+	ID            uuid.UUID `json:"id"`
+}
+
+func (q *Queries) AdmDeleteDocument(ctx context.Context, arg AdmDeleteDocumentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, admDeleteDocument, arg.TenantID, arg.ApplicationID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const admDeleteEnquiry = `-- name: AdmDeleteEnquiry :execrows
 DELETE FROM admission_enquiries WHERE tenant_id = $1 AND id = $2 AND application_id IS NULL
 `
@@ -228,6 +262,25 @@ func (q *Queries) AdmDeleteEnquiry(ctx context.Context, arg AdmDeleteEnquiryPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const admDocumentFileOK = `-- name: AdmDocumentFileOK :one
+SELECT (EXISTS (SELECT 1 FROM files f WHERE f.tenant_id = $1::uuid AND f.id = $2::uuid
+                 AND f.owner_type = 'application_document' AND f.status = 'ready' AND f.deleted_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM application_documents d WHERE d.tenant_id = $1::uuid AND d.file_id = $2::uuid))::boolean AS ok
+`
+
+type AdmDocumentFileOKParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	FileID   uuid.UUID `json:"file_id"`
+}
+
+// A ready applicant-document file that no application uses yet.
+func (q *Queries) AdmDocumentFileOK(ctx context.Context, arg AdmDocumentFileOKParams) (bool, error) {
+	row := q.db.QueryRow(ctx, admDocumentFileOK, arg.TenantID, arg.FileID)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
 }
 
 const admDuplicate = `-- name: AdmDuplicate :one
@@ -692,6 +745,32 @@ func (q *Queries) AdmInsertApplication(ctx context.Context, arg AdmInsertApplica
 	return err
 }
 
+const admInsertDocument = `-- name: AdmInsertDocument :exec
+INSERT INTO application_documents (id, tenant_id, application_id, type, file_id, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type AdmInsertDocumentParams struct {
+	ID            uuid.UUID  `json:"id"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	ApplicationID uuid.UUID  `json:"application_id"`
+	Type          string     `json:"type"`
+	FileID        uuid.UUID  `json:"file_id"`
+	CreatedBy     *uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) AdmInsertDocument(ctx context.Context, arg AdmInsertDocumentParams) error {
+	_, err := q.db.Exec(ctx, admInsertDocument,
+		arg.ID,
+		arg.TenantID,
+		arg.ApplicationID,
+		arg.Type,
+		arg.FileID,
+		arg.CreatedBy,
+	)
+	return err
+}
+
 const admInsertEnquiry = `-- name: AdmInsertEnquiry :exec
 
 INSERT INTO admission_enquiries (id, tenant_id, branch_id, academic_year_id, class_id, student_name, dob, gender,
@@ -888,6 +967,59 @@ func (q *Queries) AdmListApplications(ctx context.Context, arg AdmListApplicatio
 			&i.FeeMinor,
 			&i.FeePaidAt,
 			&i.StudentID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const admListDocuments = `-- name: AdmListDocuments :many
+
+SELECT d.id, d.type, d.file_id, f.file_name, f.mime, f.size_bytes, d.created_at
+FROM application_documents d
+JOIN files f ON f.tenant_id = d.tenant_id AND f.id = d.file_id
+WHERE d.tenant_id = $1 AND d.application_id = $2
+ORDER BY d.created_at, d.id
+`
+
+type AdmListDocumentsParams struct {
+	TenantID      uuid.UUID `json:"tenant_id"`
+	ApplicationID uuid.UUID `json:"application_id"`
+}
+
+type AdmListDocumentsRow struct {
+	ID        uuid.UUID `json:"id"`
+	Type      string    `json:"type"`
+	FileID    uuid.UUID `json:"file_id"`
+	FileName  string    `json:"file_name"`
+	Mime      string    `json:"mime"`
+	SizeBytes int64     `json:"size_bytes"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// ── Documents (D045) ──
+func (q *Queries) AdmListDocuments(ctx context.Context, arg AdmListDocumentsParams) ([]AdmListDocumentsRow, error) {
+	rows, err := q.db.Query(ctx, admListDocuments, arg.TenantID, arg.ApplicationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdmListDocumentsRow{}
+	for rows.Next() {
+		var i AdmListDocumentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Type,
+			&i.FileID,
+			&i.FileName,
+			&i.Mime,
+			&i.SizeBytes,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

@@ -261,3 +261,28 @@ ORDER BY s.name;
 
 -- name: AdmTenantZone :one
 SELECT timezone FROM tenants WHERE id = @id;
+
+-- ── Documents (D045) ──
+
+-- name: AdmListDocuments :many
+SELECT d.id, d.type, d.file_id, f.file_name, f.mime, f.size_bytes, d.created_at
+FROM application_documents d
+JOIN files f ON f.tenant_id = d.tenant_id AND f.id = d.file_id
+WHERE d.tenant_id = @tenant_id AND d.application_id = @application_id
+ORDER BY d.created_at, d.id;
+
+-- name: AdmDocumentFileOK :one
+-- A ready applicant-document file that no application uses yet.
+SELECT (EXISTS (SELECT 1 FROM files f WHERE f.tenant_id = @tenant_id::uuid AND f.id = @file_id::uuid
+                 AND f.owner_type = 'application_document' AND f.status = 'ready' AND f.deleted_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM application_documents d WHERE d.tenant_id = @tenant_id::uuid AND d.file_id = @file_id::uuid))::boolean AS ok;
+
+-- name: AdmInsertDocument :exec
+INSERT INTO application_documents (id, tenant_id, application_id, type, file_id, created_by)
+VALUES (@id, @tenant_id, @application_id, @type, @file_id, sqlc.narg(created_by));
+
+-- name: AdmDeleteDocument :execrows
+DELETE FROM application_documents WHERE tenant_id = @tenant_id AND application_id = @application_id AND id = @id;
+
+-- name: AdmCountDocuments :one
+SELECT count(*) FROM application_documents WHERE tenant_id = @tenant_id AND application_id = @application_id;

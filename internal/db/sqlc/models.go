@@ -140,6 +140,17 @@ type AnnouncementRead struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
+type ApplicationDocument struct {
+	ID            uuid.UUID  `json:"id"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	ApplicationID uuid.UUID  `json:"application_id"`
+	Type          string     `json:"type"`
+	FileID        uuid.UUID  `json:"file_id"`
+	CreatedBy     *uuid.UUID `json:"created_by"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
 type AssessmentType struct {
 	ID            uuid.UUID      `json:"id"`
 	TenantID      uuid.UUID      `json:"tenant_id"`

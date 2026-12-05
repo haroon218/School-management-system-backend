@@ -142,6 +142,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 	}
 	schoolMod := school.New(d)
 	commsMod := comms.New(d)
+	filesMod := files.New(d)
 	studentsMod := students.New(d, numbersAdapter{schoolMod.Service}, portalAdapter{iamMod.Service})
 	mods := []Module{
 		iamMod,
@@ -149,7 +150,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		academics.New(d),
 		hr.New(d, numbersAdapter{schoolMod.Service}),
 		studentsMod,
-		admissions.New(d, numbersAdapter{schoolMod.Service}, studentsMod.Service, notifyAdapter{commsMod.Service}),
+		admissions.New(d, numbersAdapter{schoolMod.Service}, studentsMod.Service, notifyAdapter{commsMod.Service}, filesMod.Service),
 		fees.New(d, numbersAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}),
 		attendance.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}),
 		timetable.New(d, calendarAdapter{schoolMod.Service}),
@@ -157,7 +158,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		documents.New(d, numbersAdapter{schoolMod.Service}),
 		commsMod,
 		reports.New(d),
-		files.New(d),
+		filesMod,
 		platform.New(d, identityAdapter{iamMod.Service}, setupAdapter{schoolMod.Service}),
 	}
 	// Workers are registered by the constructors above; the River client is built once they all are.

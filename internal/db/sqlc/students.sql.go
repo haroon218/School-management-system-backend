@@ -44,6 +44,20 @@ func (q *Queries) ClearPrimaryContact(ctx context.Context, arg ClearPrimaryConta
 	return err
 }
 
+const deleteStudentDocument = `-- name: DeleteStudentDocument :exec
+DELETE FROM student_documents WHERE tenant_id = $1 AND id = $2
+`
+
+type DeleteStudentDocumentParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) DeleteStudentDocument(ctx context.Context, arg DeleteStudentDocumentParams) error {
+	_, err := q.db.Exec(ctx, deleteStudentDocument, arg.TenantID, arg.ID)
+	return err
+}
+
 const deleteStudentGuardian = `-- name: DeleteStudentGuardian :execrows
 DELETE FROM student_guardians WHERE tenant_id = $1 AND student_id = $2 AND guardian_id = $3
 `
@@ -224,6 +238,34 @@ func (q *Queries) GetStudent(ctx context.Context, arg GetStudentParams) (GetStud
 	return i, err
 }
 
+const getStudentDocument = `-- name: GetStudentDocument :one
+SELECT id, tenant_id, student_id, type, file_id, verified_by, verified_at, created_by, created_at, updated_at FROM student_documents WHERE tenant_id = $1 AND student_id = $2 AND id = $3
+`
+
+type GetStudentDocumentParams struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	StudentID uuid.UUID `json:"student_id"`
+	ID        uuid.UUID `json:"id"`
+}
+
+func (q *Queries) GetStudentDocument(ctx context.Context, arg GetStudentDocumentParams) (StudentDocument, error) {
+	row := q.db.QueryRow(ctx, getStudentDocument, arg.TenantID, arg.StudentID, arg.ID)
+	var i StudentDocument
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.StudentID,
+		&i.Type,
+		&i.FileID,
+		&i.VerifiedBy,
+		&i.VerifiedAt,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const guardianByUser = `-- name: GuardianByUser :one
 SELECT id FROM guardians WHERE tenant_id = $1 AND user_id = $2 AND deleted_at IS NULL
 `
@@ -372,6 +414,32 @@ func (q *Queries) InsertStudent(ctx context.Context, arg InsertStudentParams) er
 	return err
 }
 
+const insertStudentDocument = `-- name: InsertStudentDocument :exec
+INSERT INTO student_documents (id, tenant_id, student_id, type, file_id, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertStudentDocumentParams struct {
+	ID        uuid.UUID  `json:"id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	StudentID uuid.UUID  `json:"student_id"`
+	Type      string     `json:"type"`
+	FileID    uuid.UUID  `json:"file_id"`
+	CreatedBy *uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) InsertStudentDocument(ctx context.Context, arg InsertStudentDocumentParams) error {
+	_, err := q.db.Exec(ctx, insertStudentDocument,
+		arg.ID,
+		arg.TenantID,
+		arg.StudentID,
+		arg.Type,
+		arg.FileID,
+		arg.CreatedBy,
+	)
+	return err
+}
+
 const linkGuardianUser = `-- name: LinkGuardianUser :exec
 UPDATE guardians SET user_id = $1 WHERE tenant_id = $2 AND id = $3 AND deleted_at IS NULL
 `
@@ -475,6 +543,67 @@ func (q *Queries) ListSiblings(ctx context.Context, arg ListSiblingsParams) ([]L
 			&i.FullName,
 			&i.BranchID,
 			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStudentDocuments = `-- name: ListStudentDocuments :many
+
+SELECT d.id, d.type, d.file_id, f.file_name, f.mime, f.size_bytes, d.verified_by, d.verified_at,
+       COALESCE(vu.full_name, '')::text AS verified_by_name, d.created_at
+FROM student_documents d
+JOIN files f ON f.tenant_id = d.tenant_id AND f.id = d.file_id
+LEFT JOIN users vu ON vu.id = d.verified_by
+WHERE d.tenant_id = $1 AND d.student_id = $2
+ORDER BY d.created_at, d.id
+`
+
+type ListStudentDocumentsParams struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	StudentID uuid.UUID `json:"student_id"`
+}
+
+type ListStudentDocumentsRow struct {
+	ID             uuid.UUID  `json:"id"`
+	Type           string     `json:"type"`
+	FileID         uuid.UUID  `json:"file_id"`
+	FileName       string     `json:"file_name"`
+	Mime           string     `json:"mime"`
+	SizeBytes      int64      `json:"size_bytes"`
+	VerifiedBy     *uuid.UUID `json:"verified_by"`
+	VerifiedAt     *time.Time `json:"verified_at"`
+	VerifiedByName string     `json:"verified_by_name"`
+	CreatedAt      time.Time  `json:"created_at"`
+}
+
+// ── Documents (D045) ──
+func (q *Queries) ListStudentDocuments(ctx context.Context, arg ListStudentDocumentsParams) ([]ListStudentDocumentsRow, error) {
+	rows, err := q.db.Query(ctx, listStudentDocuments, arg.TenantID, arg.StudentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudentDocumentsRow{}
+	for rows.Next() {
+		var i ListStudentDocumentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Type,
+			&i.FileID,
+			&i.FileName,
+			&i.Mime,
+			&i.SizeBytes,
+			&i.VerifiedBy,
+			&i.VerifiedAt,
+			&i.VerifiedByName,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1115,6 +1244,25 @@ func (q *Queries) StuTenantTimezone(ctx context.Context, tenantID uuid.UUID) (st
 	return timezone, err
 }
 
+const studentDocumentFile = `-- name: StudentDocumentFile :one
+SELECT (EXISTS (SELECT 1 FROM files f WHERE f.tenant_id = $1::uuid AND f.id = $2::uuid
+                 AND f.owner_type = 'student_document' AND f.status = 'ready' AND f.deleted_at IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM student_documents d WHERE d.tenant_id = $1::uuid AND d.file_id = $2::uuid))::boolean AS ok
+`
+
+type StudentDocumentFileParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	FileID   uuid.UUID `json:"file_id"`
+}
+
+// A ready student-document file that no student document uses yet.
+func (q *Queries) StudentDocumentFile(ctx context.Context, arg StudentDocumentFileParams) (bool, error) {
+	row := q.db.QueryRow(ctx, studentDocumentFile, arg.TenantID, arg.FileID)
+	var ok bool
+	err := row.Scan(&ok)
+	return ok, err
+}
+
 const studentsBranchExists = `-- name: StudentsBranchExists :one
 SELECT EXISTS (SELECT 1 FROM branches WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL)
 `
@@ -1367,6 +1515,28 @@ func (q *Queries) UpsertStudentGuardian(ctx context.Context, arg UpsertStudentGu
 		arg.IsFeePayer,
 		arg.CanPickup,
 		arg.LivesWith,
+	)
+	return err
+}
+
+const verifyStudentDocument = `-- name: VerifyStudentDocument :exec
+UPDATE student_documents SET verified_by = $1, verified_at = $2
+WHERE tenant_id = $3 AND id = $4
+`
+
+type VerifyStudentDocumentParams struct {
+	VerifiedBy *uuid.UUID `json:"verified_by"`
+	VerifiedAt *time.Time `json:"verified_at"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	ID         uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) VerifyStudentDocument(ctx context.Context, arg VerifyStudentDocumentParams) error {
+	_, err := q.db.Exec(ctx, verifyStudentDocument,
+		arg.VerifiedBy,
+		arg.VerifiedAt,
+		arg.TenantID,
+		arg.ID,
 	)
 	return err
 }
