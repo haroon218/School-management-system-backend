@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.29.0
+  version: 0.30.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1419,6 +1419,92 @@ paths:
       tags: [payroll]
       summary: One of the caller's payslips as PDF
       parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+  /api/v1/my/loans:
+    get:
+      tags: [payroll]
+      summary: The caller's own loans and advances (payroll.payslip.own)
+      responses:
+        "200": { description: Loans, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Loan" } } } } } } }
+  /api/v1/my/tax-certificate:
+    get:
+      tags: [payroll]
+      summary: The caller's salary and tax certificate for a tax year (payroll.payslip.own)
+      parameters: [{ $ref: "#/components/parameters/FiscalYear" }]
+      responses:
+        "200": { description: Certificate, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TaxCertificate" } } } } } }
+  /api/v1/my/tax-certificate/pdf:
+    get:
+      tags: [payroll]
+      summary: The caller's tax certificate as PDF
+      parameters: [{ $ref: "#/components/parameters/FiscalYear" }]
+      responses:
+        "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+  /api/v1/payroll/loans:
+    get:
+      tags: [payroll]
+      summary: Loans and advances of visible staff, newest first (payroll.loan.manage or salary view)
+      parameters:
+        - { name: employee_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [active, completed, cancelled] } }
+      responses:
+        "200": { description: Loans, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Loan" } } } } } } }
+    post:
+      tags: [payroll]
+      summary: Record a loan or salary advance (payroll.loan.manage); an advance's instalment is the whole amount
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LoanInput" } } } }
+      responses:
+        "201": { description: Loan, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Loan" } } } } } }
+        "422": { description: Validation error or employee_left }
+  /api/v1/payroll/loans/{id}:
+    get:
+      tags: [payroll]
+      summary: A loan with its monthly recoveries
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Loan, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Loan" } } } } } }
+  /api/v1/payroll/loans/{id}/cancel:
+    post:
+      tags: [payroll]
+      summary: Stop recovering an active loan (payroll.loan.manage); 409 invalid_status otherwise
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Loan, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Loan" } } } } } }
+  /api/v1/payroll/tax-slabs:
+    get:
+      tags: [payroll]
+      summary: A tax year's income tax slabs (default the current tax year)
+      parameters: [{ $ref: "#/components/parameters/FiscalYear" }]
+      responses:
+        "200": { description: Table, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TaxTable" } } } } } }
+    put:
+      tags: [payroll]
+      summary: Replace a tax year's slabs (payroll.setup.manage); contiguous from 0, last open-ended; empty = no withholding
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fiscal_year, slabs]
+              properties:
+                fiscal_year: { type: integer, minimum: 2000, maximum: 2100 }
+                slabs: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/TaxSlab" } }
+      responses:
+        "200": { description: Table, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TaxTable" } } } } } }
+  /api/v1/payroll/employees/{id}/tax-certificate:
+    get:
+      tags: [payroll]
+      summary: A staff member's salary and tax certificate from paid and locked runs (salary view)
+      parameters: [{ $ref: "#/components/parameters/ID" }, { $ref: "#/components/parameters/FiscalYear" }]
+      responses:
+        "200": { description: Certificate, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TaxCertificate" } } } } } }
+  /api/v1/payroll/employees/{id}/tax-certificate/pdf:
+    get:
+      tags: [payroll]
+      summary: A staff member's tax certificate as PDF
+      parameters: [{ $ref: "#/components/parameters/ID" }, { $ref: "#/components/parameters/FiscalYear" }]
       responses:
         "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
   /api/v1/leave/types:
@@ -3838,6 +3924,7 @@ components:
     ID: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
     Cursor: { name: cursor, in: query, schema: { type: string } }
+    FiscalYear: { name: fiscal_year, in: query, description: "Tax year by the calendar year it starts in; default the current one", schema: { type: integer, minimum: 2000, maximum: 2100 } }
     ClientType:
       name: X-Client-Type
       in: header
@@ -5041,6 +5128,81 @@ components:
         employee_code: { type: string }
         current: { allOf: [{ $ref: "#/components/schemas/SalaryRevision" }], nullable: true }
         history: { type: array, items: { $ref: "#/components/schemas/SalaryRevision" } }
+    TaxSlab:
+      type: object
+      required: [from_minor]
+      properties:
+        from_minor: { type: integer, format: int64, minimum: 0 }
+        to_minor: { type: integer, format: int64, nullable: true }
+        fixed_minor: { type: integer, format: int64, minimum: 0 }
+        rate_bp: { type: integer, minimum: 0, maximum: 10000 }
+    TaxTable:
+      type: object
+      properties:
+        fiscal_year: { type: integer }
+        label: { type: string, example: "2026–27" }
+        start_month: { type: integer }
+        from: { type: string, example: "2026-07" }
+        to: { type: string, example: "2027-06" }
+        slabs: { type: array, items: { $ref: "#/components/schemas/TaxSlab" } }
+    TaxCertificate:
+      type: object
+      properties:
+        employee_id: { type: string, format: uuid }
+        employee_name: { type: string }
+        employee_code: { type: string }
+        fiscal_year: { type: integer }
+        label: { type: string }
+        from: { type: string }
+        to: { type: string }
+        months:
+          type: array
+          items:
+            type: object
+            properties:
+              period: { type: string }
+              gross_minor: { type: integer, format: int64 }
+              taxable_minor: { type: integer, format: int64 }
+              tax_minor: { type: integer, format: int64 }
+        gross_minor: { type: integer, format: int64 }
+        taxable_minor: { type: integer, format: int64 }
+        tax_minor: { type: integer, format: int64 }
+    LoanInput:
+      type: object
+      required: [employee_id, kind, principal_minor, start_period]
+      properties:
+        employee_id: { type: string, format: uuid }
+        kind: { type: string, enum: [loan, advance] }
+        principal_minor: { type: integer, format: int64, minimum: 1 }
+        installment_minor: { type: integer, format: int64, description: "Required for a loan; ignored for an advance" }
+        start_period: { type: string, example: "2026-11" }
+        reason: { type: string, nullable: true, maxLength: 300 }
+    Loan:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        employee_id: { type: string, format: uuid }
+        employee_name: { type: string }
+        employee_code: { type: string }
+        kind: { type: string, enum: [loan, advance] }
+        principal_minor: { type: integer, format: int64 }
+        installment_minor: { type: integer, format: int64 }
+        start_period: { type: string }
+        reason: { type: string, nullable: true }
+        status: { type: string, enum: [active, completed, cancelled] }
+        recovered_minor: { type: integer, format: int64 }
+        outstanding_minor: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        cancelled_at: { type: string, format: date-time, nullable: true }
+        recoveries:
+          type: array
+          description: Detail only
+          items:
+            type: object
+            properties:
+              period: { type: string }
+              amount_minor: { type: integer, format: int64 }
+              run_status: { type: string }
     PayAccount:
       type: object
       required: [pay_mode]

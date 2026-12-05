@@ -17,6 +17,7 @@ const (
 	permRunManage    = "payroll.run.manage"
 	permRunApprove   = "payroll.run.approve"
 	permPayslipOwn   = "payroll.payslip.own"
+	permLoanManage   = "payroll.loan.manage"
 )
 
 // Module wires payroll.
@@ -34,7 +35,7 @@ func New(d deps.Deps, calendar Calendar, notify Notifier) *Module {
 // PublicRoutes: none.
 func (m *Module) PublicRoutes(chi.Router) {}
 
-// Routes mounts /payroll and /my/payslips.
+// Routes mounts /payroll and the /my payslip, loan and tax-certificate routes.
 func (m *Module) Routes(r chi.Router) {
 	anyPay := auth.Require(httpx.Error, permSetup, permSalaryView, permSalaryManage)
 	setup := auth.Require(httpx.Error, permSetup)
@@ -71,9 +72,23 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(runView).Get("/runs/{id}/payslips.pdf", m.h.runPayslipsPDF)
 		r.With(runView).Get("/runs/{id}/payslips/{payslipId}", m.h.runPayslip)
 		r.With(runView).Get("/runs/{id}/payslips/{payslipId}/pdf", m.h.runPayslipPDF)
+
+		loanView := auth.Require(httpx.Error, permLoanManage, permSalaryView, permSalaryManage)
+		loanManage := auth.Require(httpx.Error, permLoanManage)
+		r.With(loanView).Get("/loans", m.h.loans)
+		r.With(loanManage).Post("/loans", m.h.createLoan)
+		r.With(loanView).Get("/loans/{id}", m.h.getLoan)
+		r.With(loanManage).Post("/loans/{id}/cancel", m.h.cancelLoan)
+		r.With(anyPay).Get("/tax-slabs", m.h.taxSlabs)
+		r.With(setup).Put("/tax-slabs", m.h.setTaxSlabs)
+		r.With(view).Get("/employees/{id}/tax-certificate", m.h.taxCertificate(false, false))
+		r.With(view).Get("/employees/{id}/tax-certificate/pdf", m.h.taxCertificate(false, true))
 	})
 	own := auth.Require(httpx.Error, permPayslipOwn)
 	r.With(own).Get("/my/payslips", m.h.myPayslips)
 	r.With(own).Get("/my/payslips/{id}", m.h.myPayslip)
 	r.With(own).Get("/my/payslips/{id}/pdf", m.h.myPayslipPDF)
+	r.With(own).Get("/my/loans", m.h.myLoans)
+	r.With(own).Get("/my/tax-certificate", m.h.taxCertificate(true, false))
+	r.With(own).Get("/my/tax-certificate/pdf", m.h.taxCertificate(true, true))
 }

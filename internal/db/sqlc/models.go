@@ -517,6 +517,22 @@ type EmployeeExit struct {
 	UpdatedAt        time.Time   `json:"updated_at"`
 }
 
+type EmployeeLoan struct {
+	ID               uuid.UUID   `json:"id"`
+	TenantID         uuid.UUID   `json:"tenant_id"`
+	EmployeeID       uuid.UUID   `json:"employee_id"`
+	Kind             string      `json:"kind"`
+	PrincipalMinor   int64       `json:"principal_minor"`
+	InstallmentMinor int64       `json:"installment_minor"`
+	StartPeriod      pgtype.Date `json:"start_period"`
+	Reason           *string     `json:"reason"`
+	Status           string      `json:"status"`
+	CancelledAt      *time.Time  `json:"cancelled_at"`
+	CreatedBy        *uuid.UUID  `json:"created_by"`
+	CreatedAt        time.Time   `json:"created_at"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+}
+
 type EmployeePayAccount struct {
 	ID            uuid.UUID `json:"id"`
 	TenantID      uuid.UUID `json:"tenant_id"`
@@ -946,6 +962,17 @@ type LeaveType struct {
 	UpdatedAt       time.Time      `json:"updated_at"`
 }
 
+type LoanRecovery struct {
+	ID          uuid.UUID   `json:"id"`
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	LoanID      uuid.UUID   `json:"loan_id"`
+	PayslipID   uuid.UUID   `json:"payslip_id"`
+	Period      pgtype.Date `json:"period"`
+	AmountMinor int64       `json:"amount_minor"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
 type Mark struct {
 	ID             uuid.UUID      `json:"id"`
 	TenantID       uuid.UUID      `json:"tenant_id"`
@@ -1154,6 +1181,7 @@ type Payslip struct {
 	NotifiedAt      *time.Time     `json:"notified_at"`
 	CreatedAt       time.Time      `json:"created_at"`
 	UpdatedAt       time.Time      `json:"updated_at"`
+	TaxableMinor    int64          `json:"taxable_minor"`
 }
 
 type Period struct {
@@ -1536,6 +1564,18 @@ type Substitution struct {
 	Reason               *string     `json:"reason"`
 	CreatedBy            *uuid.UUID  `json:"created_by"`
 	CreatedAt            time.Time   `json:"created_at"`
+}
+
+type TaxSlab struct {
+	ID         uuid.UUID `json:"id"`
+	TenantID   uuid.UUID `json:"tenant_id"`
+	FiscalYear int16     `json:"fiscal_year"`
+	FromMinor  int64     `json:"from_minor"`
+	ToMinor    *int64    `json:"to_minor"`
+	FixedMinor int64     `json:"fixed_minor"`
+	RateBp     int32     `json:"rate_bp"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 type TeacherAssignment struct {

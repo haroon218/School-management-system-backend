@@ -649,6 +649,21 @@ type Querier interface {
 	PayUpdateStructure(ctx context.Context, arg PayUpdateStructureParams) error
 	PaymentByIdempotencyKey(ctx context.Context, arg PaymentByIdempotencyKeyParams) (uuid.UUID, error)
 	PaymentCreditForUpdate(ctx context.Context, arg PaymentCreditForUpdateParams) (PaymentCreditForUpdateRow, error)
+	PlCancelLoan(ctx context.Context, arg PlCancelLoanParams) error
+	PlDeleteTaxSlabs(ctx context.Context, arg PlDeleteTaxSlabsParams) error
+	// Loans, advances and income tax (3.5, D051).
+	PlInsertLoan(ctx context.Context, arg PlInsertLoanParams) error
+	PlInsertRecovery(ctx context.Context, arg PlInsertRecoveryParams) error
+	PlInsertTaxSlab(ctx context.Context, arg PlInsertTaxSlabParams) error
+	PlLoan(ctx context.Context, arg PlLoanParams) (PlLoanRow, error)
+	PlLoans(ctx context.Context, arg PlLoansParams) ([]PlLoansRow, error)
+	// Active loans of a branch's staff that have started by the period and still have a balance.
+	PlLoansDue(ctx context.Context, arg PlLoansDueParams) ([]PlLoansDueRow, error)
+	PlRecoveries(ctx context.Context, arg PlRecoveriesParams) ([]PlRecoveriesRow, error)
+	PlSetting(ctx context.Context, arg PlSettingParams) ([]byte, error)
+	// An employee's payslips from paid or locked runs in [from, to], with the tax withheld on each.
+	PlTaxMonths(ctx context.Context, arg PlTaxMonthsParams) ([]PlTaxMonthsRow, error)
+	PlTaxSlabs(ctx context.Context, arg PlTaxSlabsParams) ([]TaxSlab, error)
 	PrAbsences(ctx context.Context, arg PrAbsencesParams) ([]PrAbsencesRow, error)
 	// Payroll runs and payslips (3.4, D050).
 	PrAccount(ctx context.Context, arg PrAccountParams) (EmployeePayAccount, error)

@@ -226,11 +226,11 @@ func (q *Queries) PrHeader(ctx context.Context, arg PrHeaderParams) (PrHeaderRow
 const prInsertPayslip = `-- name: PrInsertPayslip :exec
 INSERT INTO payslips (id, tenant_id, payroll_run_id, employee_id, employee_name, employee_code, designation_name,
     days_in_month, payable_days, unpaid_leave_days, absent_days, lines, gross_minor, deductions_minor, net_minor,
-    pay_mode, bank_name, account_title, account_number)
+    pay_mode, bank_name, account_title, account_number, taxable_minor)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
     $8, ($9::int)::numeric / 2, ($10::int)::numeric / 2, ($11::int)::numeric / 2,
     $12, $13, $14, $15, $16, $17, $18,
-    $19)
+    $19, $20)
 `
 
 type PrInsertPayslipParams struct {
@@ -253,6 +253,7 @@ type PrInsertPayslipParams struct {
 	BankName        *string   `json:"bank_name"`
 	AccountTitle    *string   `json:"account_title"`
 	AccountNumber   *string   `json:"account_number"`
+	TaxableMinor    int64     `json:"taxable_minor"`
 }
 
 func (q *Queries) PrInsertPayslip(ctx context.Context, arg PrInsertPayslipParams) error {
@@ -276,6 +277,7 @@ func (q *Queries) PrInsertPayslip(ctx context.Context, arg PrInsertPayslipParams
 		arg.BankName,
 		arg.AccountTitle,
 		arg.AccountNumber,
+		arg.TaxableMinor,
 	)
 	return err
 }

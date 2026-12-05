@@ -96,11 +96,11 @@ WHERE tenant_id = @tenant_id AND branch_id = @branch_id AND date BETWEEN @period
 -- name: PrInsertPayslip :exec
 INSERT INTO payslips (id, tenant_id, payroll_run_id, employee_id, employee_name, employee_code, designation_name,
     days_in_month, payable_days, unpaid_leave_days, absent_days, lines, gross_minor, deductions_minor, net_minor,
-    pay_mode, bank_name, account_title, account_number)
+    pay_mode, bank_name, account_title, account_number, taxable_minor)
 VALUES (@id, @tenant_id, @payroll_run_id, @employee_id, @employee_name, @employee_code, @designation_name,
     @days_in_month, (@payable_halves::int)::numeric / 2, (@unpaid_halves::int)::numeric / 2, (@absent_halves::int)::numeric / 2,
     @lines, @gross_minor, @deductions_minor, @net_minor, @pay_mode, sqlc.narg(bank_name), sqlc.narg(account_title),
-    sqlc.narg(account_number));
+    sqlc.narg(account_number), @taxable_minor);
 
 -- name: PrPayslips :many
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,

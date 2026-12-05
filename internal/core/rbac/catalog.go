@@ -117,4 +117,6 @@ var Catalog = []Def{
 	{Code: "payroll.run.manage", Module: "payroll", Description: "Create and compute payroll runs, mark them paid, download bank files"},
 	{Code: "payroll.run.approve", Module: "payroll", Description: "Approve or reopen computed payroll runs"},
 	{Code: "payroll.payslip.own", Module: "payroll", Description: "See and download your own payslips"},
+	// M13 Loans & tax (3.5)
+	{Code: "payroll.loan.manage", Module: "payroll", Description: "Record and cancel staff loans and salary advances"},
 }

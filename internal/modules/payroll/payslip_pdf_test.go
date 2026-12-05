@@ -3,6 +3,7 @@ package payroll
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRenderPayslips(t *testing.T) {
@@ -24,5 +25,21 @@ func TestRenderPayslips(t *testing.T) {
 	}
 	if formatMinor(1234550, "") != "12,345.50" || decimal(1234505) != "12345.05" || csvSafe("=cmd") != "'=cmd" {
 		t.Fatal("format helpers")
+	}
+}
+
+func TestRenderTaxCertificate(t *testing.T) {
+	c := TaxCertificate{EmployeeName: "Nadia <N>", EmployeeCode: "EMP-001", Label: "2026–27", From: "2026-07", To: "2027-06",
+		Months:     []TaxMonth{{Period: "2026-07", GrossMinor: 15000000, TaxableMinor: 15000000, TaxMinor: 1000000}},
+		GrossMinor: 15000000, TaxableMinor: 15000000, TaxMinor: 1000000, school: "Greenfield", currency: "PKR"}
+	html, err := RenderTaxCertificate(c, time.Date(2027, 7, 5, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(html)
+	for _, want := range []string{"Nadia &lt;N&gt;", "Tax year 2026–27", "July 2026 to June 2027", "PKR 10,000", "5 Jul 2027"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("missing %q", want)
+		}
 	}
 }

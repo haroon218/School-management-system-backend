@@ -327,6 +327,21 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 	if err := q.PrDeletePayslips(ctx, sqlc.PrDeletePayslipsParams{TenantID: p.TenantID, PayrollRunID: r.ID}); err != nil {
 		return err
 	}
+	// Loans are read after the old payslips (and so their recoveries) are gone.
+	due, err := q.PlLoansDue(ctx, sqlc.PlLoansDueParams{TenantID: p.TenantID, BranchID: r.BranchID, Period: ps})
+	if err != nil {
+		return err
+	}
+	loans := map[uuid.UUID][]sqlc.PlLoansDueRow{}
+	for _, l := range due {
+		if l.OutstandingMinor > 0 {
+			loans[l.EmployeeID] = append(loans[l.EmployeeID], l)
+		}
+	}
+	slabs, err := s.slabs(ctx, q, p.TenantID, FiscalYear(start, s.fiscalStart(ctx, q, p.TenantID)))
+	if err != nil {
+		return err
+	}
 	skipped := []Skipped{}
 	var n int32
 	var gross, ded, net int64
@@ -342,12 +357,31 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 			skipped = append(skipped, Skipped{EmployeeID: e.ID, EmployeeName: e.FullName, EmployeeCode: e.EmployeeCode, Reason: "no_salary"})
 			continue
 		}
+		taxable := TaxableMinor(slip)
+		if len(slabs) > 0 {
+			slip.Deduct(CodeTax, "Income tax", MonthlyTax(slabs, taxable))
+		}
+		type rec struct {
+			loan uuid.UUID
+			amt  int64
+		}
+		var recs []rec
+		for _, l := range loans[e.ID] {
+			code, name := CodeLoan, "Loan recovery"
+			if l.Kind == "advance" {
+				code, name = CodeAdvance, "Salary advance recovery"
+			}
+			if amt := slip.Deduct(code, name, min(l.InstallmentMinor, l.OutstandingMinor)); amt > 0 {
+				recs = append(recs, rec{l.ID, amt})
+			}
+		}
+		slipID := uuid.Must(uuid.NewV7())
 		linesJSON, _ := json.Marshal(slip.Lines)
 		bank, title, number := e.BankName, e.AccountTitle, e.AccountNumber
 		if e.PayMode != "bank" {
 			bank, number = nil, nil
 		}
-		if err := q.PrInsertPayslip(ctx, sqlc.PrInsertPayslipParams{ID: uuid.Must(uuid.NewV7()), TenantID: p.TenantID,
+		if err := q.PrInsertPayslip(ctx, sqlc.PrInsertPayslipParams{ID: slipID, TenantID: p.TenantID, TaxableMinor: taxable,
 			PayrollRunID: r.ID, EmployeeID: e.ID, EmployeeName: e.FullName, EmployeeCode: e.EmployeeCode,
 			DesignationName: e.DesignationName, DaysInMonth: int16(slip.DaysInMonth), //nolint:gosec // ≤ 31
 			PayableHalves: int32(slip.PayableHalves), UnpaidHalves: int32(slip.UnpaidHalves), //nolint:gosec // ≤ 62
@@ -355,6 +389,12 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 			DeductionsMinor: slip.DeductionsMinor, NetMinor: slip.NetMinor, PayMode: e.PayMode, BankName: bank,
 			AccountTitle: title, AccountNumber: number}); err != nil {
 			return err
+		}
+		for _, x := range recs {
+			if err := q.PlInsertRecovery(ctx, sqlc.PlInsertRecoveryParams{ID: uuid.Must(uuid.NewV7()), TenantID: p.TenantID,
+				LoanID: x.loan, PayslipID: slipID, Period: ps, AmountMinor: x.amt}); err != nil {
+				return err
+			}
 		}
 		n++
 		gross += slip.GrossMinor

@@ -74,7 +74,7 @@ func RoleTemplates() []RoleTemplate {
 			"payroll.payslip.own")},
 		{RoleAccountant, "Accountant", "Fees, payments and finance reports.", append(
 			withPrefix("fees."), "payroll.setup.manage", "payroll.salary.view", "payroll.salary.manage",
-			"payroll.run.view", "payroll.run.manage", "payroll.payslip.own", "students.student.view", "academics.structure.view", "reports.dashboard.view", "hr.leave.apply")},
+			"payroll.run.view", "payroll.run.manage", "payroll.payslip.own", "payroll.loan.manage", "students.student.view", "academics.structure.view", "reports.dashboard.view", "hr.leave.apply")},
 		{RoleHRManager, "HR Manager", "Staff records and HR.", append(
 			withPrefix("hr.", "attendance.staff."), "reports.dashboard.view", "payroll.salary.view", "payroll.salary.manage",
 			"payroll.run.view", "payroll.payslip.own")},

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Salary and tax certificate</title>
+<style>
+  @page { size: A4; margin: 16mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 10.5pt/1.5 "Helvetica Neue", Arial, sans-serif; color: #1f2933; }
+  header { border-bottom: 2px solid #1f2933; padding-bottom: 6px; margin-bottom: 14px; }
+  header h1 { margin: 0; font-size: 17pt; }
+  header .sub { color: #52606d; font-size: 9pt; }
+  h2 { font-size: 13pt; margin: 0 0 10px; }
+  p { margin: 0 0 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #cbd2d9; padding: 4px 6px; }
+  th { background: #f0f4f8; font-weight: 600; text-align: left; font-size: 9pt; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tfoot td { font-weight: 700; background: #f8fafc; }
+  .empty { color: #52606d; font-style: italic; }
+  .sign { margin-top: 48px; display: flex; justify-content: space-between; color: #52606d; font-size: 9pt; }
+  .sign div { border-top: 1px solid #52606d; padding-top: 4px; width: 40%; }
+</style>
+</head>
+<body>
+<header>
+  <h1>{{.School}}</h1>
+  <div class="sub">{{.Branch}}</div>
+</header>
+<h2>Salary and tax deduction certificate · Tax year {{.C.Label}}</h2>
+<p>This is to certify that <b>{{.C.EmployeeName}}</b> ({{.C.EmployeeCode}}) was paid the salary below for
+{{.From}} to {{.To}}, and that the income tax shown was deducted at source.</p>
+<table>
+  <thead><tr><th>Month</th><th class="n">Gross salary</th><th class="n">Taxable salary</th><th class="n">Tax deducted</th></tr></thead>
+  <tbody>
+  {{range .C.Months}}<tr><td>{{month .Period}}</td><td class="n">{{money .GrossMinor}}</td><td class="n">{{money .TaxableMinor}}</td><td class="n">{{money .TaxMinor}}</td></tr>
+  {{else}}<tr><td colspan="4" class="empty">No salary was paid in this tax year.</td></tr>{{end}}
+  </tbody>
+  <tfoot><tr><td>Total</td><td class="n">{{money .C.GrossMinor}}</td><td class="n">{{money .C.TaxableMinor}}</td><td class="n">{{money .C.TaxMinor}}</td></tr></tfoot>
+</table>
+<div class="sign"><div>Issued {{.Issued}}</div><div>Authorised signatory</div></div>
+</body>
+</html>

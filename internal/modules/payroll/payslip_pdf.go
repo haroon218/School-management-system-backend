@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
@@ -104,4 +105,29 @@ func formatMinor(minor int64, currency string) string {
 		out = currency + " " + out
 	}
 	return out
+}
+
+//go:embed tax_certificate.html
+var taxCertHTML string
+
+// RenderTaxCertificate renders a salary and tax certificate as HTML.
+func RenderTaxCertificate(c TaxCertificate, issued time.Time) ([]byte, error) {
+	month := func(k string) string {
+		t, err := time.Parse("2006-01", k)
+		if err != nil {
+			return k
+		}
+		return PeriodLabel(t)
+	}
+	tmpl, err := template.New("cert").Funcs(template.FuncMap{
+		"money": func(v int64) string { return formatMinor(v, c.currency) },
+		"month": month,
+	}).Parse(taxCertHTML)
+	if err != nil {
+		return nil, err
+	}
+	var b bytes.Buffer
+	err = tmpl.Execute(&b, map[string]any{"C": c, "School": c.school, "Branch": c.branch, "From": month(c.From), "To": month(c.To),
+		"Issued": issued.Format("2 Jan 2006")})
+	return b.Bytes(), err
 }
