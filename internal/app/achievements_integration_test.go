@@ -52,7 +52,7 @@ func TestAchievements(t *testing.T) {
 		var s studentDTO
 		expect(t, a.do("POST", "/students", tok, map[string]any{
 			"branch_id": branch, "first_name": name, "dob": "2014-01-01", "gender": "female", "admission_date": "2024-01-01",
-			"house_id": house,
+			"house_id":   house,
 			"enrollment": map[string]any{"academic_year_id": year, "class_id": cls.ID, "section_id": sec.ID},
 			"guardians": []map[string]any{{"relationship": "mother",
 				"guardian": map[string]any{"full_name": name + " Mum", "phone": "+92303" + name[:1] + "444444",
