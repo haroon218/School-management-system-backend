@@ -16,8 +16,8 @@ type Module struct {
 }
 
 // New builds the module. numbers is School Setup's sequence service, adapted in internal/app.
-func New(d deps.Deps, numbers Numbers) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, jobs: d.Jobs}
+func New(d deps.Deps, numbers Numbers, portal PortalInviter) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, jobs: d.Jobs, portal: portal}
 	jobs.Register(d.Jobs, &importWorker{svc: svc})
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
@@ -58,5 +58,6 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(guardians).Post("/", m.h.createGuardian)
 		r.With(findGuardians).Get("/{id}", m.h.getGuardian)
 		r.With(guardians).Patch("/{id}", m.h.updateGuardian)
+		r.With(guardians).Post("/{id}/portal-invite", m.h.inviteGuardianPortal)
 	})
 }

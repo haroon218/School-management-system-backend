@@ -101,9 +101,12 @@ func (q *Queries) GetEnrollment(ctx context.Context, arg GetEnrollmentParams) (G
 }
 
 const getGuardian = `-- name: GetGuardian :one
-SELECT id, user_id, full_name, phone, alt_phone, email, national_id, occupation, employer, annual_income_minor,
-       address, photo_file_id, custom_fields, created_at
-FROM guardians WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
+SELECT g.id, g.user_id, g.full_name, g.phone, g.alt_phone, g.email, g.national_id, g.occupation, g.employer,
+       g.annual_income_minor, g.address, g.photo_file_id, g.custom_fields, g.created_at,
+       COALESCE(m.status, '')::text AS portal_status
+FROM guardians g
+LEFT JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id
+WHERE g.tenant_id = $1 AND g.id = $2 AND g.deleted_at IS NULL
 `
 
 type GetGuardianParams struct {
@@ -126,6 +129,7 @@ type GetGuardianRow struct {
 	PhotoFileID       *uuid.UUID `json:"photo_file_id"`
 	CustomFields      []byte     `json:"custom_fields"`
 	CreatedAt         time.Time  `json:"created_at"`
+	PortalStatus      string     `json:"portal_status"`
 }
 
 func (q *Queries) GetGuardian(ctx context.Context, arg GetGuardianParams) (GetGuardianRow, error) {
@@ -146,6 +150,7 @@ func (q *Queries) GetGuardian(ctx context.Context, arg GetGuardianParams) (GetGu
 		&i.PhotoFileID,
 		&i.CustomFields,
 		&i.CreatedAt,
+		&i.PortalStatus,
 	)
 	return i, err
 }
@@ -217,6 +222,22 @@ func (q *Queries) GetStudent(ctx context.Context, arg GetStudentParams) (GetStud
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const guardianByUser = `-- name: GuardianByUser :one
+SELECT id FROM guardians WHERE tenant_id = $1 AND user_id = $2 AND deleted_at IS NULL
+`
+
+type GuardianByUserParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	UserID   *uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) GuardianByUser(ctx context.Context, arg GuardianByUserParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, guardianByUser, arg.TenantID, arg.UserID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertEnrollment = `-- name: InsertEnrollment :exec
@@ -348,6 +369,21 @@ func (q *Queries) InsertStudent(ctx context.Context, arg InsertStudentParams) er
 		arg.CustomFields,
 		arg.CreatedBy,
 	)
+	return err
+}
+
+const linkGuardianUser = `-- name: LinkGuardianUser :exec
+UPDATE guardians SET user_id = $1 WHERE tenant_id = $2 AND id = $3 AND deleted_at IS NULL
+`
+
+type LinkGuardianUserParams struct {
+	UserID   *uuid.UUID `json:"user_id"`
+	TenantID uuid.UUID  `json:"tenant_id"`
+	ID       uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) LinkGuardianUser(ctx context.Context, arg LinkGuardianUserParams) error {
+	_, err := q.db.Exec(ctx, linkGuardianUser, arg.UserID, arg.TenantID, arg.ID)
 	return err
 }
 

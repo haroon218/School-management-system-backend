@@ -27,6 +27,7 @@ type Service struct {
 	clock   clock.Clock
 	numbers Numbers
 	jobs    *jobs.Queue
+	portal  PortalInviter
 }
 
 var (

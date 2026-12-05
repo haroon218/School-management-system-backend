@@ -75,9 +75,18 @@ ORDER BY g.full_name
 LIMIT @lim;
 
 -- name: GetGuardian :one
-SELECT id, user_id, full_name, phone, alt_phone, email, national_id, occupation, employer, annual_income_minor,
-       address, photo_file_id, custom_fields, created_at
-FROM guardians WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
+SELECT g.id, g.user_id, g.full_name, g.phone, g.alt_phone, g.email, g.national_id, g.occupation, g.employer,
+       g.annual_income_minor, g.address, g.photo_file_id, g.custom_fields, g.created_at,
+       COALESCE(m.status, '')::text AS portal_status
+FROM guardians g
+LEFT JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id
+WHERE g.tenant_id = @tenant_id AND g.id = @id AND g.deleted_at IS NULL;
+
+-- name: LinkGuardianUser :exec
+UPDATE guardians SET user_id = @user_id WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
+
+-- name: GuardianByUser :one
+SELECT id FROM guardians WHERE tenant_id = @tenant_id AND user_id = @user_id AND deleted_at IS NULL;
 
 -- name: InsertGuardian :exec
 INSERT INTO guardians (id, tenant_id, full_name, phone, alt_phone, email, national_id, occupation, employer,

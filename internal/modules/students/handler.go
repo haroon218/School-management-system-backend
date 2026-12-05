@@ -194,6 +194,16 @@ func (h *handler) getGuardian(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *handler) inviteGuardianPortal(w http.ResponseWriter, r *http.Request) {
+	respond(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, m audit.Meta) (GuardianResponse, error) {
+		id, err := param(r, "id", "Guardian")
+		if err != nil {
+			return GuardianResponse{}, err
+		}
+		return h.svc.InviteGuardianPortal(ctx, p, id, m)
+	})
+}
+
 func (h *handler) createGuardian(w http.ResponseWriter, r *http.Request) {
 	withBody(w, r, http.StatusCreated, h.svc.CreateGuardian)
 }

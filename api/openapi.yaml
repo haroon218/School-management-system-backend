@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.21.0
+  version: 0.22.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1208,6 +1208,19 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/GuardianInput" } } } }
       responses:
         "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Guardian" } } } } } }
+  /api/v1/guardians/{id}/portal-invite:
+    post:
+      tags: [students]
+      summary: "Invite a guardian to the parent portal (students.guardian.manage) → guardian with portal_status"
+      description: >-
+        Emails a 7-day link to the guardian's email (422 guardian_email_required without one) and links the account
+        (new or existing) to the guardian with the Parent system role. Calling again re-sends while the invite is
+        pending; an active member is just linked. 409 account_linked_elsewhere when the email's account belongs to
+        another guardian. portal_status on guardians is "" (none), invited, active or suspended.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Guardian }
+        default: { $ref: "#/components/responses/Problem" }
   /api/v1/guardians/{id}:
     get:
       tags: [students]

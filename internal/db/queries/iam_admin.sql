@@ -133,3 +133,6 @@ WHERE a.tenant_id = @tenant_id
        OR (a.created_at, a.id) < (sqlc.narg(cursor_ts)::timestamptz, sqlc.narg(cursor_id)::uuid))
 ORDER BY a.created_at DESC, a.id DESC
 LIMIT @lim;
+
+-- name: IamSystemRoleID :one
+SELECT id FROM roles WHERE tenant_id = @tenant_id AND code = @code AND is_system;

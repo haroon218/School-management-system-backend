@@ -328,6 +328,22 @@ func (q *Queries) GetRolesByIDs(ctx context.Context, arg GetRolesByIDsParams) ([
 	return items, nil
 }
 
+const iamSystemRoleID = `-- name: IamSystemRoleID :one
+SELECT id FROM roles WHERE tenant_id = $1 AND code = $2 AND is_system
+`
+
+type IamSystemRoleIDParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	Code     string    `json:"code"`
+}
+
+func (q *Queries) IamSystemRoleID(ctx context.Context, arg IamSystemRoleIDParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, iamSystemRoleID, arg.TenantID, arg.Code)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertInvitedMembership = `-- name: InsertInvitedMembership :exec
 INSERT INTO tenant_memberships (id, tenant_id, user_id, status, user_type, invited_by)
 VALUES ($1, $2, $3, 'invited', $4, $5)

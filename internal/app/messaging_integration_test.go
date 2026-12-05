@@ -3,13 +3,9 @@
 package app
 
 import (
-	"context"
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
-
-	"github.com/haroon218/school-management-system-backend/internal/core/database"
 )
 
 type threadDTO struct {
@@ -39,7 +35,7 @@ type threadSummaryDTO struct {
 
 func TestMessaging(t *testing.T) {
 	a := newTestAPI(t)
-	tok, tenantID := a.signup("msg-school", "owner@msg.test")
+	tok, _ := a.signup("msg-school", "owner@msg.test")
 	var years []yearDTO
 	expect(t, a.do("GET", "/academic-years", tok, nil, &years), 200, "years")
 	year, branch := years[0].ID, years[0].BranchID
@@ -56,22 +52,47 @@ func TestMessaging(t *testing.T) {
 
 	roles := a.roles(tok)
 	teacherTok, teacher := a.inviteAndAccept(tok, "teacher@msg.test", roles["teacher"].ID)
-	parentTok, parent := a.inviteAndAccept(tok, "raza@msg.test", roles["parent"].ID)
 	strangerTok, _ := a.inviteAndAccept(tok, "other@msg.test", roles["parent"].ID)
 
-	// No guardian has a portal account yet; no class teacher either.
+	// No guardian has a portal account yet.
 	start := map[string]any{"student_id": ali.ID, "subject": "Homework", "body": "Ali missed his maths homework."}
 	expect(t, a.do("POST", "/my/threads", teacherTok, start, nil), 422, "no portal guardians")
-	expect(t, a.do("GET", "/my/threads/recipients?student_id="+ali.ID.String(), parentTok, nil, nil), 404, "not yet linked")
 
-	// Link the guardian to the parent's account (the portal-invite flow is a follow-up).
-	err := database.WithTenantTx(context.Background(), a.db.Pool, tenantID, func(ctx context.Context, tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE guardians SET user_id = $1 WHERE full_name = 'Raza Ahmed'`, parent.UserID)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
+	// Portal invite: needs an email; links the guardian to the new account once they accept.
+	gid := ali.Guardians[0].GuardianID
+	gpath := "/guardians/" + gid.String()
+	expect(t, a.do("POST", gpath+"/portal-invite", tok, nil, nil), 422, "no email yet")
+	expect(t, a.do("PATCH", gpath, tok, map[string]any{"email": "raza@msg.test"}, nil), 200, "add email")
+	expect(t, a.do("POST", gpath+"/portal-invite", teacherTok, nil, nil), 403, "teacher can't invite")
+	var g struct {
+		UserID       *uuid.UUID `json:"user_id"`
+		PortalStatus string     `json:"portal_status"`
 	}
+	expect(t, a.do("POST", gpath+"/portal-invite", tok, nil, &g), 200, "invite")
+	if g.UserID == nil || g.PortalStatus != "invited" {
+		t.Fatalf("invited guardian: %+v", g)
+	}
+	expect(t, a.do("POST", gpath+"/portal-invite", tok, nil, &g), 200, "resend")
+	expect(t, a.do("POST", "/my/threads", teacherTok, start, nil), 422, "invited isn't enough")
+	token := a.mail.lastToken(t, "raza@msg.test")
+	var sess struct {
+		AccessToken string `json:"access_token"`
+	}
+	expect(t, a.do("POST", "/auth/accept-invite", "", map[string]string{"token": token, "password": "parent-pass-1"}, &sess), 200, "accept")
+	parentTok := sess.AccessToken
+	expect(t, a.do("GET", gpath, tok, nil, &g), 200, "guardian")
+	if g.PortalStatus != "active" {
+		t.Fatalf("after accept: %+v", g)
+	}
+	parent := struct{ UserID uuid.UUID }{*g.UserID}
+	// A second guardian can't take over the same account.
+	var other studentDTO
+	expect(t, a.do("POST", "/students", tok, map[string]any{
+		"branch_id": branch, "first_name": "Omar", "dob": "2018-01-01", "gender": "male",
+		"guardians": []map[string]any{{"relationship": "father", "is_primary_contact": true,
+			"guardian": map[string]any{"full_name": "Someone Else", "phone": "+923009990000", "email": "raza@msg.test"}}},
+	}, &other), 201, "other student")
+	expect(t, a.do("POST", "/guardians/"+other.Guardians[0].GuardianID.String()+"/portal-invite", tok, nil, nil), 409, "account linked elsewhere")
 	expect(t, a.do("POST", "/my/threads", parentTok, start, nil), 422, "no class teacher")
 
 	var rec struct {
@@ -119,7 +140,7 @@ func TestMessaging(t *testing.T) {
 	}
 	expect(t, a.do("POST", path+"/messages", parentTok, map[string]any{"body": "Sorry, he was unwell."}, nil), 201, "reply")
 	expect(t, a.do("GET", "/my/threads", teacherTok, nil, &list), 200, "teacher threads")
-	if len(list) != 1 || list[0].Unread != 1 || list[0].With != "Invitee raza@msg.test" {
+	if len(list) != 1 || list[0].Unread != 1 || list[0].With != "Raza Ahmed" {
 		t.Fatalf("teacher list: %+v", list)
 	}
 

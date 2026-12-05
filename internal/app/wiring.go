@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/modules/admissions"
 	"github.com/haroon218/school-management-system-backend/internal/modules/attendance"
 	"github.com/haroon218/school-management-system-backend/internal/modules/comms"
@@ -115,3 +116,13 @@ var (
 	_ exams.Notifier      = notifyAdapter{}
 	_ fees.Notifier       = notifyAdapter{}
 )
+
+// portalAdapter lets Students give guardians parent-portal access through IAM.
+type portalAdapter struct{ *iam.Service }
+
+func (a portalAdapter) InviteGuardian(ctx context.Context, tenantID, actorID uuid.UUID, fullName, email string, m audit.Meta) (uuid.UUID, string, error) {
+	r, err := a.InvitePortal(ctx, tenantID, actorID, iam.PortalInvite{FullName: fullName, Email: email, UserType: "guardian"}, m)
+	return r.UserID, r.Status, err
+}
+
+var _ students.PortalInviter = portalAdapter{}

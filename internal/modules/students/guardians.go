@@ -198,7 +198,7 @@ func loadGuardian(ctx context.Context, q *sqlc.Queries, p *auth.Principal, id uu
 		ID: g.ID, UserID: g.UserID, FullName: g.FullName, Phone: g.Phone, AltPhone: g.AltPhone, Email: g.Email,
 		NationalID: g.NationalID, Occupation: g.Occupation, Employer: g.Employer, AnnualIncomeMinor: g.AnnualIncomeMinor,
 		Address: g.Address, PhotoFileID: g.PhotoFileID, CustomFields: g.CustomFields, CreatedAt: g.CreatedAt,
-		Students: []GuardianStudent{},
+		Students: []GuardianStudent{}, PortalStatus: g.PortalStatus,
 	}
 	ws, err := q.ListGuardianStudents(ctx, sqlc.ListGuardianStudentsParams{TenantID: p.TenantID, GuardianID: id})
 	if err != nil {

@@ -364,12 +364,14 @@ type Querier interface {
 	GetUserByEmail(ctx context.Context, email *string) (GetUserByEmailRow, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow, error)
 	GetUserByPhone(ctx context.Context, phone *string) (GetUserByPhoneRow, error)
+	GuardianByUser(ctx context.Context, arg GuardianByUserParams) (uuid.UUID, error)
 	GuardianOfStudent(ctx context.Context, arg GuardianOfStudentParams) (bool, error)
 	HRBranchExists(ctx context.Context, arg HRBranchExistsParams) (bool, error)
 	HRDepartmentExists(ctx context.Context, arg HRDepartmentExistsParams) (bool, error)
 	HRDesignation(ctx context.Context, arg HRDesignationParams) (bool, error)
 	// Lookups used to validate references (read-only into M01/M02).
 	HRMembershipExists(ctx context.Context, arg HRMembershipExistsParams) (bool, error)
+	IamSystemRoleID(ctx context.Context, arg IamSystemRoleIDParams) (uuid.UUID, error)
 	ImportClasses(ctx context.Context, arg ImportClassesParams) ([]ImportClassesRow, error)
 	ImportGuardiansByPhone(ctx context.Context, arg ImportGuardiansByPhoneParams) ([]ImportGuardiansByPhoneRow, error)
 	ImportSections(ctx context.Context, arg ImportSectionsParams) ([]ImportSectionsRow, error)
@@ -433,6 +435,7 @@ type Querier interface {
 	// ── Ledger ───────────────────────────────────────────────────────────────
 	// Debits (+) and credits (−) for students, oldest first: invoices (and their voiding), payments (and their reversal).
 	LedgerEntries(ctx context.Context, arg LedgerEntriesParams) ([]LedgerEntriesRow, error)
+	LinkGuardianUser(ctx context.Context, arg LinkGuardianUserParams) error
 	ListAcademicYears(ctx context.Context, arg ListAcademicYearsParams) ([]ListAcademicYearsRow, error)
 	ListAcademicYearsSummary(ctx context.Context, tenantID uuid.UUID) ([]ListAcademicYearsSummaryRow, error)
 	// ── Audit log ───────────────────────────────────────────────────────────

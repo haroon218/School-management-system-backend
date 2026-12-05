@@ -239,5 +239,7 @@ type GuardianResponse struct {
 	PhotoFileID       *uuid.UUID        `json:"photo_file_id"`
 	CustomFields      json.RawMessage   `json:"custom_fields"`
 	Students          []GuardianStudent `json:"students"`
-	CreatedAt         time.Time         `json:"created_at"`
+	// PortalStatus is the guardian's portal access: "" (none), invited, active or suspended.
+	PortalStatus string    `json:"portal_status"`
+	CreatedAt    time.Time `json:"created_at"`
 }

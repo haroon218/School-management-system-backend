@@ -142,7 +142,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 	}
 	schoolMod := school.New(d)
 	commsMod := comms.New(d)
-	studentsMod := students.New(d, numbersAdapter{schoolMod.Service})
+	studentsMod := students.New(d, numbersAdapter{schoolMod.Service}, portalAdapter{iamMod.Service})
 	mods := []Module{
 		iamMod,
 		schoolMod,
