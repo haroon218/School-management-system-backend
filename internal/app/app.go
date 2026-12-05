@@ -45,6 +45,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/modules/students"
 	"github.com/haroon218/school-management-system-backend/internal/modules/timetable"
 	"github.com/haroon218/school-management-system-backend/internal/modules/transport"
+	"github.com/haroon218/school-management-system-backend/internal/modules/welfare"
 	"github.com/haroon218/school-management-system-backend/migrations"
 )
 
@@ -170,6 +171,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		library.New(d, numbersAdapter{schoolMod.Service}, libraryFees{feesMod.Service}),
 		transport.New(d),
 		frontoffice.New(d, numbersAdapter{schoolMod.Service}),
+		welfare.New(d),
 		commsMod,
 		reports.New(d),
 		accountsMod,

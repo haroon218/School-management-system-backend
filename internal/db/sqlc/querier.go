@@ -1264,6 +1264,25 @@ type Querier interface {
 	UseCredit(ctx context.Context, arg UseCreditParams) error
 	VerifyStudentDocument(ctx context.Context, arg VerifyStudentDocumentParams) error
 	VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (int64, error)
+	// Students of the caller's branches with allergies or conditions on file (current enrolment), optionally one class/section.
+	WfAlerts(ctx context.Context, arg WfAlertsParams) ([]WfAlertsRow, error)
+	WfDeleteVaccination(ctx context.Context, arg WfDeleteVaccinationParams) error
+	WfDeleteVisit(ctx context.Context, arg WfDeleteVisitParams) error
+	WfGuardianOf(ctx context.Context, arg WfGuardianOfParams) (bool, error)
+	WfInsertVaccination(ctx context.Context, arg WfInsertVaccinationParams) error
+	// ── Infirmary ──
+	WfInsertVisit(ctx context.Context, arg WfInsertVisitParams) error
+	// ── Medical profile ──
+	WfProfile(ctx context.Context, arg WfProfileParams) (WfProfileRow, error)
+	WfStudent(ctx context.Context, arg WfStudentParams) (WfStudentRow, error)
+	// Student welfare (M21): health (4.7, D065).
+	WfTenantZone(ctx context.Context, id uuid.UUID) (string, error)
+	WfUpdateVisit(ctx context.Context, arg WfUpdateVisitParams) error
+	WfUpsertProfile(ctx context.Context, arg WfUpsertProfileParams) error
+	WfVaccination(ctx context.Context, arg WfVaccinationParams) (WfVaccinationRow, error)
+	// ── Vaccinations ──
+	WfVaccinations(ctx context.Context, arg WfVaccinationsParams) ([]WfVaccinationsRow, error)
+	WfVisits(ctx context.Context, arg WfVisitsParams) ([]WfVisitsRow, error)
 }
 
 var _ Querier = (*Queries)(nil)

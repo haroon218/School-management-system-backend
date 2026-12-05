@@ -159,4 +159,8 @@ var Catalog = []Def{
 	{Code: "frontoffice.complaint.view", Module: "frontoffice", Description: "See complaints and grievances"},
 	{Code: "frontoffice.complaint.log", Module: "frontoffice", Description: "Record a complaint on someone's behalf"},
 	{Code: "frontoffice.complaint.manage", Module: "frontoffice", Description: "Assign, work on and resolve complaints"},
+	// M21 Health (4.7)
+	{Code: "welfare.health.view", Module: "welfare", Description: "See students' medical profiles, vaccinations and infirmary visits"},
+	{Code: "welfare.health.manage", Module: "welfare", Description: "Edit medical profiles and vaccination records"},
+	{Code: "welfare.infirmary.record", Module: "welfare", Description: "Record infirmary visits"},
 }

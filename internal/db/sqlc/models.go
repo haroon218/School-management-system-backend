@@ -1140,6 +1140,24 @@ type IncomeReceipt struct {
 	UpdatedAt       time.Time   `json:"updated_at"`
 }
 
+type InfirmaryVisit struct {
+	ID               uuid.UUID  `json:"id"`
+	TenantID         uuid.UUID  `json:"tenant_id"`
+	BranchID         uuid.UUID  `json:"branch_id"`
+	StudentID        uuid.UUID  `json:"student_id"`
+	VisitedAt        time.Time  `json:"visited_at"`
+	Complaint        string     `json:"complaint"`
+	TemperatureDc    *int32     `json:"temperature_dc"`
+	Treatment        *string    `json:"treatment"`
+	MedicationGiven  *string    `json:"medication_given"`
+	Outcome          string     `json:"outcome"`
+	GuardianInformed bool       `json:"guardian_informed"`
+	Notes            *string    `json:"notes"`
+	AttendedBy       *uuid.UUID `json:"attended_by"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
 type InstallmentPlan struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`
@@ -1404,6 +1422,22 @@ type MarkSheet struct {
 	ApprovedBy     *uuid.UUID `json:"approved_by"`
 	ApprovedAt     *time.Time `json:"approved_at"`
 	ReturnedReason *string    `json:"returned_reason"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type MedicalProfile struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	StudentID      uuid.UUID  `json:"student_id"`
+	Allergies      []string   `json:"allergies"`
+	Conditions     []string   `json:"conditions"`
+	Medications    *string    `json:"medications"`
+	DietaryNotes   *string    `json:"dietary_notes"`
+	DoctorName     *string    `json:"doctor_name"`
+	DoctorPhone    *string    `json:"doctor_phone"`
+	EmergencyNotes *string    `json:"emergency_notes"`
+	UpdatedBy      *uuid.UUID `json:"updated_by"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
@@ -2296,6 +2330,19 @@ type UserRole struct {
 	BranchID     *uuid.UUID `json:"branch_id"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
+type Vaccination struct {
+	ID         uuid.UUID   `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	StudentID  uuid.UUID   `json:"student_id"`
+	Vaccine    string      `json:"vaccine"`
+	Dose       string      `json:"dose"`
+	GivenOn    pgtype.Date `json:"given_on"`
+	Notes      *string     `json:"notes"`
+	RecordedBy *uuid.UUID  `json:"recorded_by"`
+	CreatedAt  time.Time   `json:"created_at"`
+	UpdatedAt  time.Time   `json:"updated_at"`
 }
 
 type Vehicle struct {

@@ -317,9 +317,9 @@ Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 **complaint_updates** (D064) — `complaint_id` (cascade), `author_user_id?`, `author_name`, `from_status?`, `to_status?`, `note?`, `internal bool` (staff-only)
 
 ## M21 Health & Discipline
-**medical_profiles** — `student_id UQ`, `allergies text[]`, `conditions text[]`, `medications text?`, `doctor_contact jsonb?`
-**infirmary_visits** — `student_id`, `visited_at`, `complaint`, `treatment`, `sent_home bool`, `attended_by`
-**vaccinations** — `student_id`, `vaccine`, `dose`, `date`
+**medical_profiles** (D065) — `student_id UQ`, `allergies text[]`, `conditions text[]`, `medications?`, `dietary_notes?`, `doctor_name?`, `doctor_phone?`, `emergency_notes?`, `updated_by?` (blood group and medical notes stay on `students`)
+**infirmary_visits** (D065) — `branch_id`, `student_id`, `visited_at`, `complaint`, `temperature_dc int? CHECK(300–450)` (tenths of °C), `treatment?`, `medication_given?`, `outcome CHECK(returned_to_class|rested|sent_home|referred)`, `guardian_informed bool`, `notes?` (staff only), `attended_by → users?`
+**vaccinations** (D065) — `student_id`, `vaccine`, `dose` (UQ per student, case-insensitive), `given_on date`, `notes?`, `recorded_by?`
 **discipline_incidents** — `student_id`, `date`, `category`, `severity text CHECK(low|medium|high)`, `description`, `action_taken?`, `reported_by`, `guardian_notified_at?`
 
 ## M22 Documents & Certificates
