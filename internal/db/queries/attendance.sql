@@ -169,3 +169,15 @@ LEFT JOIN employees se ON se.id = su.substitute_employee_id
 LEFT JOIN attendance_sessions ses ON ses.section_id = sqlc.arg(section_id) AND ses.date = @date::date AND ses.period_id = sl.period_id
 WHERE sl.weekday = extract(dow FROM @date::date)::smallint
 ORDER BY p.start_time;
+
+-- name: AttMarkStaffLeave :exec
+-- Approved leave (D047): the days are marked `leave`, replacing any mark.
+INSERT INTO staff_attendance (id, tenant_id, branch_id, employee_id, date, status, remarks, marked_by)
+SELECT u.id, @tenant_id::uuid, @branch_id::uuid, @employee_id::uuid, u.date, 'leave', NULLIF(@remarks::text, ''), @marked_by::uuid
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@dates::date[]) AS date) u
+ON CONFLICT (employee_id, date) DO UPDATE SET status = 'leave', remarks = EXCLUDED.remarks, marked_by = EXCLUDED.marked_by;
+
+-- name: AttClearStaffLeave :exec
+-- A cancelled leave takes its `leave` marks back off (other marks stay).
+DELETE FROM staff_attendance
+WHERE tenant_id = @tenant_id AND employee_id = @employee_id AND date = ANY(@dates::date[]) AND status = 'leave';

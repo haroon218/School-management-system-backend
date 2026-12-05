@@ -104,4 +104,8 @@ var Catalog = []Def{
 	{Code: "documents.certificate.revoke", Module: "documents", Description: "Revoke issued certificates"},
 	{Code: "fees.reminder.send", Module: "fees", Description: "Send fee due and overdue reminders to guardians"},
 	{Code: "comms.message.send", Module: "comms", Description: "Start conversations with a student's guardians"},
+	// M06 Leave (3.1)
+	{Code: "hr.leave.apply", Module: "hr", Description: "Apply for your own leave"},
+	{Code: "hr.leave.approve", Module: "hr", Description: "Approve or reject staff leave requests"},
+	{Code: "hr.leave.manage", Module: "hr", Description: "Manage leave types and balances; apply for leave on behalf of staff"},
 }

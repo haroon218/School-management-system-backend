@@ -143,16 +143,17 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 	schoolMod := school.New(d)
 	commsMod := comms.New(d)
 	filesMod := files.New(d)
+	attendanceMod := attendance.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service})
 	studentsMod := students.New(d, numbersAdapter{schoolMod.Service}, portalAdapter{iamMod.Service})
 	mods := []Module{
 		iamMod,
 		schoolMod,
 		academics.New(d),
-		hr.New(d, numbersAdapter{schoolMod.Service}),
+		hr.New(d, numbersAdapter{schoolMod.Service}, calendarAdapter{schoolMod.Service}, attendanceMod.Service),
 		studentsMod,
 		admissions.New(d, numbersAdapter{schoolMod.Service}, studentsMod.Service, notifyAdapter{commsMod.Service}, filesAdapter{filesMod.Service}),
 		fees.New(d, numbersAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}),
-		attendance.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}),
+		attendanceMod,
 		timetable.New(d, calendarAdapter{schoolMod.Service}),
 		exams.New(d, notifyAdapter{commsMod.Service}),
 		documents.New(d, numbersAdapter{schoolMod.Service}),

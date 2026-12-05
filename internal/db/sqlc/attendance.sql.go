@@ -13,6 +13,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const attClearStaffLeave = `-- name: AttClearStaffLeave :exec
+DELETE FROM staff_attendance
+WHERE tenant_id = $1 AND employee_id = $2 AND date = ANY($3::date[]) AND status = 'leave'
+`
+
+type AttClearStaffLeaveParams struct {
+	TenantID   uuid.UUID     `json:"tenant_id"`
+	EmployeeID uuid.UUID     `json:"employee_id"`
+	Dates      []pgtype.Date `json:"dates"`
+}
+
+// A cancelled leave takes its `leave` marks back off (other marks stay).
+func (q *Queries) AttClearStaffLeave(ctx context.Context, arg AttClearStaffLeaveParams) error {
+	_, err := q.db.Exec(ctx, attClearStaffLeave, arg.TenantID, arg.EmployeeID, arg.Dates)
+	return err
+}
+
 const attDailyCounts = `-- name: AttDailyCounts :many
 SELECT s.section_id, r.status, count(*)::int AS n
 FROM attendance_records r JOIN attendance_day_sessions s ON s.id = r.session_id
@@ -211,6 +228,37 @@ func (q *Queries) AttIsSectionTeacher(ctx context.Context, arg AttIsSectionTeach
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const attMarkStaffLeave = `-- name: AttMarkStaffLeave :exec
+INSERT INTO staff_attendance (id, tenant_id, branch_id, employee_id, date, status, remarks, marked_by)
+SELECT u.id, $1::uuid, $2::uuid, $3::uuid, u.date, 'leave', NULLIF($4::text, ''), $5::uuid
+FROM (SELECT unnest($6::uuid[]) AS id, unnest($7::date[]) AS date) u
+ON CONFLICT (employee_id, date) DO UPDATE SET status = 'leave', remarks = EXCLUDED.remarks, marked_by = EXCLUDED.marked_by
+`
+
+type AttMarkStaffLeaveParams struct {
+	TenantID   uuid.UUID     `json:"tenant_id"`
+	BranchID   uuid.UUID     `json:"branch_id"`
+	EmployeeID uuid.UUID     `json:"employee_id"`
+	Remarks    string        `json:"remarks"`
+	MarkedBy   uuid.UUID     `json:"marked_by"`
+	Ids        []uuid.UUID   `json:"ids"`
+	Dates      []pgtype.Date `json:"dates"`
+}
+
+// Approved leave (D047): the days are marked `leave`, replacing any mark.
+func (q *Queries) AttMarkStaffLeave(ctx context.Context, arg AttMarkStaffLeaveParams) error {
+	_, err := q.db.Exec(ctx, attMarkStaffLeave,
+		arg.TenantID,
+		arg.BranchID,
+		arg.EmployeeID,
+		arg.Remarks,
+		arg.MarkedBy,
+		arg.Ids,
+		arg.Dates,
+	)
+	return err
 }
 
 const attRoster = `-- name: AttRoster :many

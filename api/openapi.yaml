@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.25.0
+  version: 0.26.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1041,6 +1041,137 @@ paths:
                 exit_date: { type: string, format: date }
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Employee" } } } } } }
+  /api/v1/leave/types:
+    get:
+      tags: [hr]
+      summary: Leave types; the defaults (CL, SL, AL, UL) are seeded on first use (any hr.leave.* permission)
+      responses:
+        "200": { description: Types, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/LeaveType" } } } } } } }
+    post:
+      tags: [hr]
+      summary: Add a leave type (hr.leave.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LeaveTypeInput" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LeaveType" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }  # leave_type_code_taken
+  /api/v1/leave/types/{id}:
+    put:
+      tags: [hr]
+      summary: Update a leave type (hr.leave.manage); quota changes apply to balances created afterwards
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LeaveTypeInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LeaveType" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/leave/balances:
+    get:
+      tags: [hr]
+      summary: An employee's balances for a year, created from the quotas + carry-forward on first read (hr.leave.approve or hr.leave.manage)
+      parameters:
+        - { name: employee_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: year, in: query, schema: { type: integer }, description: Defaults to the current year }
+      responses:
+        "200": { description: Balances, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/LeaveBalance" } } } } } } }
+    put:
+      tags: [hr]
+      summary: Set an employee's allocation and carried days for a type and year (hr.leave.manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [employee_id, leave_type_id, year]
+              properties:
+                employee_id: { type: string, format: uuid }
+                leave_type_id: { type: string, format: uuid }
+                year: { type: integer }
+                allocated: { $ref: "#/components/schemas/LeaveDays" }
+                carried: { $ref: "#/components/schemas/LeaveDays" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LeaveBalance" } } } } } }
+  /api/v1/leave/requests:
+    get:
+      tags: [hr]
+      summary: Leave requests in visible branches, newest first (hr.leave.approve or hr.leave.manage)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected, cancelled] } }
+        - { name: employee_id, in: query, schema: { type: string, format: uuid } }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date }, description: Requests ending on or after }
+        - { name: to, in: query, schema: { type: string, format: date }, description: Requests starting on or before }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Requests
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/LeaveRequest" } }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+    post:
+      tags: [hr]
+      summary: Apply on behalf of an employee (hr.leave.manage); same rules as /my/leave without the 30-day backdating limit
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LeaveApply" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LeaveRequest" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }  # leave_overlap | insufficient_balance
+        "422": { $ref: "#/components/responses/Problem" }  # no_working_days | leave_type_inactive
+  /api/v1/leave/requests/{id}:
+    get:
+      tags: [hr]
+      summary: One request; approvers see their branches, others only their own (404 otherwise)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LeaveRequest" } } } } } }
+  /api/v1/leave/requests/{id}/approve:
+    post:
+      tags: [hr]
+      summary: Approve a pending request (hr.leave.approve); uses the balance and marks staff attendance 'leave' on full days
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/LeaveDecision" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LeaveRequest" } } } } } }
+        "403": { $ref: "#/components/responses/Problem" }  # own_request
+        "409": { $ref: "#/components/responses/Problem" }  # leave_not_pending | insufficient_balance
+  /api/v1/leave/requests/{id}/reject:
+    post:
+      tags: [hr]
+      summary: Reject a pending request (hr.leave.approve)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/LeaveDecision" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LeaveRequest" } } } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/leave/requests/{id}/cancel:
+    post:
+      tags: [hr]
+      summary: Cancel a request. Pending - the employee or HR; approved - HR any time, the employee before it starts. Returns the days and clears attendance marks.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LeaveRequest" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }  # leave_not_cancellable
+  /api/v1/my/leave:
+    get:
+      tags: [hr]
+      summary: My balances and requests for a year (hr.leave.apply); 422 no_employee_record when the login isn't linked to staff
+      parameters:
+        - { name: year, in: query, schema: { type: integer } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyLeave" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [hr]
+      summary: Apply for leave (hr.leave.apply); at most 90 days in one calendar year, no more than 30 days back
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LeaveApply" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LeaveRequest" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /api/v1/teacher-assignments:
     get:
       tags: [academics]
@@ -4390,6 +4521,89 @@ components:
         user_id: { type: [string, "null"], format: uuid }
         photo_file_id: { type: [string, "null"], format: uuid }
         created_at: { type: string, format: date-time }
+    LeaveDays: { type: number, multipleOf: 0.5, minimum: 0, description: Days in half-day steps }
+    LeaveType:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        code: { type: string }
+        yearly_quota: { $ref: "#/components/schemas/LeaveDays" }
+        is_paid: { type: boolean, description: Unpaid types have no balance cap }
+        carry_forward_max: { $ref: "#/components/schemas/LeaveDays" }
+        applies_to: { type: string }
+        is_active: { type: boolean }
+        sort: { type: integer }
+    LeaveTypeInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 60 }
+        code: { type: string, maxLength: 10 }
+        yearly_quota: { $ref: "#/components/schemas/LeaveDays" }
+        is_paid: { type: boolean }
+        carry_forward_max: { $ref: "#/components/schemas/LeaveDays" }
+        is_active: { type: boolean }
+        sort: { type: integer }
+    LeaveBalance:
+      type: object
+      properties:
+        leave_type_id: { type: string, format: uuid }
+        name: { type: string }
+        code: { type: string }
+        is_paid: { type: boolean }
+        allocated: { $ref: "#/components/schemas/LeaveDays" }
+        carried: { $ref: "#/components/schemas/LeaveDays" }
+        used: { $ref: "#/components/schemas/LeaveDays" }
+        pending: { $ref: "#/components/schemas/LeaveDays" }
+        remaining: { type: [number, "null"], description: allocated + carried - used - pending; null for unpaid types }
+    LeaveApply:
+      type: object
+      required: [leave_type_id, from_date, to_date]
+      properties:
+        employee_id: { type: string, format: uuid, description: POST /leave/requests only }
+        leave_type_id: { type: string, format: uuid }
+        from_date: { type: string, format: date }
+        to_date: { type: string, format: date }
+        half_day: { type: boolean, description: Only for a single date }
+        reason: { type: string, maxLength: 1000 }
+    LeaveDecision:
+      type: object
+      properties:
+        note: { type: string, maxLength: 500 }
+    LeaveRequest:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        employee_id: { type: string, format: uuid }
+        employee_name: { type: string }
+        employee_code: { type: string }
+        leave_type_id: { type: string, format: uuid }
+        type_name: { type: string }
+        type_code: { type: string }
+        is_paid: { type: boolean }
+        from_date: { type: string, format: date }
+        to_date: { type: string, format: date }
+        half_day: { type: boolean }
+        days: { $ref: "#/components/schemas/LeaveDays", description: Working days (weekly offs and holidays excluded) }
+        reason: { type: string }
+        status: { type: string, enum: [pending, approved, rejected, cancelled] }
+        approver_id: { type: [string, "null"], format: uuid }
+        approver_name: { type: string }
+        decided_at: { type: [string, "null"], format: date-time }
+        decision_note: { type: [string, "null"] }
+        requested_by_me: { type: boolean }
+        mine: { type: boolean }
+        created_at: { type: string, format: date-time }
+    MyLeave:
+      type: object
+      properties:
+        employee_id: { type: string, format: uuid }
+        employee_name: { type: string }
+        year: { type: integer }
+        balances: { type: array, items: { $ref: "#/components/schemas/LeaveBalance" } }
+        requests: { type: array, items: { $ref: "#/components/schemas/LeaveRequest" } }
     Employee:
       allOf:
         - { $ref: "#/components/schemas/EmployeeSummary" }

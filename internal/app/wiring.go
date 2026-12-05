@@ -72,6 +72,8 @@ func (a calendarAdapter) ClosedDays(ctx context.Context, tx pgx.Tx, tenantID, br
 var (
 	_ attendance.Calendar = calendarAdapter{}
 	_ timetable.Calendar  = calendarAdapter{}
+	_ hr.Calendar         = calendarAdapter{}
+	_ hr.StaffLeave       = (*attendance.Service)(nil)
 )
 
 // notifyAdapter lets Attendance and Exams raise guardian notifications through Communication.

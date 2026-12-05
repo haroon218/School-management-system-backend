@@ -820,6 +820,56 @@ type IssuedDocument struct {
 	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
+type LeaveBalance struct {
+	ID          uuid.UUID      `json:"id"`
+	TenantID    uuid.UUID      `json:"tenant_id"`
+	EmployeeID  uuid.UUID      `json:"employee_id"`
+	LeaveTypeID uuid.UUID      `json:"leave_type_id"`
+	Year        int16          `json:"year"`
+	Allocated   pgtype.Numeric `json:"allocated"`
+	Used        pgtype.Numeric `json:"used"`
+	Carried     pgtype.Numeric `json:"carried"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
+}
+
+type LeaveRequest struct {
+	ID                uuid.UUID      `json:"id"`
+	TenantID          uuid.UUID      `json:"tenant_id"`
+	BranchID          uuid.UUID      `json:"branch_id"`
+	RequesterType     string         `json:"requester_type"`
+	EmployeeID        *uuid.UUID     `json:"employee_id"`
+	StudentID         *uuid.UUID     `json:"student_id"`
+	LeaveTypeID       *uuid.UUID     `json:"leave_type_id"`
+	FromDate          pgtype.Date    `json:"from_date"`
+	ToDate            pgtype.Date    `json:"to_date"`
+	HalfDay           bool           `json:"half_day"`
+	Days              pgtype.Numeric `json:"days"`
+	Reason            string         `json:"reason"`
+	Status            string         `json:"status"`
+	ApproverID        *uuid.UUID     `json:"approver_id"`
+	DecidedAt         *time.Time     `json:"decided_at"`
+	DecisionNote      *string        `json:"decision_note"`
+	RequestedByUserID uuid.UUID      `json:"requested_by_user_id"`
+	CreatedAt         time.Time      `json:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at"`
+}
+
+type LeaveType struct {
+	ID              uuid.UUID      `json:"id"`
+	TenantID        uuid.UUID      `json:"tenant_id"`
+	Name            string         `json:"name"`
+	Code            string         `json:"code"`
+	YearlyQuota     pgtype.Numeric `json:"yearly_quota"`
+	IsPaid          bool           `json:"is_paid"`
+	CarryForwardMax pgtype.Numeric `json:"carry_forward_max"`
+	AppliesTo       string         `json:"applies_to"`
+	IsActive        bool           `json:"is_active"`
+	Sort            int32          `json:"sort"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+}
+
 type Mark struct {
 	ID             uuid.UUID      `json:"id"`
 	TenantID       uuid.UUID      `json:"tenant_id"`

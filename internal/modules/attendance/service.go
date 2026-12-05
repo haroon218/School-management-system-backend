@@ -882,3 +882,22 @@ func (s *Service) MarkStaff(ctx context.Context, p *auth.Principal, branchID uui
 	})
 	return out, err
 }
+
+// MarkStaffLeave marks approved leave days as `leave` on staff attendance inside the caller's transaction (HR, D047).
+func (s *Service) MarkStaffLeave(ctx context.Context, tx pgx.Tx, tenantID, branchID, employeeID uuid.UUID, dates []time.Time, remarks string, by uuid.UUID) error {
+	arg := sqlc.AttMarkStaffLeaveParams{TenantID: tenantID, BranchID: branchID, EmployeeID: employeeID, Remarks: remarks, MarkedBy: by}
+	for _, d := range dates {
+		arg.Ids = append(arg.Ids, uuid.Must(uuid.NewV7()))
+		arg.Dates = append(arg.Dates, pgDate(d))
+	}
+	return sqlc.New(tx).AttMarkStaffLeave(ctx, arg)
+}
+
+// ClearStaffLeave removes the `leave` marks of a cancelled leave (other marks stay).
+func (s *Service) ClearStaffLeave(ctx context.Context, tx pgx.Tx, tenantID, employeeID uuid.UUID, dates []time.Time) error {
+	arg := sqlc.AttClearStaffLeaveParams{TenantID: tenantID, EmployeeID: employeeID}
+	for _, d := range dates {
+		arg.Dates = append(arg.Dates, pgDate(d))
+	}
+	return sqlc.New(tx).AttClearStaffLeave(ctx, arg)
+}

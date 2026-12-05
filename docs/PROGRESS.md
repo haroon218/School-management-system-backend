@@ -4,7 +4,7 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 2 done.** Pick up the pending follow-ups in this order: (1) ✅ promotion API done (D041); (2) ✅ fees dates in school time zone; (3) comms follow-ups (✅ fee-due reminders; ✅ messaging threads D042; ✅ guardian portal invites D043; push/WhatsApp, real SMS gateway); (4) admissions (✅ applicant notifications D044; ✅ office document uploads + student documents D045; ✅ online-form uploads D046). Then Phase 3 per `docs/product/PRODUCT_PLAN.md §5`. Frontend: promotion wizard shipped; fee reminders done; messaging shipped; guardian portal invite button can build against `POST /guardians/{id}/portal-invite` (D043).
+**Phase 2 done.** Pick up the pending follow-ups in this order: (1) ✅ promotion API done (D041); (2) ✅ fees dates in school time zone; (3) comms follow-ups (✅ fee-due reminders; ✅ messaging threads D042; ✅ guardian portal invites D043; push/WhatsApp, real SMS gateway); (4) admissions (✅ applicant notifications D044; ✅ office document uploads + student documents D045; ✅ online-form uploads D046). **Now: Phase 3 backlog below, item 3.2 (staff contracts/documents/exit).** 3.1 staff leave API done (D047); frontend leave screens next on the frontend side. Frontend: promotion wizard shipped; fee reminders done; messaging shipped; guardian portal invite button can build against `POST /guardians/{id}/portal-invite` (D043).
 
 ## Status by phase
 
@@ -53,7 +53,23 @@
 | 2.6 | Admissions pipeline: enquiry → application → test → offer → admit | M05 | ✅ (notifications/uploads later) |
 | 2.7 | Documents & certificates (templates, numbering, student documents on files) | M22 | ✅ |
 
-### Phase 3+ — see `docs/product/PRODUCT_PLAN.md §5`
+### Phase 3 — Back office ERP (M06 full, M13, M14, M11)
+| # | Item | Module | Status |
+|---|---|---|---|
+| 3.1 | Staff leave: leave types (seeded), yearly balances with carry-forward, requests (self-service `/my/leave` + on behalf), approve/reject/cancel, working days from the school calendar, approved leave marks staff attendance | M06 | ✅ |
+| 3.2 | Employee contracts (history), employee documents, exit (resignation/termination with settlement flag) | M06 | |
+| 3.3 | Payroll setup: salary components (fixed / % of basic), salary structures, employee salary assignments with revision history | M13 | |
+| 3.4 | Payroll runs per month + branch (draft → computed → approved → paid → locked), unpaid-leave and absence deductions, payslips PDF + email, bank transfer CSV | M13 | |
+| 3.5 | Loans & advances with installment schedules (auto-deducted), tax slabs + yearly tax certificate | M13 | |
+| 3.6 | Accounting core: chart of accounts (seeded tree), fiscal years + period close, double-entry journals (balanced, immutable once posted), manual vouchers with approval, general ledger + trial balance | M14 | |
+| 3.7 | Auto-posting: fee invoices, payments, reversals, credits; payroll runs | M14 | |
+| 3.8 | Expenses (categories, vendors, bills, payments, approval), other income, bank/cash accounts | M14 | |
+| 3.9 | Financial reports (P&L, balance sheet, cash flow, day book), budgets with variance, bank reconciliation | M14 | |
+| 3.10 | Homework: assignments per section/subject with attachments, student submissions, grading + feedback | M11 | |
+| 3.11 | Study materials library, online quizzes (MCQ / true-false / short answer, auto-grading, timer, attempts) | M11 | |
+| 3.12 | Lesson plans and syllabus coverage | M11 | |
+
+### Phase 4+ — see `docs/product/PRODUCT_PLAN.md §5`
 
 ## Implemented tables (migrations)
 `plans, tenants, subscriptions, feature_flags, users, platform_admins, tenant_memberships, permissions, roles,
@@ -67,7 +83,7 @@ attendance_records, staff_attendance, bell_schedules, periods, timetables, timet
 grading_scales, grading_scale_bands, assessment_types, exams, exam_classes, exam_papers, paper_invigilators, mark_sheets, marks,
 result_aggregations, results, result_subjects, co_scholastic_grades, announcements, announcement_reads,
 notification_templates, notifications, notification_deliveries, admission_enquiries, enquiry_followups,
-admission_form_configs, admission_applications, document_templates, issued_documents` (+ River: `river_*`)
+admission_form_configs, admission_applications, application_documents, document_templates, issued_documents, leave_types, leave_balances, leave_requests` (+ River: `river_*`)
 
 ## Implemented endpoints
 `GET /healthz`, `GET /readyz` ·
@@ -85,6 +101,7 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/announcements` (+ `/lookups`, `/audience-count`, `/{id}`, publish/archive, `/receipts`), `/my/notices` (+ `/{id}`, `/acknowledge`, `/attachments/{fileId}`), `/my/notifications` (+ `/unread`, `/read-all`, `/{id}/read`), `/notification-templates`, `/notification-deliveries` (+ `/stats`) (comms)
 
 ## Session log (newest first, one line each)
+- 2026-12-05 — 3.1 Staff leave (M06, D047): migration 00028 (`leave_types`, `leave_balances`, `leave_requests`; `hr.leave.apply|approve|manage`), default types seeded lazily, balances with carry-forward, `/my/leave` + `/leave/types|balances|requests` (approve/reject/cancel), working days from the school calendar, approval marks staff attendance `leave`. OpenAPI 0.26.0. Integration test green.
 - 2026-12-05 — Online-form document uploads (D046): `POST /public/admissions/{school}/{branch}/uploads` + `documents[]` on apply (completed in the submit transaction) and on office create; files `CreatePublicUpload`/`CompleteInTx`. OpenAPI 0.25.0. Integration tests green.
 - 2026-12-05 — Documents (D045): migration 00027 (`application_documents`, unique file on `student_documents`), files owner type `application_document` + `Retag`; `/students/{id}/documents` list/attach/verify/remove (+ `documents[]` on POST /students); `/admissions/applications/{id}/documents` list/attach/remove; enrolment hands documents over. OpenAPI 0.24.0. Integration tests green.
 - 2026-12-05 — Admissions applicant notifications (D044): events `admissions.received|test_scheduled|accepted|waitlisted|rejected` with default email/SMS templates, sent to the application's guardian email/phone via comms `NotifyContacts` (ref = application+kind+change, idempotent). OpenAPI 0.23.0. Integration tests green.

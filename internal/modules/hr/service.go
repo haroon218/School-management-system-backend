@@ -21,9 +21,11 @@ import (
 
 // Service implements M06 (employees).
 type Service struct {
-	db      *pgxpool.Pool
-	clock   clock.Clock
-	numbers Numbers
+	db         *pgxpool.Pool
+	clock      clock.Clock
+	numbers    Numbers
+	calendar   Calendar
+	attendance StaffLeave
 }
 
 var (

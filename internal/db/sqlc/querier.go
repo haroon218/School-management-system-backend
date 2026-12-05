@@ -96,6 +96,8 @@ type Querier interface {
 	AggSetState(ctx context.Context, arg AggSetStateParams) error
 	AggUpdate(ctx context.Context, arg AggUpdateParams) error
 	ArchiveStudent(ctx context.Context, arg ArchiveStudentParams) error
+	// A cancelled leave takes its `leave` marks back off (other marks stay).
+	AttClearStaffLeave(ctx context.Context, arg AttClearStaffLeaveParams) error
 	AttDailyCounts(ctx context.Context, arg AttDailyCountsParams) ([]AttDailyCountsRow, error)
 	// Every section of a branch whose academic year covers the date, with its active headcount and register.
 	AttDailySections(ctx context.Context, arg AttDailySectionsParams) ([]AttDailySectionsRow, error)
@@ -103,6 +105,8 @@ type Querier interface {
 	AttInsertSession(ctx context.Context, arg AttInsertSessionParams) error
 	// Whether the user is the section's class teacher or teaches a subject in it.
 	AttIsSectionTeacher(ctx context.Context, arg AttIsSectionTeacherParams) (bool, error)
+	// Approved leave (D047): the days are marked `leave`, replacing any mark.
+	AttMarkStaffLeave(ctx context.Context, arg AttMarkStaffLeaveParams) error
 	// Students in a section at any time in [from_date, to_date], plus anyone already marked there in that range.
 	AttRoster(ctx context.Context, arg AttRosterParams) ([]AttRosterRow, error)
 	AttSection(ctx context.Context, arg AttSectionParams) (AttSectionRow, error)
@@ -380,6 +384,7 @@ type Querier interface {
 	HRDesignation(ctx context.Context, arg HRDesignationParams) (bool, error)
 	// Lookups used to validate references (read-only into M01/M02).
 	HRMembershipExists(ctx context.Context, arg HRMembershipExistsParams) (bool, error)
+	HrTenantZone(ctx context.Context, tenantID uuid.UUID) (string, error)
 	IamSystemRoleID(ctx context.Context, arg IamSystemRoleIDParams) (uuid.UUID, error)
 	ImportClasses(ctx context.Context, arg ImportClassesParams) ([]ImportClassesRow, error)
 	ImportGuardiansByPhone(ctx context.Context, arg ImportGuardiansByPhoneParams) ([]ImportGuardiansByPhoneRow, error)
@@ -442,6 +447,30 @@ type Querier interface {
 	InsertWeeklyOff(ctx context.Context, arg InsertWeeklyOffParams) error
 	IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
 	IsStaffChild(ctx context.Context, arg IsStaffChildParams) (bool, error)
+	LeaveAddUsed(ctx context.Context, arg LeaveAddUsedParams) error
+	// M06 Leave (3.1, D047). Day amounts travel as integer half-days (`*_halves`).
+	LeaveCountTypes(ctx context.Context, tenantID uuid.UUID) (int64, error)
+	LeaveDecide(ctx context.Context, arg LeaveDecideParams) error
+	// The employee a leave belongs to (branch for scope, user for self-service).
+	LeaveEmployee(ctx context.Context, arg LeaveEmployeeParams) (LeaveEmployeeRow, error)
+	LeaveEmployeeByUser(ctx context.Context, arg LeaveEmployeeByUserParams) (LeaveEmployeeByUserRow, error)
+	LeaveGetBalance(ctx context.Context, arg LeaveGetBalanceParams) (LeaveGetBalanceRow, error)
+	LeaveGetRequest(ctx context.Context, arg LeaveGetRequestParams) (LeaveGetRequestRow, error)
+	LeaveGetType(ctx context.Context, arg LeaveGetTypeParams) (LeaveGetTypeRow, error)
+	LeaveInsertBalance(ctx context.Context, arg LeaveInsertBalanceParams) error
+	LeaveInsertRequest(ctx context.Context, arg LeaveInsertRequestParams) error
+	LeaveInsertType(ctx context.Context, arg LeaveInsertTypeParams) error
+	// Every active type for an employee and year, with the stored balance if any (types without one show the quota).
+	LeaveListBalances(ctx context.Context, arg LeaveListBalancesParams) ([]LeaveListBalancesRow, error)
+	LeaveListRequests(ctx context.Context, arg LeaveListRequestsParams) ([]LeaveListRequestsRow, error)
+	LeaveListTypes(ctx context.Context, tenantID uuid.UUID) ([]LeaveListTypesRow, error)
+	LeaveLockBalance(ctx context.Context, arg LeaveLockBalanceParams) (LeaveLockBalanceRow, error)
+	LeaveLockRequest(ctx context.Context, arg LeaveLockRequestParams) (uuid.UUID, error)
+	LeaveOverlaps(ctx context.Context, arg LeaveOverlapsParams) (int64, error)
+	// Days asked for in pending requests of a type and year (reserved against the balance).
+	LeavePendingHalves(ctx context.Context, arg LeavePendingHalvesParams) (int32, error)
+	LeaveSetAllocated(ctx context.Context, arg LeaveSetAllocatedParams) error
+	LeaveUpdateType(ctx context.Context, arg LeaveUpdateTypeParams) (int64, error)
 	// ── Ledger ───────────────────────────────────────────────────────────────
 	// Debits (+) and credits (−) for students, oldest first: invoices (and their voiding), payments (and their reversal).
 	LedgerEntries(ctx context.Context, arg LedgerEntriesParams) ([]LedgerEntriesRow, error)
