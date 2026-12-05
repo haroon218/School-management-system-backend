@@ -164,3 +164,229 @@ WHERE s.tenant_id = @tenant_id
         SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
         WHERE ta.section_id = s.id AND ta.subject_id = sj.id AND e.user_id = sqlc.narg(user_id)::uuid AND e.deleted_at IS NULL))
 ORDER BY c.name, s.name, sj.name;
+
+-- M11 Study materials and quizzes (3.11, D057).
+
+-- name: LnContentTargets :many
+-- Section subjects of active years the caller may add content for: all (user_id = NULL) or those they teach.
+SELECT s.id AS section_id, s.name AS section_name, c.id AS class_id, c.name AS class_name, c.branch_id,
+       sj.id AS subject_id, sj.name AS subject_name
+FROM sections s
+JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
+JOIN academic_years y ON y.id = s.academic_year_id AND y.status = 'active'
+JOIN class_subjects cs ON cs.class_id = c.id AND cs.academic_year_id = s.academic_year_id
+JOIN subjects sj ON sj.id = cs.subject_id
+WHERE s.tenant_id = @tenant_id
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR c.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+  AND (sqlc.narg(user_id)::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+        WHERE ta.section_id = s.id AND ta.subject_id = sj.id AND e.user_id = sqlc.narg(user_id)::uuid AND e.deleted_at IS NULL))
+ORDER BY c.name, s.name, sj.name;
+
+-- name: LnClassTarget :one
+-- A class with the subject taught in its active year.
+SELECT c.id, c.name, c.branch_id, cs.academic_year_id, sj.name AS subject_name
+FROM classes c
+JOIN class_subjects cs ON cs.class_id = c.id AND cs.subject_id = @subject_id
+JOIN academic_years y ON y.id = cs.academic_year_id AND y.status = 'active'
+JOIN subjects sj ON sj.id = cs.subject_id
+WHERE c.tenant_id = @tenant_id AND c.id = @class_id AND c.deleted_at IS NULL
+LIMIT 1;
+
+-- name: LnTeachesClass :one
+-- Whether the user teaches the subject in any section of the class.
+SELECT EXISTS (SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+               JOIN sections s ON s.id = ta.section_id
+               WHERE ta.tenant_id = @tenant_id AND s.class_id = @class_id AND ta.subject_id = @subject_id
+                 AND e.user_id = @user_id AND e.deleted_at IS NULL)::bool;
+
+-- name: LnInsertMaterial :exec
+INSERT INTO study_materials (id, tenant_id, branch_id, academic_year_id, class_id, subject_id, title, description, kind,
+                             file_id, url, body, published, created_by)
+VALUES (@id, @tenant_id, @branch_id, @academic_year_id, @class_id, @subject_id, @title, sqlc.narg(description), @kind,
+        sqlc.narg(file_id), sqlc.narg(url), sqlc.narg(body), @published, @created_by);
+
+-- name: LnUpdateMaterial :exec
+UPDATE study_materials SET title = @title, description = sqlc.narg(description), kind = @kind, file_id = sqlc.narg(file_id),
+    url = sqlc.narg(url), body = sqlc.narg(body), published = @published
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LnDeleteMaterial :exec
+DELETE FROM study_materials WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LnMaterial :one
+SELECT m.*, c.name AS class_name, sj.name AS subject_name, COALESCE(u.full_name, '')::text AS created_by_name,
+       f.file_name, f.mime, f.size_bytes
+FROM study_materials m
+JOIN classes c ON c.id = m.class_id
+JOIN subjects sj ON sj.id = m.subject_id
+LEFT JOIN users u ON u.id = m.created_by
+LEFT JOIN files f ON f.id = m.file_id
+WHERE m.tenant_id = @tenant_id AND m.id = @id;
+
+-- name: LnMaterialList :many
+-- Newest first. teacher_id limits to materials of class subjects they teach, or that they added.
+SELECT m.id, m.branch_id, m.class_id, c.name AS class_name, m.subject_id, sj.name AS subject_name, m.title, m.description,
+       m.kind, m.published, m.created_at, COALESCE(u.full_name, '')::text AS created_by_name, m.url,
+       m.file_id, f.file_name, f.mime, f.size_bytes
+FROM study_materials m
+JOIN classes c ON c.id = m.class_id
+JOIN subjects sj ON sj.id = m.subject_id
+LEFT JOIN users u ON u.id = m.created_by
+LEFT JOIN files f ON f.id = m.file_id
+WHERE m.tenant_id = @tenant_id
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR m.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+  AND (sqlc.narg(class_id)::uuid IS NULL OR m.class_id = sqlc.narg(class_id)::uuid)
+  AND (sqlc.narg(subject_id)::uuid IS NULL OR m.subject_id = sqlc.narg(subject_id)::uuid)
+  AND (sqlc.narg(teacher_id)::uuid IS NULL OR m.created_by = sqlc.narg(teacher_id)::uuid
+       OR EXISTS (SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+                  JOIN sections s ON s.id = ta.section_id
+                  WHERE s.class_id = m.class_id AND ta.subject_id = m.subject_id
+                    AND e.user_id = sqlc.narg(teacher_id)::uuid AND e.deleted_at IS NULL))
+  AND (sqlc.narg(cursor_at)::timestamptz IS NULL OR (m.created_at, m.id) < (sqlc.narg(cursor_at)::timestamptz, sqlc.narg(cursor_id)::uuid))
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT @lim;
+
+-- name: LnMyMaterials :many
+-- Published materials of a class, optionally one subject, newest first.
+SELECT m.id, m.subject_id, sj.name AS subject_name, m.title, m.description, m.kind, m.url, m.body, m.created_at,
+       f.file_name, f.mime, f.size_bytes, m.file_id
+FROM study_materials m
+JOIN subjects sj ON sj.id = m.subject_id
+LEFT JOIN files f ON f.id = m.file_id
+WHERE m.tenant_id = @tenant_id AND m.class_id = @class_id AND m.published
+  AND (sqlc.narg(subject_id)::uuid IS NULL OR m.subject_id = sqlc.narg(subject_id)::uuid)
+  AND (sqlc.narg(cursor_at)::timestamptz IS NULL OR (m.created_at, m.id) < (sqlc.narg(cursor_at)::timestamptz, sqlc.narg(cursor_id)::uuid))
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT @lim;
+
+-- name: LnStudentClass :one
+SELECT s.class_id FROM sections s WHERE s.tenant_id = @tenant_id AND s.id = @section_id;
+
+-- name: LnInsertQuiz :exec
+INSERT INTO quizzes (id, tenant_id, branch_id, academic_year_id, section_id, subject_id, title, instructions, opens_at,
+                     closes_at, duration_min, max_attempts, shuffle, status, published_at, created_by)
+VALUES (@id, @tenant_id, @branch_id, @academic_year_id, @section_id, @subject_id, @title, sqlc.narg(instructions), @opens_at,
+        @closes_at, sqlc.narg(duration_min), @max_attempts, @shuffle, @status, sqlc.narg(published_at), @created_by);
+
+-- name: LnUpdateQuiz :exec
+UPDATE quizzes SET section_id = @section_id, subject_id = @subject_id, branch_id = @branch_id,
+    academic_year_id = @academic_year_id, title = @title, instructions = sqlc.narg(instructions), opens_at = @opens_at,
+    closes_at = @closes_at, duration_min = sqlc.narg(duration_min), max_attempts = @max_attempts, shuffle = @shuffle
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LnPublishQuiz :exec
+UPDATE quizzes SET status = 'published', published_at = now() WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LnSetQuizTotal :exec
+UPDATE quizzes z SET total_marks = (SELECT COALESCE(sum(qq.marks), 0) FROM quiz_questions qq WHERE qq.quiz_id = z.id)
+WHERE z.tenant_id = @tenant_id AND z.id = @id;
+
+-- name: LnDeleteQuiz :exec
+DELETE FROM quizzes WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LnQuiz :one
+SELECT z.*, s.name AS section_name, c.name AS class_name, sj.name AS subject_name, b.name AS branch_name,
+       COALESCE(u.full_name, '')::text AS created_by_name,
+       (SELECT count(*) FROM quiz_questions qq WHERE qq.quiz_id = z.id)::int AS question_count,
+       (SELECT count(*) FROM quiz_attempts a WHERE a.quiz_id = z.id)::int AS attempt_count
+FROM quizzes z
+JOIN sections s ON s.id = z.section_id
+JOIN classes c ON c.id = s.class_id
+JOIN subjects sj ON sj.id = z.subject_id
+JOIN branches b ON b.id = z.branch_id
+LEFT JOIN users u ON u.id = z.created_by
+WHERE z.tenant_id = @tenant_id AND z.id = @id;
+
+-- name: LnQuizList :many
+SELECT z.id, z.branch_id, z.section_id, s.name AS section_name, c.name AS class_name, z.subject_id, sj.name AS subject_name,
+       z.title, z.opens_at, z.closes_at, z.duration_min, z.max_attempts, z.status, z.total_marks,
+       (SELECT count(*) FROM quiz_questions qq WHERE qq.quiz_id = z.id)::int AS question_count,
+       (SELECT count(DISTINCT a.student_id) FROM quiz_attempts a WHERE a.quiz_id = z.id)::int AS taken_count,
+       (SELECT count(*) FROM enrollments en WHERE en.section_id = z.section_id AND en.status = 'active')::int AS student_count
+FROM quizzes z
+JOIN sections s ON s.id = z.section_id
+JOIN classes c ON c.id = s.class_id
+JOIN subjects sj ON sj.id = z.subject_id
+WHERE z.tenant_id = @tenant_id
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR z.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+  AND (sqlc.narg(section_id)::uuid IS NULL OR z.section_id = sqlc.narg(section_id)::uuid)
+  AND (sqlc.narg(subject_id)::uuid IS NULL OR z.subject_id = sqlc.narg(subject_id)::uuid)
+  AND (sqlc.narg(status)::text IS NULL OR z.status = sqlc.narg(status)::text)
+  AND (sqlc.narg(teacher_id)::uuid IS NULL OR z.created_by = sqlc.narg(teacher_id)::uuid
+       OR EXISTS (SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+                  WHERE ta.section_id = z.section_id AND ta.subject_id = z.subject_id
+                    AND e.user_id = sqlc.narg(teacher_id)::uuid AND e.deleted_at IS NULL))
+  AND (sqlc.narg(cursor_at)::timestamptz IS NULL OR (z.opens_at, z.id) < (sqlc.narg(cursor_at)::timestamptz, sqlc.narg(cursor_id)::uuid))
+ORDER BY z.opens_at DESC, z.id DESC
+LIMIT @lim;
+
+-- name: LnDeleteQuestions :exec
+DELETE FROM quiz_questions WHERE tenant_id = @tenant_id AND quiz_id = @quiz_id;
+
+-- name: LnInsertQuestion :exec
+INSERT INTO quiz_questions (id, tenant_id, quiz_id, sort, kind, prompt, options, answer, marks)
+VALUES (@id, @tenant_id, @quiz_id, @sort, @kind, @prompt, @options, @answer, @marks);
+
+-- name: LnQuestions :many
+SELECT id, sort, kind, prompt, options, answer, marks FROM quiz_questions
+WHERE tenant_id = @tenant_id AND quiz_id = @quiz_id ORDER BY sort;
+
+-- name: LnAttempts :many
+SELECT * FROM quiz_attempts WHERE tenant_id = @tenant_id AND quiz_id = @quiz_id AND student_id = @student_id
+ORDER BY attempt_no;
+
+-- name: LnAttempt :one
+SELECT * FROM quiz_attempts WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LnInsertAttempt :exec
+INSERT INTO quiz_attempts (id, tenant_id, quiz_id, student_id, attempt_no, started_by, started_at, deadline_at, question_order)
+VALUES (@id, @tenant_id, @quiz_id, @student_id, @attempt_no, @started_by, @started_at, @deadline_at, @question_order);
+
+-- name: LnSaveAnswers :exec
+UPDATE quiz_attempts SET answers = @answers WHERE tenant_id = @tenant_id AND id = @id AND submitted_at IS NULL;
+
+-- name: LnFinishAttempt :exec
+UPDATE quiz_attempts SET answers = @answers, submitted_at = @submitted_at, score = @score
+WHERE tenant_id = @tenant_id AND id = @id AND submitted_at IS NULL;
+
+-- name: LnExpiredAttempts :many
+-- Unsubmitted attempts whose time ran out, of one quiz or one student.
+SELECT * FROM quiz_attempts
+WHERE tenant_id = @tenant_id AND submitted_at IS NULL AND deadline_at < @cutoff
+  AND (sqlc.narg(quiz_id)::uuid IS NULL OR quiz_id = sqlc.narg(quiz_id)::uuid)
+  AND (sqlc.narg(student_id)::uuid IS NULL OR student_id = sqlc.narg(student_id)::uuid)
+FOR UPDATE;
+
+-- name: LnQuizRoster :many
+-- Students in the section, plus anyone who attempted, with their attempts summarised.
+SELECT st.id AS student_id, st.admission_no, st.full_name, COALESCE(en.roll_no, '')::text AS roll_no,
+       count(a.id)::int AS attempts,
+       COALESCE(max(a.score), -1)::smallint AS best_score, -- -1: none
+       COALESCE(max(a.submitted_at), 'epoch')::timestamptz AS last_submitted_at, -- epoch: none
+       bool_or(a.id IS NOT NULL AND a.submitted_at IS NULL)::bool AS in_progress
+FROM students st
+LEFT JOIN enrollments en ON en.student_id = st.id AND en.section_id = @section_id AND en.status = 'active'
+LEFT JOIN quiz_attempts a ON a.quiz_id = @quiz_id AND a.student_id = st.id
+WHERE st.tenant_id = @tenant_id AND st.deleted_at IS NULL
+  AND (en.id IS NOT NULL OR EXISTS (SELECT 1 FROM quiz_attempts x WHERE x.quiz_id = @quiz_id AND x.student_id = st.id))
+GROUP BY st.id, st.admission_no, st.full_name, en.roll_no
+ORDER BY en.roll_no NULLS LAST, st.full_name;
+
+-- name: LnQuizAttempts :many
+SELECT * FROM quiz_attempts WHERE tenant_id = @tenant_id AND quiz_id = @quiz_id ORDER BY student_id, attempt_no;
+
+-- name: LnMyQuizzes :many
+-- Published quizzes of a section with the student's attempts summarised, latest opening first.
+SELECT z.id, z.subject_id, sj.name AS subject_name, z.title, z.opens_at, z.closes_at, z.duration_min, z.max_attempts,
+       z.total_marks, (SELECT count(*) FROM quiz_questions qq WHERE qq.quiz_id = z.id)::int AS question_count,
+       (SELECT count(*) FROM quiz_attempts a WHERE a.quiz_id = z.id AND a.student_id = @student_id)::int AS attempts,
+       COALESCE((SELECT max(a.score) FROM quiz_attempts a WHERE a.quiz_id = z.id AND a.student_id = @student_id), -1)::smallint AS best_score,
+       EXISTS (SELECT 1 FROM quiz_attempts a WHERE a.quiz_id = z.id AND a.student_id = @student_id
+               AND a.submitted_at IS NULL)::bool AS in_progress
+FROM quizzes z
+JOIN subjects sj ON sj.id = z.subject_id
+WHERE z.tenant_id = @tenant_id AND z.section_id = @section_id AND z.status = 'published'
+  AND (sqlc.narg(cursor_at)::timestamptz IS NULL OR (z.opens_at, z.id) < (sqlc.narg(cursor_at)::timestamptz, sqlc.narg(cursor_id)::uuid))
+ORDER BY z.opens_at DESC, z.id DESC
+LIMIT @lim;

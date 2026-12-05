@@ -1455,6 +1455,59 @@ type PlatformAdmin struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type Quiz struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	SectionID      uuid.UUID  `json:"section_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	Title          string     `json:"title"`
+	Instructions   *string    `json:"instructions"`
+	OpensAt        time.Time  `json:"opens_at"`
+	ClosesAt       time.Time  `json:"closes_at"`
+	DurationMin    *int16     `json:"duration_min"`
+	MaxAttempts    int16      `json:"max_attempts"`
+	Shuffle        bool       `json:"shuffle"`
+	Status         string     `json:"status"`
+	PublishedAt    *time.Time `json:"published_at"`
+	TotalMarks     int16      `json:"total_marks"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type QuizAttempt struct {
+	ID            uuid.UUID   `json:"id"`
+	TenantID      uuid.UUID   `json:"tenant_id"`
+	QuizID        uuid.UUID   `json:"quiz_id"`
+	StudentID     uuid.UUID   `json:"student_id"`
+	AttemptNo     int16       `json:"attempt_no"`
+	StartedBy     *uuid.UUID  `json:"started_by"`
+	StartedAt     time.Time   `json:"started_at"`
+	DeadlineAt    time.Time   `json:"deadline_at"`
+	SubmittedAt   *time.Time  `json:"submitted_at"`
+	Answers       []byte      `json:"answers"`
+	Score         *int16      `json:"score"`
+	QuestionOrder []uuid.UUID `json:"question_order"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+}
+
+type QuizQuestion struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	QuizID    uuid.UUID `json:"quiz_id"`
+	Sort      int16     `json:"sort"`
+	Kind      string    `json:"kind"`
+	Prompt    string    `json:"prompt"`
+	Options   []byte    `json:"options"`
+	Answer    []byte    `json:"answer"`
+	Marks     int16     `json:"marks"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 type RefreshToken struct {
 	ID         uuid.UUID   `json:"id"`
 	UserID     uuid.UUID   `json:"user_id"`
@@ -1749,6 +1802,25 @@ type StudentTransfer struct {
 	ApprovedBy   *uuid.UUID  `json:"approved_by"`
 	CreatedAt    time.Time   `json:"created_at"`
 	UpdatedAt    time.Time   `json:"updated_at"`
+}
+
+type StudyMaterial struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	ClassID        uuid.UUID  `json:"class_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	Title          string     `json:"title"`
+	Description    *string    `json:"description"`
+	Kind           string     `json:"kind"`
+	FileID         *uuid.UUID `json:"file_id"`
+	Url            *string    `json:"url"`
+	Body           *string    `json:"body"`
+	Published      bool       `json:"published"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
 type Subject struct {

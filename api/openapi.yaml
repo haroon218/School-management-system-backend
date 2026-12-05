@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.35.0
+  version: 0.36.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4426,6 +4426,42 @@ paths:
         - { name: student_id, in: query, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HomeworkFileLink" } } } } } }
+  /api/v1/learning/lookups:
+    get: { tags: [learning], summary: "Section subjects of active years the caller may add study materials and quizzes for (all for learning.content.manage, else those they teach)", responses: { "200": { description: OK } } }
+  /api/v1/materials:
+    get: { tags: [learning], summary: "Study materials, newest first (teachers without learning.content.view see their class subjects' materials)", parameters: [{ name: class_id, in: query, schema: { type: string, format: uuid } }, { name: subject_id, in: query, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/Limit" }, { $ref: "#/components/parameters/Cursor" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Material" } }, meta: { $ref: "#/components/schemas/ListMeta" } } } } } } } }
+    post: { tags: [learning], summary: "Add a material (file | link | note) to a class subject taught this year", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/MaterialRequest" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Material" } } } } } } } }
+  /api/v1/materials/{id}:
+    get: { tags: [learning], summary: One material (notes include their body), parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Material" } } } } } } } }
+    put: { tags: [learning], summary: "Edit a material; its class and subject stay", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/MaterialRequest" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Material" } } } } } } } }
+    delete: { tags: [learning], summary: Delete a material, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted } } }
+  /api/v1/materials/{id}/file:
+    get: { tags: [learning], summary: Download link for a file material, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HomeworkFileLink" } } } } } } } }
+  /api/v1/quizzes:
+    get: { tags: [learning], summary: "Quizzes, latest opening first", parameters: [{ name: section_id, in: query, schema: { type: string, format: uuid } }, { name: subject_id, in: query, schema: { type: string, format: uuid } }, { name: status, in: query, schema: { type: string, enum: [draft, published] } }, { $ref: "#/components/parameters/Limit" }, { $ref: "#/components/parameters/Cursor" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/QuizSummary" } }, meta: { $ref: "#/components/schemas/ListMeta" } } } } } } } }
+    post: { tags: [learning], summary: "Set a quiz as a draft (publish=true publishes it; needs questions and a future closing time, 422 no_questions)", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/QuizRequest" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Quiz" } } } } } } } }
+  /api/v1/quizzes/{id}:
+    get: { tags: [learning], summary: One quiz with its questions and answers, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Quiz" } } } } } } } }
+    put: { tags: [learning], summary: "Edit a quiz; questions (left out = kept), section and subject are locked once anyone has started it (409 quiz_locked)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/QuizRequest" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Quiz" } } } } } } } }
+    delete: { tags: [learning], summary: "Delete a quiz nobody has started (409 has_attempts)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted } } }
+  /api/v1/quizzes/{id}/publish:
+    post: { tags: [learning], summary: "Publish a draft quiz (409 already_published, 422 no_questions)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Quiz" } } } } } } } }
+  /api/v1/quizzes/{id}/results:
+    get: { tags: [learning], summary: "The section's students with attempts used, best score and whether one is in progress", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/QuizRosterEntry" } } } } } } } } }
+  /api/v1/quizzes/{id}/results/{studentID}:
+    get: { tags: [learning], summary: "A student's attempts with each answer marked", parameters: [{ $ref: "#/components/parameters/ID" }, { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/QuizAttempt" } } } } } } } } }
+  /api/v1/my/materials:
+    get: { tags: [learning], summary: "Published materials of the child's class (no permission; own children only)", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }, { name: subject_id, in: query, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/Limit" }, { $ref: "#/components/parameters/Cursor" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Material" } }, meta: { $ref: "#/components/schemas/ListMeta" } } } } } } } }
+  /api/v1/my/materials/{id}/file:
+    get: { tags: [learning], summary: Download link for a published file material of the child's class, parameters: [{ $ref: "#/components/parameters/ID" }, { name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HomeworkFileLink" } } } } } } } }
+  /api/v1/my/quizzes:
+    get: { tags: [learning], summary: "Published quizzes of the child's section with attempts used, best score and state (upcoming | open | in_progress | done | closed)", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }, { $ref: "#/components/parameters/Limit" }, { $ref: "#/components/parameters/Cursor" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/MyQuizSummary" } }, meta: { $ref: "#/components/schemas/ListMeta" } } } } } } } }
+  /api/v1/my/quizzes/{id}:
+    get: { tags: [learning], summary: "A quiz for the child: finished attempts, the one in progress (questions without answers) and, once closed, the marking", parameters: [{ $ref: "#/components/parameters/ID" }, { name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyQuiz" } } } } } } } }
+  /api/v1/my/quizzes/{id}/attempts:
+    post: { tags: [learning], summary: "Start (or resume) an attempt while the quiz is open (422 quiz_not_open, no_attempts_left)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [student_id], properties: { student_id: { type: string, format: uuid } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyQuiz" } } } } } } } }
+  /api/v1/my/quizzes/{id}/attempts/{attemptID}:
+    put: { tags: [learning], summary: "Save answers (question id → index | [indexes] | bool | text); submit=true marks them. After the deadline + 30 s the saved answers are submitted and 422 time_up is returned", parameters: [{ $ref: "#/components/parameters/ID" }, { name: attemptID, in: path, required: true, schema: { type: string, format: uuid } }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [student_id], properties: { student_id: { type: string, format: uuid }, answers: { type: object, additionalProperties: true }, submit: { type: boolean } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyQuiz" } } } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4630,6 +4666,155 @@ components:
         file_name: { type: string }
         url: { type: string }
         expires_at: { type: string, format: date-time }
+    Material:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        class_id: { type: string, format: uuid }
+        class_name: { type: string }
+        subject_id: { type: string, format: uuid }
+        subject_name: { type: string }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        kind: { type: string, enum: [file, link, note] }
+        file: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, file_name: { type: string }, mime: { type: string }, size_bytes: { type: integer } } }
+        url: { type: string, nullable: true }
+        body: { type: string, nullable: true, description: "Notes; left out of staff lists" }
+        published: { type: boolean }
+        created_by_name: { type: string }
+        created_at: { type: string, format: date-time }
+        can_edit: { type: boolean }
+    MaterialRequest:
+      type: object
+      required: [class_id, subject_id, title, kind]
+      properties:
+        class_id: { type: string, format: uuid }
+        subject_id: { type: string, format: uuid }
+        title: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 2000 }
+        kind: { type: string, enum: [file, link, note] }
+        file_id: { type: string, format: uuid, description: "A ready study_material upload (kind=file)" }
+        url: { type: string, maxLength: 2000, description: "http(s) only (kind=link)" }
+        body: { type: string, maxLength: 20000, description: "kind=note" }
+        published: { type: boolean }
+    QuizQuestion:
+      type: object
+      required: [kind, prompt, answer, marks]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [mcq, multi, true_false, short] }
+        prompt: { type: string, maxLength: 2000 }
+        options: { type: array, maxItems: 10, items: { type: string, maxLength: 500 }, description: "mcq/multi: 2–10 options" }
+        answer: { description: "mcq: option index; multi: indexes; true_false: bool; short: 1–10 accepted texts (case and spacing ignored)" }
+        marks: { type: integer, minimum: 1, maximum: 100 }
+    QuizRequest:
+      type: object
+      required: [section_id, subject_id, title, opens_at, closes_at]
+      properties:
+        section_id: { type: string, format: uuid }
+        subject_id: { type: string, format: uuid }
+        title: { type: string, maxLength: 200 }
+        instructions: { type: string, maxLength: 2000 }
+        opens_at: { type: string, format: date-time }
+        closes_at: { type: string, format: date-time }
+        duration_min: { type: integer, minimum: 1, maximum: 300, nullable: true }
+        max_attempts: { type: integer, minimum: 1, maximum: 10, default: 1 }
+        shuffle: { type: boolean }
+        questions: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/QuizQuestion" }, description: "Replaces every question; leave out to keep them" }
+        publish: { type: boolean }
+    QuizSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        section_id: { type: string, format: uuid }
+        section_name: { type: string }
+        class_name: { type: string }
+        subject_id: { type: string, format: uuid }
+        subject_name: { type: string }
+        title: { type: string }
+        opens_at: { type: string, format: date-time }
+        closes_at: { type: string, format: date-time }
+        duration_min: { type: integer, nullable: true }
+        max_attempts: { type: integer }
+        status: { type: string, enum: [draft, published] }
+        total_marks: { type: integer }
+        question_count: { type: integer }
+        taken_count: { type: integer }
+        student_count: { type: integer }
+    Quiz:
+      allOf:
+        - $ref: "#/components/schemas/QuizSummary"
+        - type: object
+          properties:
+            instructions: { type: string, nullable: true }
+            shuffle: { type: boolean }
+            published_at: { type: string, format: date-time, nullable: true }
+            attempt_count: { type: integer }
+            questions: { type: array, items: { $ref: "#/components/schemas/QuizQuestion" } }
+            created_by_name: { type: string }
+            can_edit: { type: boolean }
+    QuizRosterEntry:
+      type: object
+      properties:
+        student_id: { type: string, format: uuid }
+        admission_no: { type: string }
+        full_name: { type: string }
+        roll_no: { type: string }
+        attempts: { type: integer }
+        best_score: { type: integer, nullable: true }
+        last_submitted_at: { type: string, format: date-time, nullable: true }
+        in_progress: { type: boolean }
+    QuizAttempt:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        student_id: { type: string, format: uuid }
+        attempt_no: { type: integer }
+        started_at: { type: string, format: date-time }
+        deadline_at: { type: string, format: date-time }
+        submitted_at: { type: string, format: date-time, nullable: true }
+        score: { type: integer, nullable: true }
+        total_marks: { type: integer }
+        questions:
+          type: array
+          description: "In progress: the questions in this attempt's order with saved responses. On review: also correct, awarded and answer"
+          items: { type: object, properties: { id: { type: string, format: uuid }, kind: { type: string }, prompt: { type: string }, options: { type: array, items: { type: string } }, marks: { type: integer }, response: {}, correct: { type: boolean }, awarded: { type: integer }, answer: {} } }
+    MyQuizSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        subject_id: { type: string, format: uuid }
+        subject_name: { type: string }
+        title: { type: string }
+        opens_at: { type: string, format: date-time }
+        closes_at: { type: string, format: date-time }
+        duration_min: { type: integer, nullable: true }
+        max_attempts: { type: integer }
+        total_marks: { type: integer }
+        question_count: { type: integer }
+        attempts: { type: integer }
+        best_score: { type: integer, nullable: true }
+        state: { type: string, enum: [upcoming, open, in_progress, done, closed] }
+    MyQuiz:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        subject_name: { type: string }
+        section_name: { type: string }
+        class_name: { type: string }
+        title: { type: string }
+        instructions: { type: string, nullable: true }
+        opens_at: { type: string, format: date-time }
+        closes_at: { type: string, format: date-time }
+        duration_min: { type: integer, nullable: true }
+        max_attempts: { type: integer }
+        total_marks: { type: integer }
+        question_count: { type: integer }
+        state: { type: string, enum: [upcoming, open, in_progress, done, closed] }
+        attempts: { type: array, items: { $ref: "#/components/schemas/QuizAttempt" } }
+        current: { allOf: [{ $ref: "#/components/schemas/QuizAttempt" }], nullable: true }
+        can_start: { type: boolean }
+        review: { type: boolean }
     Budget:
       type: object
       properties:

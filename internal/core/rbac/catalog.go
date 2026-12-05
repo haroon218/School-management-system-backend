@@ -131,4 +131,8 @@ var Catalog = []Def{
 	{Code: "learning.homework.view", Module: "learning", Description: "View all homework and submissions"},
 	{Code: "learning.homework.assign", Module: "learning", Description: "Set, publish and grade homework for the sections and subjects you teach"},
 	{Code: "learning.homework.manage", Module: "learning", Description: "Set, publish and grade homework for any section"},
+	// M11 Study materials & quizzes (3.11)
+	{Code: "learning.content.view", Module: "learning", Description: "View all study materials, quizzes and quiz results"},
+	{Code: "learning.content.assign", Module: "learning", Description: "Add study materials and quizzes for the classes and subjects you teach"},
+	{Code: "learning.content.manage", Module: "learning", Description: "Add study materials and quizzes for any class"},
 }

@@ -8,7 +8,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
 )
 
-// Module wires homework (M11).
+// Module wires homework, study materials and quizzes (M11).
 type Module struct {
 	Service *Service
 	h       *handler
@@ -46,4 +46,33 @@ func (m *Module) Routes(r chi.Router) {
 	r.Post("/my/homework/{id}/uploads", m.h.myUpload)
 	r.Post("/my/homework/{id}/submission", m.h.mySubmit)
 	r.Get("/my/homework/{id}/files/{fileID}", m.h.myFile)
+
+	// Study materials and quizzes (D057).
+	cview := auth.Require(httpx.Error, permContentView, permContentAssign, permContentManage)
+	cedit := auth.Require(httpx.Error, permContentAssign, permContentManage)
+	r.With(cedit).Get("/learning/lookups", m.h.contentTargets)
+	r.Route("/materials", func(r chi.Router) {
+		r.With(cview).Get("/", m.h.materials)
+		r.With(cedit).Post("/", m.h.createMaterial)
+		r.With(cview).Get("/{id}", m.h.material)
+		r.With(cedit).Put("/{id}", m.h.updateMaterial)
+		r.With(cedit).Delete("/{id}", m.h.deleteMaterial)
+		r.With(cview).Get("/{id}/file", m.h.materialFile)
+	})
+	r.Route("/quizzes", func(r chi.Router) {
+		r.With(cview).Get("/", m.h.quizzes)
+		r.With(cedit).Post("/", m.h.createQuiz)
+		r.With(cview).Get("/{id}", m.h.quiz)
+		r.With(cedit).Put("/{id}", m.h.updateQuiz)
+		r.With(cedit).Delete("/{id}", m.h.deleteQuiz)
+		r.With(cedit).Post("/{id}/publish", m.h.publishQuiz)
+		r.With(cview).Get("/{id}/results", m.h.quizRoster)
+		r.With(cview).Get("/{id}/results/{studentID}", m.h.studentAttempts)
+	})
+	r.Get("/my/materials", m.h.myMaterials)
+	r.Get("/my/materials/{id}/file", m.h.myMaterialFile)
+	r.Get("/my/quizzes", m.h.myQuizzes)
+	r.Get("/my/quizzes/{id}", m.h.myQuiz)
+	r.Post("/my/quizzes/{id}/attempts", m.h.startAttempt)
+	r.Put("/my/quizzes/{id}/attempts/{attemptID}", m.h.saveAttempt)
 }

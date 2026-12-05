@@ -218,10 +218,10 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 
 **homework** — `branch_id`, `academic_year_id`, `section_id`, `subject_id`, `title`, `description?`, `assigned_on date`, `due_at timestamptz`, `max_marks smallint?` (whole marks; null = unmarked), `allow_late bool`, `status text CHECK(draft|published)`, `published_at?`, `attachments uuid[]` (≤10), `created_by` (D056)
 **homework_submissions** — `homework_id`, `student_id`, `status text CHECK(submitted|late|graded|returned)`, `submitted_at`, `submitted_by`, `content text?`, `attachments uuid[]` (≤5), `late bool`, `marks smallint?`, `feedback?`, `graded_by?`, `graded_at?`, `UQ(homework_id, student_id)`
-**study_materials** — `class_subject_id`, `syllabus_unit_id?`, `title`, `type text CHECK(file|link|video|note)`, `file_id?`, `url?`, `published bool`
-**quizzes** — `class_subject_id`, `section_ids uuid[]`, `title`, `opens_at`, `closes_at`, `duration_min smallint`, `max_attempts smallint`, `shuffle bool`
-**quiz_questions** — `quiz_id`, `type text CHECK(mcq|multi|true_false|short)`, `prompt`, `options jsonb`, `answer jsonb`, `marks numeric`, `sort`
-**quiz_attempts** — `quiz_id`, `student_id`, `started_at`, `submitted_at?`, `answers jsonb`, `score numeric?`
+**study_materials** — `branch_id`, `academic_year_id`, `class_id`, `subject_id`, `title`, `description?`, `kind text CHECK(file|link|note)`, `file_id?`, `url?`, `body?` (exactly the one the kind needs), `published bool`, `created_by` (D057)
+**quizzes** — `branch_id`, `academic_year_id`, `section_id`, `subject_id`, `title`, `instructions?`, `opens_at`, `closes_at` (> opens), `duration_min smallint?` (1–300), `max_attempts smallint` (1–10), `shuffle bool`, `status text CHECK(draft|published)`, `published_at?`, `total_marks smallint`, `created_by`
+**quiz_questions** — `quiz_id`, `sort`, `kind text CHECK(mcq|multi|true_false|short)`, `prompt`, `options jsonb` (strings), `answer jsonb` (index | sorted indexes | bool | accepted strings), `marks smallint` (1–100), `UQ(quiz_id, sort)`
+**quiz_attempts** — `quiz_id`, `student_id`, `attempt_no`, `started_by`, `started_at`, `deadline_at`, `submitted_at?`, `answers jsonb` (question id → response), `score smallint?`, `question_order uuid[]`, `UQ(quiz_id, student_id, attempt_no)`
 
 ---
 

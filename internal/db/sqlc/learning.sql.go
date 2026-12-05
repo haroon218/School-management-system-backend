@@ -13,6 +13,83 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const lnAttempt = `-- name: LnAttempt :one
+SELECT id, tenant_id, quiz_id, student_id, attempt_no, started_by, started_at, deadline_at, submitted_at, answers, score, question_order, created_at, updated_at FROM quiz_attempts WHERE tenant_id = $1 AND id = $2
+`
+
+type LnAttemptParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LnAttempt(ctx context.Context, arg LnAttemptParams) (QuizAttempt, error) {
+	row := q.db.QueryRow(ctx, lnAttempt, arg.TenantID, arg.ID)
+	var i QuizAttempt
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.QuizID,
+		&i.StudentID,
+		&i.AttemptNo,
+		&i.StartedBy,
+		&i.StartedAt,
+		&i.DeadlineAt,
+		&i.SubmittedAt,
+		&i.Answers,
+		&i.Score,
+		&i.QuestionOrder,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const lnAttempts = `-- name: LnAttempts :many
+SELECT id, tenant_id, quiz_id, student_id, attempt_no, started_by, started_at, deadline_at, submitted_at, answers, score, question_order, created_at, updated_at FROM quiz_attempts WHERE tenant_id = $1 AND quiz_id = $2 AND student_id = $3
+ORDER BY attempt_no
+`
+
+type LnAttemptsParams struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	QuizID    uuid.UUID `json:"quiz_id"`
+	StudentID uuid.UUID `json:"student_id"`
+}
+
+func (q *Queries) LnAttempts(ctx context.Context, arg LnAttemptsParams) ([]QuizAttempt, error) {
+	rows, err := q.db.Query(ctx, lnAttempts, arg.TenantID, arg.QuizID, arg.StudentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []QuizAttempt{}
+	for rows.Next() {
+		var i QuizAttempt
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.QuizID,
+			&i.StudentID,
+			&i.AttemptNo,
+			&i.StartedBy,
+			&i.StartedAt,
+			&i.DeadlineAt,
+			&i.SubmittedAt,
+			&i.Answers,
+			&i.Score,
+			&i.QuestionOrder,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lnClassSubject = `-- name: LnClassSubject :one
 SELECT sj.name FROM class_subjects cs JOIN subjects sj ON sj.id = cs.subject_id
 WHERE cs.tenant_id = $1 AND cs.class_id = $2 AND cs.academic_year_id = $3
@@ -39,6 +116,107 @@ func (q *Queries) LnClassSubject(ctx context.Context, arg LnClassSubjectParams) 
 	return name, err
 }
 
+const lnClassTarget = `-- name: LnClassTarget :one
+SELECT c.id, c.name, c.branch_id, cs.academic_year_id, sj.name AS subject_name
+FROM classes c
+JOIN class_subjects cs ON cs.class_id = c.id AND cs.subject_id = $1
+JOIN academic_years y ON y.id = cs.academic_year_id AND y.status = 'active'
+JOIN subjects sj ON sj.id = cs.subject_id
+WHERE c.tenant_id = $2 AND c.id = $3 AND c.deleted_at IS NULL
+LIMIT 1
+`
+
+type LnClassTargetParams struct {
+	SubjectID uuid.UUID `json:"subject_id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	ClassID   uuid.UUID `json:"class_id"`
+}
+
+type LnClassTargetRow struct {
+	ID             uuid.UUID `json:"id"`
+	Name           string    `json:"name"`
+	BranchID       uuid.UUID `json:"branch_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+	SubjectName    string    `json:"subject_name"`
+}
+
+// A class with the subject taught in its active year.
+func (q *Queries) LnClassTarget(ctx context.Context, arg LnClassTargetParams) (LnClassTargetRow, error) {
+	row := q.db.QueryRow(ctx, lnClassTarget, arg.SubjectID, arg.TenantID, arg.ClassID)
+	var i LnClassTargetRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.BranchID,
+		&i.AcademicYearID,
+		&i.SubjectName,
+	)
+	return i, err
+}
+
+const lnContentTargets = `-- name: LnContentTargets :many
+
+SELECT s.id AS section_id, s.name AS section_name, c.id AS class_id, c.name AS class_name, c.branch_id,
+       sj.id AS subject_id, sj.name AS subject_name
+FROM sections s
+JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
+JOIN academic_years y ON y.id = s.academic_year_id AND y.status = 'active'
+JOIN class_subjects cs ON cs.class_id = c.id AND cs.academic_year_id = s.academic_year_id
+JOIN subjects sj ON sj.id = cs.subject_id
+WHERE s.tenant_id = $1
+  AND ($2::uuid[] IS NULL OR c.branch_id = ANY($2::uuid[]))
+  AND ($3::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+        WHERE ta.section_id = s.id AND ta.subject_id = sj.id AND e.user_id = $3::uuid AND e.deleted_at IS NULL))
+ORDER BY c.name, s.name, sj.name
+`
+
+type LnContentTargetsParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+	UserID    *uuid.UUID  `json:"user_id"`
+}
+
+type LnContentTargetsRow struct {
+	SectionID   uuid.UUID `json:"section_id"`
+	SectionName string    `json:"section_name"`
+	ClassID     uuid.UUID `json:"class_id"`
+	ClassName   string    `json:"class_name"`
+	BranchID    uuid.UUID `json:"branch_id"`
+	SubjectID   uuid.UUID `json:"subject_id"`
+	SubjectName string    `json:"subject_name"`
+}
+
+// M11 Study materials and quizzes (3.11, D057).
+// Section subjects of active years the caller may add content for: all (user_id = NULL) or those they teach.
+func (q *Queries) LnContentTargets(ctx context.Context, arg LnContentTargetsParams) ([]LnContentTargetsRow, error) {
+	rows, err := q.db.Query(ctx, lnContentTargets, arg.TenantID, arg.BranchIds, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LnContentTargetsRow{}
+	for rows.Next() {
+		var i LnContentTargetsRow
+		if err := rows.Scan(
+			&i.SectionID,
+			&i.SectionName,
+			&i.ClassID,
+			&i.ClassName,
+			&i.BranchID,
+			&i.SubjectID,
+			&i.SubjectName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lnDeleteHomework = `-- name: LnDeleteHomework :exec
 DELETE FROM homework WHERE tenant_id = $1 AND id = $2
 `
@@ -51,6 +229,104 @@ type LnDeleteHomeworkParams struct {
 func (q *Queries) LnDeleteHomework(ctx context.Context, arg LnDeleteHomeworkParams) error {
 	_, err := q.db.Exec(ctx, lnDeleteHomework, arg.TenantID, arg.ID)
 	return err
+}
+
+const lnDeleteMaterial = `-- name: LnDeleteMaterial :exec
+DELETE FROM study_materials WHERE tenant_id = $1 AND id = $2
+`
+
+type LnDeleteMaterialParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LnDeleteMaterial(ctx context.Context, arg LnDeleteMaterialParams) error {
+	_, err := q.db.Exec(ctx, lnDeleteMaterial, arg.TenantID, arg.ID)
+	return err
+}
+
+const lnDeleteQuestions = `-- name: LnDeleteQuestions :exec
+DELETE FROM quiz_questions WHERE tenant_id = $1 AND quiz_id = $2
+`
+
+type LnDeleteQuestionsParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	QuizID   uuid.UUID `json:"quiz_id"`
+}
+
+func (q *Queries) LnDeleteQuestions(ctx context.Context, arg LnDeleteQuestionsParams) error {
+	_, err := q.db.Exec(ctx, lnDeleteQuestions, arg.TenantID, arg.QuizID)
+	return err
+}
+
+const lnDeleteQuiz = `-- name: LnDeleteQuiz :exec
+DELETE FROM quizzes WHERE tenant_id = $1 AND id = $2
+`
+
+type LnDeleteQuizParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LnDeleteQuiz(ctx context.Context, arg LnDeleteQuizParams) error {
+	_, err := q.db.Exec(ctx, lnDeleteQuiz, arg.TenantID, arg.ID)
+	return err
+}
+
+const lnExpiredAttempts = `-- name: LnExpiredAttempts :many
+SELECT id, tenant_id, quiz_id, student_id, attempt_no, started_by, started_at, deadline_at, submitted_at, answers, score, question_order, created_at, updated_at FROM quiz_attempts
+WHERE tenant_id = $1 AND submitted_at IS NULL AND deadline_at < $2
+  AND ($3::uuid IS NULL OR quiz_id = $3::uuid)
+  AND ($4::uuid IS NULL OR student_id = $4::uuid)
+FOR UPDATE
+`
+
+type LnExpiredAttemptsParams struct {
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	Cutoff    time.Time  `json:"cutoff"`
+	QuizID    *uuid.UUID `json:"quiz_id"`
+	StudentID *uuid.UUID `json:"student_id"`
+}
+
+// Unsubmitted attempts whose time ran out, of one quiz or one student.
+func (q *Queries) LnExpiredAttempts(ctx context.Context, arg LnExpiredAttemptsParams) ([]QuizAttempt, error) {
+	rows, err := q.db.Query(ctx, lnExpiredAttempts,
+		arg.TenantID,
+		arg.Cutoff,
+		arg.QuizID,
+		arg.StudentID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []QuizAttempt{}
+	for rows.Next() {
+		var i QuizAttempt
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.QuizID,
+			&i.StudentID,
+			&i.AttemptNo,
+			&i.StartedBy,
+			&i.StartedAt,
+			&i.DeadlineAt,
+			&i.SubmittedAt,
+			&i.Answers,
+			&i.Score,
+			&i.QuestionOrder,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lnFiles = `-- name: LnFiles :many
@@ -93,6 +369,30 @@ func (q *Queries) LnFiles(ctx context.Context, arg LnFilesParams) ([]LnFilesRow,
 		return nil, err
 	}
 	return items, nil
+}
+
+const lnFinishAttempt = `-- name: LnFinishAttempt :exec
+UPDATE quiz_attempts SET answers = $1, submitted_at = $2, score = $3
+WHERE tenant_id = $4 AND id = $5 AND submitted_at IS NULL
+`
+
+type LnFinishAttemptParams struct {
+	Answers     []byte     `json:"answers"`
+	SubmittedAt *time.Time `json:"submitted_at"`
+	Score       *int16     `json:"score"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
+	ID          uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) LnFinishAttempt(ctx context.Context, arg LnFinishAttemptParams) error {
+	_, err := q.db.Exec(ctx, lnFinishAttempt,
+		arg.Answers,
+		arg.SubmittedAt,
+		arg.Score,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
 }
 
 const lnHomework = `-- name: LnHomework :one
@@ -310,6 +610,38 @@ func (q *Queries) LnInSection(ctx context.Context, arg LnInSectionParams) (bool,
 	return column_1, err
 }
 
+const lnInsertAttempt = `-- name: LnInsertAttempt :exec
+INSERT INTO quiz_attempts (id, tenant_id, quiz_id, student_id, attempt_no, started_by, started_at, deadline_at, question_order)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type LnInsertAttemptParams struct {
+	ID            uuid.UUID   `json:"id"`
+	TenantID      uuid.UUID   `json:"tenant_id"`
+	QuizID        uuid.UUID   `json:"quiz_id"`
+	StudentID     uuid.UUID   `json:"student_id"`
+	AttemptNo     int16       `json:"attempt_no"`
+	StartedBy     *uuid.UUID  `json:"started_by"`
+	StartedAt     time.Time   `json:"started_at"`
+	DeadlineAt    time.Time   `json:"deadline_at"`
+	QuestionOrder []uuid.UUID `json:"question_order"`
+}
+
+func (q *Queries) LnInsertAttempt(ctx context.Context, arg LnInsertAttemptParams) error {
+	_, err := q.db.Exec(ctx, lnInsertAttempt,
+		arg.ID,
+		arg.TenantID,
+		arg.QuizID,
+		arg.StudentID,
+		arg.AttemptNo,
+		arg.StartedBy,
+		arg.StartedAt,
+		arg.DeadlineAt,
+		arg.QuestionOrder,
+	)
+	return err
+}
+
 const lnInsertHomework = `-- name: LnInsertHomework :exec
 INSERT INTO homework (id, tenant_id, branch_id, academic_year_id, section_id, subject_id, title, description,
                       assigned_on, due_at, max_marks, allow_late, status, published_at, attachments, created_by)
@@ -356,6 +688,303 @@ func (q *Queries) LnInsertHomework(ctx context.Context, arg LnInsertHomeworkPara
 		arg.CreatedBy,
 	)
 	return err
+}
+
+const lnInsertMaterial = `-- name: LnInsertMaterial :exec
+INSERT INTO study_materials (id, tenant_id, branch_id, academic_year_id, class_id, subject_id, title, description, kind,
+                             file_id, url, body, published, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+        $10, $11, $12, $13, $14)
+`
+
+type LnInsertMaterialParams struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	ClassID        uuid.UUID  `json:"class_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	Title          string     `json:"title"`
+	Description    *string    `json:"description"`
+	Kind           string     `json:"kind"`
+	FileID         *uuid.UUID `json:"file_id"`
+	Url            *string    `json:"url"`
+	Body           *string    `json:"body"`
+	Published      bool       `json:"published"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) LnInsertMaterial(ctx context.Context, arg LnInsertMaterialParams) error {
+	_, err := q.db.Exec(ctx, lnInsertMaterial,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.ClassID,
+		arg.SubjectID,
+		arg.Title,
+		arg.Description,
+		arg.Kind,
+		arg.FileID,
+		arg.Url,
+		arg.Body,
+		arg.Published,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const lnInsertQuestion = `-- name: LnInsertQuestion :exec
+INSERT INTO quiz_questions (id, tenant_id, quiz_id, sort, kind, prompt, options, answer, marks)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type LnInsertQuestionParams struct {
+	ID       uuid.UUID `json:"id"`
+	TenantID uuid.UUID `json:"tenant_id"`
+	QuizID   uuid.UUID `json:"quiz_id"`
+	Sort     int16     `json:"sort"`
+	Kind     string    `json:"kind"`
+	Prompt   string    `json:"prompt"`
+	Options  []byte    `json:"options"`
+	Answer   []byte    `json:"answer"`
+	Marks    int16     `json:"marks"`
+}
+
+func (q *Queries) LnInsertQuestion(ctx context.Context, arg LnInsertQuestionParams) error {
+	_, err := q.db.Exec(ctx, lnInsertQuestion,
+		arg.ID,
+		arg.TenantID,
+		arg.QuizID,
+		arg.Sort,
+		arg.Kind,
+		arg.Prompt,
+		arg.Options,
+		arg.Answer,
+		arg.Marks,
+	)
+	return err
+}
+
+const lnInsertQuiz = `-- name: LnInsertQuiz :exec
+INSERT INTO quizzes (id, tenant_id, branch_id, academic_year_id, section_id, subject_id, title, instructions, opens_at,
+                     closes_at, duration_min, max_attempts, shuffle, status, published_at, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+        $10, $11, $12, $13, $14, $15, $16)
+`
+
+type LnInsertQuizParams struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	SectionID      uuid.UUID  `json:"section_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	Title          string     `json:"title"`
+	Instructions   *string    `json:"instructions"`
+	OpensAt        time.Time  `json:"opens_at"`
+	ClosesAt       time.Time  `json:"closes_at"`
+	DurationMin    *int16     `json:"duration_min"`
+	MaxAttempts    int16      `json:"max_attempts"`
+	Shuffle        bool       `json:"shuffle"`
+	Status         string     `json:"status"`
+	PublishedAt    *time.Time `json:"published_at"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) LnInsertQuiz(ctx context.Context, arg LnInsertQuizParams) error {
+	_, err := q.db.Exec(ctx, lnInsertQuiz,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.SectionID,
+		arg.SubjectID,
+		arg.Title,
+		arg.Instructions,
+		arg.OpensAt,
+		arg.ClosesAt,
+		arg.DurationMin,
+		arg.MaxAttempts,
+		arg.Shuffle,
+		arg.Status,
+		arg.PublishedAt,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const lnMaterial = `-- name: LnMaterial :one
+SELECT m.id, m.tenant_id, m.branch_id, m.academic_year_id, m.class_id, m.subject_id, m.title, m.description, m.kind, m.file_id, m.url, m.body, m.published, m.created_by, m.created_at, m.updated_at, c.name AS class_name, sj.name AS subject_name, COALESCE(u.full_name, '')::text AS created_by_name,
+       f.file_name, f.mime, f.size_bytes
+FROM study_materials m
+JOIN classes c ON c.id = m.class_id
+JOIN subjects sj ON sj.id = m.subject_id
+LEFT JOIN users u ON u.id = m.created_by
+LEFT JOIN files f ON f.id = m.file_id
+WHERE m.tenant_id = $1 AND m.id = $2
+`
+
+type LnMaterialParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type LnMaterialRow struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	ClassID        uuid.UUID  `json:"class_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	Title          string     `json:"title"`
+	Description    *string    `json:"description"`
+	Kind           string     `json:"kind"`
+	FileID         *uuid.UUID `json:"file_id"`
+	Url            *string    `json:"url"`
+	Body           *string    `json:"body"`
+	Published      bool       `json:"published"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	ClassName      string     `json:"class_name"`
+	SubjectName    string     `json:"subject_name"`
+	CreatedByName  string     `json:"created_by_name"`
+	FileName       *string    `json:"file_name"`
+	Mime           *string    `json:"mime"`
+	SizeBytes      *int64     `json:"size_bytes"`
+}
+
+func (q *Queries) LnMaterial(ctx context.Context, arg LnMaterialParams) (LnMaterialRow, error) {
+	row := q.db.QueryRow(ctx, lnMaterial, arg.TenantID, arg.ID)
+	var i LnMaterialRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.BranchID,
+		&i.AcademicYearID,
+		&i.ClassID,
+		&i.SubjectID,
+		&i.Title,
+		&i.Description,
+		&i.Kind,
+		&i.FileID,
+		&i.Url,
+		&i.Body,
+		&i.Published,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ClassName,
+		&i.SubjectName,
+		&i.CreatedByName,
+		&i.FileName,
+		&i.Mime,
+		&i.SizeBytes,
+	)
+	return i, err
+}
+
+const lnMaterialList = `-- name: LnMaterialList :many
+SELECT m.id, m.branch_id, m.class_id, c.name AS class_name, m.subject_id, sj.name AS subject_name, m.title, m.description,
+       m.kind, m.published, m.created_at, COALESCE(u.full_name, '')::text AS created_by_name, m.url,
+       m.file_id, f.file_name, f.mime, f.size_bytes
+FROM study_materials m
+JOIN classes c ON c.id = m.class_id
+JOIN subjects sj ON sj.id = m.subject_id
+LEFT JOIN users u ON u.id = m.created_by
+LEFT JOIN files f ON f.id = m.file_id
+WHERE m.tenant_id = $1
+  AND ($2::uuid[] IS NULL OR m.branch_id = ANY($2::uuid[]))
+  AND ($3::uuid IS NULL OR m.class_id = $3::uuid)
+  AND ($4::uuid IS NULL OR m.subject_id = $4::uuid)
+  AND ($5::uuid IS NULL OR m.created_by = $5::uuid
+       OR EXISTS (SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+                  JOIN sections s ON s.id = ta.section_id
+                  WHERE s.class_id = m.class_id AND ta.subject_id = m.subject_id
+                    AND e.user_id = $5::uuid AND e.deleted_at IS NULL))
+  AND ($6::timestamptz IS NULL OR (m.created_at, m.id) < ($6::timestamptz, $7::uuid))
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $8
+`
+
+type LnMaterialListParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+	ClassID   *uuid.UUID  `json:"class_id"`
+	SubjectID *uuid.UUID  `json:"subject_id"`
+	TeacherID *uuid.UUID  `json:"teacher_id"`
+	CursorAt  *time.Time  `json:"cursor_at"`
+	CursorID  *uuid.UUID  `json:"cursor_id"`
+	Lim       int32       `json:"lim"`
+}
+
+type LnMaterialListRow struct {
+	ID            uuid.UUID  `json:"id"`
+	BranchID      uuid.UUID  `json:"branch_id"`
+	ClassID       uuid.UUID  `json:"class_id"`
+	ClassName     string     `json:"class_name"`
+	SubjectID     uuid.UUID  `json:"subject_id"`
+	SubjectName   string     `json:"subject_name"`
+	Title         string     `json:"title"`
+	Description   *string    `json:"description"`
+	Kind          string     `json:"kind"`
+	Published     bool       `json:"published"`
+	CreatedAt     time.Time  `json:"created_at"`
+	CreatedByName string     `json:"created_by_name"`
+	Url           *string    `json:"url"`
+	FileID        *uuid.UUID `json:"file_id"`
+	FileName      *string    `json:"file_name"`
+	Mime          *string    `json:"mime"`
+	SizeBytes     *int64     `json:"size_bytes"`
+}
+
+// Newest first. teacher_id limits to materials of class subjects they teach, or that they added.
+func (q *Queries) LnMaterialList(ctx context.Context, arg LnMaterialListParams) ([]LnMaterialListRow, error) {
+	rows, err := q.db.Query(ctx, lnMaterialList,
+		arg.TenantID,
+		arg.BranchIds,
+		arg.ClassID,
+		arg.SubjectID,
+		arg.TeacherID,
+		arg.CursorAt,
+		arg.CursorID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LnMaterialListRow{}
+	for rows.Next() {
+		var i LnMaterialListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.ClassID,
+			&i.ClassName,
+			&i.SubjectID,
+			&i.SubjectName,
+			&i.Title,
+			&i.Description,
+			&i.Kind,
+			&i.Published,
+			&i.CreatedAt,
+			&i.CreatedByName,
+			&i.Url,
+			&i.FileID,
+			&i.FileName,
+			&i.Mime,
+			&i.SizeBytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lnMyChildren = `-- name: LnMyChildren :many
@@ -489,6 +1118,168 @@ func (q *Queries) LnMyHomework(ctx context.Context, arg LnMyHomeworkParams) ([]L
 	return items, nil
 }
 
+const lnMyMaterials = `-- name: LnMyMaterials :many
+SELECT m.id, m.subject_id, sj.name AS subject_name, m.title, m.description, m.kind, m.url, m.body, m.created_at,
+       f.file_name, f.mime, f.size_bytes, m.file_id
+FROM study_materials m
+JOIN subjects sj ON sj.id = m.subject_id
+LEFT JOIN files f ON f.id = m.file_id
+WHERE m.tenant_id = $1 AND m.class_id = $2 AND m.published
+  AND ($3::uuid IS NULL OR m.subject_id = $3::uuid)
+  AND ($4::timestamptz IS NULL OR (m.created_at, m.id) < ($4::timestamptz, $5::uuid))
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $6
+`
+
+type LnMyMaterialsParams struct {
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	ClassID   uuid.UUID  `json:"class_id"`
+	SubjectID *uuid.UUID `json:"subject_id"`
+	CursorAt  *time.Time `json:"cursor_at"`
+	CursorID  *uuid.UUID `json:"cursor_id"`
+	Lim       int32      `json:"lim"`
+}
+
+type LnMyMaterialsRow struct {
+	ID          uuid.UUID  `json:"id"`
+	SubjectID   uuid.UUID  `json:"subject_id"`
+	SubjectName string     `json:"subject_name"`
+	Title       string     `json:"title"`
+	Description *string    `json:"description"`
+	Kind        string     `json:"kind"`
+	Url         *string    `json:"url"`
+	Body        *string    `json:"body"`
+	CreatedAt   time.Time  `json:"created_at"`
+	FileName    *string    `json:"file_name"`
+	Mime        *string    `json:"mime"`
+	SizeBytes   *int64     `json:"size_bytes"`
+	FileID      *uuid.UUID `json:"file_id"`
+}
+
+// Published materials of a class, optionally one subject, newest first.
+func (q *Queries) LnMyMaterials(ctx context.Context, arg LnMyMaterialsParams) ([]LnMyMaterialsRow, error) {
+	rows, err := q.db.Query(ctx, lnMyMaterials,
+		arg.TenantID,
+		arg.ClassID,
+		arg.SubjectID,
+		arg.CursorAt,
+		arg.CursorID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LnMyMaterialsRow{}
+	for rows.Next() {
+		var i LnMyMaterialsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubjectID,
+			&i.SubjectName,
+			&i.Title,
+			&i.Description,
+			&i.Kind,
+			&i.Url,
+			&i.Body,
+			&i.CreatedAt,
+			&i.FileName,
+			&i.Mime,
+			&i.SizeBytes,
+			&i.FileID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lnMyQuizzes = `-- name: LnMyQuizzes :many
+SELECT z.id, z.subject_id, sj.name AS subject_name, z.title, z.opens_at, z.closes_at, z.duration_min, z.max_attempts,
+       z.total_marks, (SELECT count(*) FROM quiz_questions qq WHERE qq.quiz_id = z.id)::int AS question_count,
+       (SELECT count(*) FROM quiz_attempts a WHERE a.quiz_id = z.id AND a.student_id = $1)::int AS attempts,
+       COALESCE((SELECT max(a.score) FROM quiz_attempts a WHERE a.quiz_id = z.id AND a.student_id = $1), -1)::smallint AS best_score,
+       EXISTS (SELECT 1 FROM quiz_attempts a WHERE a.quiz_id = z.id AND a.student_id = $1
+               AND a.submitted_at IS NULL)::bool AS in_progress
+FROM quizzes z
+JOIN subjects sj ON sj.id = z.subject_id
+WHERE z.tenant_id = $2 AND z.section_id = $3 AND z.status = 'published'
+  AND ($4::timestamptz IS NULL OR (z.opens_at, z.id) < ($4::timestamptz, $5::uuid))
+ORDER BY z.opens_at DESC, z.id DESC
+LIMIT $6
+`
+
+type LnMyQuizzesParams struct {
+	StudentID uuid.UUID  `json:"student_id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	SectionID uuid.UUID  `json:"section_id"`
+	CursorAt  *time.Time `json:"cursor_at"`
+	CursorID  *uuid.UUID `json:"cursor_id"`
+	Lim       int32      `json:"lim"`
+}
+
+type LnMyQuizzesRow struct {
+	ID            uuid.UUID `json:"id"`
+	SubjectID     uuid.UUID `json:"subject_id"`
+	SubjectName   string    `json:"subject_name"`
+	Title         string    `json:"title"`
+	OpensAt       time.Time `json:"opens_at"`
+	ClosesAt      time.Time `json:"closes_at"`
+	DurationMin   *int16    `json:"duration_min"`
+	MaxAttempts   int16     `json:"max_attempts"`
+	TotalMarks    int16     `json:"total_marks"`
+	QuestionCount int32     `json:"question_count"`
+	Attempts      int32     `json:"attempts"`
+	BestScore     int16     `json:"best_score"`
+	InProgress    bool      `json:"in_progress"`
+}
+
+// Published quizzes of a section with the student's attempts summarised, latest opening first.
+func (q *Queries) LnMyQuizzes(ctx context.Context, arg LnMyQuizzesParams) ([]LnMyQuizzesRow, error) {
+	rows, err := q.db.Query(ctx, lnMyQuizzes,
+		arg.StudentID,
+		arg.TenantID,
+		arg.SectionID,
+		arg.CursorAt,
+		arg.CursorID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LnMyQuizzesRow{}
+	for rows.Next() {
+		var i LnMyQuizzesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubjectID,
+			&i.SubjectName,
+			&i.Title,
+			&i.OpensAt,
+			&i.ClosesAt,
+			&i.DurationMin,
+			&i.MaxAttempts,
+			&i.TotalMarks,
+			&i.QuestionCount,
+			&i.Attempts,
+			&i.BestScore,
+			&i.InProgress,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lnPublishHomework = `-- name: LnPublishHomework :exec
 UPDATE homework SET status = 'published', published_at = now() WHERE tenant_id = $1 AND id = $2
 `
@@ -501,6 +1292,360 @@ type LnPublishHomeworkParams struct {
 func (q *Queries) LnPublishHomework(ctx context.Context, arg LnPublishHomeworkParams) error {
 	_, err := q.db.Exec(ctx, lnPublishHomework, arg.TenantID, arg.ID)
 	return err
+}
+
+const lnPublishQuiz = `-- name: LnPublishQuiz :exec
+UPDATE quizzes SET status = 'published', published_at = now() WHERE tenant_id = $1 AND id = $2
+`
+
+type LnPublishQuizParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LnPublishQuiz(ctx context.Context, arg LnPublishQuizParams) error {
+	_, err := q.db.Exec(ctx, lnPublishQuiz, arg.TenantID, arg.ID)
+	return err
+}
+
+const lnQuestions = `-- name: LnQuestions :many
+SELECT id, sort, kind, prompt, options, answer, marks FROM quiz_questions
+WHERE tenant_id = $1 AND quiz_id = $2 ORDER BY sort
+`
+
+type LnQuestionsParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	QuizID   uuid.UUID `json:"quiz_id"`
+}
+
+type LnQuestionsRow struct {
+	ID      uuid.UUID `json:"id"`
+	Sort    int16     `json:"sort"`
+	Kind    string    `json:"kind"`
+	Prompt  string    `json:"prompt"`
+	Options []byte    `json:"options"`
+	Answer  []byte    `json:"answer"`
+	Marks   int16     `json:"marks"`
+}
+
+func (q *Queries) LnQuestions(ctx context.Context, arg LnQuestionsParams) ([]LnQuestionsRow, error) {
+	rows, err := q.db.Query(ctx, lnQuestions, arg.TenantID, arg.QuizID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LnQuestionsRow{}
+	for rows.Next() {
+		var i LnQuestionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sort,
+			&i.Kind,
+			&i.Prompt,
+			&i.Options,
+			&i.Answer,
+			&i.Marks,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lnQuiz = `-- name: LnQuiz :one
+SELECT z.id, z.tenant_id, z.branch_id, z.academic_year_id, z.section_id, z.subject_id, z.title, z.instructions, z.opens_at, z.closes_at, z.duration_min, z.max_attempts, z.shuffle, z.status, z.published_at, z.total_marks, z.created_by, z.created_at, z.updated_at, s.name AS section_name, c.name AS class_name, sj.name AS subject_name, b.name AS branch_name,
+       COALESCE(u.full_name, '')::text AS created_by_name,
+       (SELECT count(*) FROM quiz_questions qq WHERE qq.quiz_id = z.id)::int AS question_count,
+       (SELECT count(*) FROM quiz_attempts a WHERE a.quiz_id = z.id)::int AS attempt_count
+FROM quizzes z
+JOIN sections s ON s.id = z.section_id
+JOIN classes c ON c.id = s.class_id
+JOIN subjects sj ON sj.id = z.subject_id
+JOIN branches b ON b.id = z.branch_id
+LEFT JOIN users u ON u.id = z.created_by
+WHERE z.tenant_id = $1 AND z.id = $2
+`
+
+type LnQuizParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type LnQuizRow struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	SectionID      uuid.UUID  `json:"section_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	Title          string     `json:"title"`
+	Instructions   *string    `json:"instructions"`
+	OpensAt        time.Time  `json:"opens_at"`
+	ClosesAt       time.Time  `json:"closes_at"`
+	DurationMin    *int16     `json:"duration_min"`
+	MaxAttempts    int16      `json:"max_attempts"`
+	Shuffle        bool       `json:"shuffle"`
+	Status         string     `json:"status"`
+	PublishedAt    *time.Time `json:"published_at"`
+	TotalMarks     int16      `json:"total_marks"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	SectionName    string     `json:"section_name"`
+	ClassName      string     `json:"class_name"`
+	SubjectName    string     `json:"subject_name"`
+	BranchName     string     `json:"branch_name"`
+	CreatedByName  string     `json:"created_by_name"`
+	QuestionCount  int32      `json:"question_count"`
+	AttemptCount   int32      `json:"attempt_count"`
+}
+
+func (q *Queries) LnQuiz(ctx context.Context, arg LnQuizParams) (LnQuizRow, error) {
+	row := q.db.QueryRow(ctx, lnQuiz, arg.TenantID, arg.ID)
+	var i LnQuizRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.BranchID,
+		&i.AcademicYearID,
+		&i.SectionID,
+		&i.SubjectID,
+		&i.Title,
+		&i.Instructions,
+		&i.OpensAt,
+		&i.ClosesAt,
+		&i.DurationMin,
+		&i.MaxAttempts,
+		&i.Shuffle,
+		&i.Status,
+		&i.PublishedAt,
+		&i.TotalMarks,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SectionName,
+		&i.ClassName,
+		&i.SubjectName,
+		&i.BranchName,
+		&i.CreatedByName,
+		&i.QuestionCount,
+		&i.AttemptCount,
+	)
+	return i, err
+}
+
+const lnQuizAttempts = `-- name: LnQuizAttempts :many
+SELECT id, tenant_id, quiz_id, student_id, attempt_no, started_by, started_at, deadline_at, submitted_at, answers, score, question_order, created_at, updated_at FROM quiz_attempts WHERE tenant_id = $1 AND quiz_id = $2 ORDER BY student_id, attempt_no
+`
+
+type LnQuizAttemptsParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	QuizID   uuid.UUID `json:"quiz_id"`
+}
+
+func (q *Queries) LnQuizAttempts(ctx context.Context, arg LnQuizAttemptsParams) ([]QuizAttempt, error) {
+	rows, err := q.db.Query(ctx, lnQuizAttempts, arg.TenantID, arg.QuizID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []QuizAttempt{}
+	for rows.Next() {
+		var i QuizAttempt
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.QuizID,
+			&i.StudentID,
+			&i.AttemptNo,
+			&i.StartedBy,
+			&i.StartedAt,
+			&i.DeadlineAt,
+			&i.SubmittedAt,
+			&i.Answers,
+			&i.Score,
+			&i.QuestionOrder,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lnQuizList = `-- name: LnQuizList :many
+SELECT z.id, z.branch_id, z.section_id, s.name AS section_name, c.name AS class_name, z.subject_id, sj.name AS subject_name,
+       z.title, z.opens_at, z.closes_at, z.duration_min, z.max_attempts, z.status, z.total_marks,
+       (SELECT count(*) FROM quiz_questions qq WHERE qq.quiz_id = z.id)::int AS question_count,
+       (SELECT count(DISTINCT a.student_id) FROM quiz_attempts a WHERE a.quiz_id = z.id)::int AS taken_count,
+       (SELECT count(*) FROM enrollments en WHERE en.section_id = z.section_id AND en.status = 'active')::int AS student_count
+FROM quizzes z
+JOIN sections s ON s.id = z.section_id
+JOIN classes c ON c.id = s.class_id
+JOIN subjects sj ON sj.id = z.subject_id
+WHERE z.tenant_id = $1
+  AND ($2::uuid[] IS NULL OR z.branch_id = ANY($2::uuid[]))
+  AND ($3::uuid IS NULL OR z.section_id = $3::uuid)
+  AND ($4::uuid IS NULL OR z.subject_id = $4::uuid)
+  AND ($5::text IS NULL OR z.status = $5::text)
+  AND ($6::uuid IS NULL OR z.created_by = $6::uuid
+       OR EXISTS (SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+                  WHERE ta.section_id = z.section_id AND ta.subject_id = z.subject_id
+                    AND e.user_id = $6::uuid AND e.deleted_at IS NULL))
+  AND ($7::timestamptz IS NULL OR (z.opens_at, z.id) < ($7::timestamptz, $8::uuid))
+ORDER BY z.opens_at DESC, z.id DESC
+LIMIT $9
+`
+
+type LnQuizListParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+	SectionID *uuid.UUID  `json:"section_id"`
+	SubjectID *uuid.UUID  `json:"subject_id"`
+	Status    *string     `json:"status"`
+	TeacherID *uuid.UUID  `json:"teacher_id"`
+	CursorAt  *time.Time  `json:"cursor_at"`
+	CursorID  *uuid.UUID  `json:"cursor_id"`
+	Lim       int32       `json:"lim"`
+}
+
+type LnQuizListRow struct {
+	ID            uuid.UUID `json:"id"`
+	BranchID      uuid.UUID `json:"branch_id"`
+	SectionID     uuid.UUID `json:"section_id"`
+	SectionName   string    `json:"section_name"`
+	ClassName     string    `json:"class_name"`
+	SubjectID     uuid.UUID `json:"subject_id"`
+	SubjectName   string    `json:"subject_name"`
+	Title         string    `json:"title"`
+	OpensAt       time.Time `json:"opens_at"`
+	ClosesAt      time.Time `json:"closes_at"`
+	DurationMin   *int16    `json:"duration_min"`
+	MaxAttempts   int16     `json:"max_attempts"`
+	Status        string    `json:"status"`
+	TotalMarks    int16     `json:"total_marks"`
+	QuestionCount int32     `json:"question_count"`
+	TakenCount    int32     `json:"taken_count"`
+	StudentCount  int32     `json:"student_count"`
+}
+
+func (q *Queries) LnQuizList(ctx context.Context, arg LnQuizListParams) ([]LnQuizListRow, error) {
+	rows, err := q.db.Query(ctx, lnQuizList,
+		arg.TenantID,
+		arg.BranchIds,
+		arg.SectionID,
+		arg.SubjectID,
+		arg.Status,
+		arg.TeacherID,
+		arg.CursorAt,
+		arg.CursorID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LnQuizListRow{}
+	for rows.Next() {
+		var i LnQuizListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.SectionID,
+			&i.SectionName,
+			&i.ClassName,
+			&i.SubjectID,
+			&i.SubjectName,
+			&i.Title,
+			&i.OpensAt,
+			&i.ClosesAt,
+			&i.DurationMin,
+			&i.MaxAttempts,
+			&i.Status,
+			&i.TotalMarks,
+			&i.QuestionCount,
+			&i.TakenCount,
+			&i.StudentCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lnQuizRoster = `-- name: LnQuizRoster :many
+SELECT st.id AS student_id, st.admission_no, st.full_name, COALESCE(en.roll_no, '')::text AS roll_no,
+       count(a.id)::int AS attempts,
+       COALESCE(max(a.score), -1)::smallint AS best_score, -- -1: none
+       COALESCE(max(a.submitted_at), 'epoch')::timestamptz AS last_submitted_at, -- epoch: none
+       bool_or(a.id IS NOT NULL AND a.submitted_at IS NULL)::bool AS in_progress
+FROM students st
+LEFT JOIN enrollments en ON en.student_id = st.id AND en.section_id = $1 AND en.status = 'active'
+LEFT JOIN quiz_attempts a ON a.quiz_id = $2 AND a.student_id = st.id
+WHERE st.tenant_id = $3 AND st.deleted_at IS NULL
+  AND (en.id IS NOT NULL OR EXISTS (SELECT 1 FROM quiz_attempts x WHERE x.quiz_id = $2 AND x.student_id = st.id))
+GROUP BY st.id, st.admission_no, st.full_name, en.roll_no
+ORDER BY en.roll_no NULLS LAST, st.full_name
+`
+
+type LnQuizRosterParams struct {
+	SectionID *uuid.UUID `json:"section_id"`
+	QuizID    uuid.UUID  `json:"quiz_id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+}
+
+type LnQuizRosterRow struct {
+	StudentID       uuid.UUID `json:"student_id"`
+	AdmissionNo     string    `json:"admission_no"`
+	FullName        string    `json:"full_name"`
+	RollNo          string    `json:"roll_no"`
+	Attempts        int32     `json:"attempts"`
+	BestScore       int16     `json:"best_score"`
+	LastSubmittedAt time.Time `json:"last_submitted_at"`
+	InProgress      bool      `json:"in_progress"`
+}
+
+// Students in the section, plus anyone who attempted, with their attempts summarised.
+func (q *Queries) LnQuizRoster(ctx context.Context, arg LnQuizRosterParams) ([]LnQuizRosterRow, error) {
+	rows, err := q.db.Query(ctx, lnQuizRoster, arg.SectionID, arg.QuizID, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LnQuizRosterRow{}
+	for rows.Next() {
+		var i LnQuizRosterRow
+		if err := rows.Scan(
+			&i.StudentID,
+			&i.AdmissionNo,
+			&i.FullName,
+			&i.RollNo,
+			&i.Attempts,
+			&i.BestScore,
+			&i.LastSubmittedAt,
+			&i.InProgress,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lnReview = `-- name: LnReview :exec
@@ -603,6 +1748,21 @@ func (q *Queries) LnRoster(ctx context.Context, arg LnRosterParams) ([]LnRosterR
 	return items, nil
 }
 
+const lnSaveAnswers = `-- name: LnSaveAnswers :exec
+UPDATE quiz_attempts SET answers = $1 WHERE tenant_id = $2 AND id = $3 AND submitted_at IS NULL
+`
+
+type LnSaveAnswersParams struct {
+	Answers  []byte    `json:"answers"`
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LnSaveAnswers(ctx context.Context, arg LnSaveAnswersParams) error {
+	_, err := q.db.Exec(ctx, lnSaveAnswers, arg.Answers, arg.TenantID, arg.ID)
+	return err
+}
+
 const lnSaveSubmission = `-- name: LnSaveSubmission :exec
 INSERT INTO homework_submissions (id, tenant_id, homework_id, student_id, status, submitted_at, submitted_by,
                                   content, attachments, late)
@@ -681,6 +1841,37 @@ func (q *Queries) LnSection(ctx context.Context, arg LnSectionParams) (LnSection
 		&i.YearStatus,
 	)
 	return i, err
+}
+
+const lnSetQuizTotal = `-- name: LnSetQuizTotal :exec
+UPDATE quizzes z SET total_marks = (SELECT COALESCE(sum(qq.marks), 0) FROM quiz_questions qq WHERE qq.quiz_id = z.id)
+WHERE z.tenant_id = $1 AND z.id = $2
+`
+
+type LnSetQuizTotalParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LnSetQuizTotal(ctx context.Context, arg LnSetQuizTotalParams) error {
+	_, err := q.db.Exec(ctx, lnSetQuizTotal, arg.TenantID, arg.ID)
+	return err
+}
+
+const lnStudentClass = `-- name: LnStudentClass :one
+SELECT s.class_id FROM sections s WHERE s.tenant_id = $1 AND s.id = $2
+`
+
+type LnStudentClassParams struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	SectionID uuid.UUID `json:"section_id"`
+}
+
+func (q *Queries) LnStudentClass(ctx context.Context, arg LnStudentClassParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lnStudentClass, arg.TenantID, arg.SectionID)
+	var class_id uuid.UUID
+	err := row.Scan(&class_id)
+	return class_id, err
 }
 
 const lnSubmission = `-- name: LnSubmission :one
@@ -820,6 +2011,33 @@ func (q *Queries) LnTeaches(ctx context.Context, arg LnTeachesParams) (bool, err
 	return column_1, err
 }
 
+const lnTeachesClass = `-- name: LnTeachesClass :one
+SELECT EXISTS (SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+               JOIN sections s ON s.id = ta.section_id
+               WHERE ta.tenant_id = $1 AND s.class_id = $2 AND ta.subject_id = $3
+                 AND e.user_id = $4 AND e.deleted_at IS NULL)::bool
+`
+
+type LnTeachesClassParams struct {
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	ClassID   uuid.UUID  `json:"class_id"`
+	SubjectID uuid.UUID  `json:"subject_id"`
+	UserID    *uuid.UUID `json:"user_id"`
+}
+
+// Whether the user teaches the subject in any section of the class.
+func (q *Queries) LnTeachesClass(ctx context.Context, arg LnTeachesClassParams) (bool, error) {
+	row := q.db.QueryRow(ctx, lnTeachesClass,
+		arg.TenantID,
+		arg.ClassID,
+		arg.SubjectID,
+		arg.UserID,
+	)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const lnTenantZone = `-- name: LnTenantZone :one
 SELECT timezone FROM tenants WHERE id = $1
 `
@@ -868,6 +2086,81 @@ func (q *Queries) LnUpdateHomework(ctx context.Context, arg LnUpdateHomeworkPara
 		arg.MaxMarks,
 		arg.AllowLate,
 		arg.Attachments,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const lnUpdateMaterial = `-- name: LnUpdateMaterial :exec
+UPDATE study_materials SET title = $1, description = $2, kind = $3, file_id = $4,
+    url = $5, body = $6, published = $7
+WHERE tenant_id = $8 AND id = $9
+`
+
+type LnUpdateMaterialParams struct {
+	Title       string     `json:"title"`
+	Description *string    `json:"description"`
+	Kind        string     `json:"kind"`
+	FileID      *uuid.UUID `json:"file_id"`
+	Url         *string    `json:"url"`
+	Body        *string    `json:"body"`
+	Published   bool       `json:"published"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
+	ID          uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) LnUpdateMaterial(ctx context.Context, arg LnUpdateMaterialParams) error {
+	_, err := q.db.Exec(ctx, lnUpdateMaterial,
+		arg.Title,
+		arg.Description,
+		arg.Kind,
+		arg.FileID,
+		arg.Url,
+		arg.Body,
+		arg.Published,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const lnUpdateQuiz = `-- name: LnUpdateQuiz :exec
+UPDATE quizzes SET section_id = $1, subject_id = $2, branch_id = $3,
+    academic_year_id = $4, title = $5, instructions = $6, opens_at = $7,
+    closes_at = $8, duration_min = $9, max_attempts = $10, shuffle = $11
+WHERE tenant_id = $12 AND id = $13
+`
+
+type LnUpdateQuizParams struct {
+	SectionID      uuid.UUID `json:"section_id"`
+	SubjectID      uuid.UUID `json:"subject_id"`
+	BranchID       uuid.UUID `json:"branch_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+	Title          string    `json:"title"`
+	Instructions   *string   `json:"instructions"`
+	OpensAt        time.Time `json:"opens_at"`
+	ClosesAt       time.Time `json:"closes_at"`
+	DurationMin    *int16    `json:"duration_min"`
+	MaxAttempts    int16     `json:"max_attempts"`
+	Shuffle        bool      `json:"shuffle"`
+	TenantID       uuid.UUID `json:"tenant_id"`
+	ID             uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LnUpdateQuiz(ctx context.Context, arg LnUpdateQuizParams) error {
+	_, err := q.db.Exec(ctx, lnUpdateQuiz,
+		arg.SectionID,
+		arg.SubjectID,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.Title,
+		arg.Instructions,
+		arg.OpensAt,
+		arg.ClosesAt,
+		arg.DurationMin,
+		arg.MaxAttempts,
+		arg.Shuffle,
 		arg.TenantID,
 		arg.ID,
 	)

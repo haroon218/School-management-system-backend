@@ -402,7 +402,7 @@ type Querier interface {
 	// M07 Fees & Billing.
 	// ── Lookups in other modules' tables (read-only, D022) ─────────────────
 	FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow, error)
-	// A file attached to a student, applicant or employee document, a contract, a notice or homework, or used as the school logo, can't be deleted from here.
+	// A file attached to a student, applicant or employee document, a contract, a notice, homework or a study material, or used as the school logo, can't be deleted from here.
 	FileReferenced(ctx context.Context, arg FileReferencedParams) (bool, error)
 	FinishImportStep(ctx context.Context, arg FinishImportStepParams) error
 	FinishInvoiceBatch(ctx context.Context, arg FinishInvoiceBatchParams) error
@@ -669,35 +669,73 @@ type Querier interface {
 	ListYearSections(ctx context.Context, arg ListYearSectionsParams) ([]ListYearSectionsRow, error)
 	// ── Invoices ───────────────────────────────────────────────────────────
 	LiveInvoiceExists(ctx context.Context, arg LiveInvoiceExistsParams) (bool, error)
+	LnAttempt(ctx context.Context, arg LnAttemptParams) (QuizAttempt, error)
+	LnAttempts(ctx context.Context, arg LnAttemptsParams) ([]QuizAttempt, error)
 	// The subject's name when it is taught in the class that year.
 	LnClassSubject(ctx context.Context, arg LnClassSubjectParams) (string, error)
+	// A class with the subject taught in its active year.
+	LnClassTarget(ctx context.Context, arg LnClassTargetParams) (LnClassTargetRow, error)
+	// M11 Study materials and quizzes (3.11, D057).
+	// Section subjects of active years the caller may add content for: all (user_id = NULL) or those they teach.
+	LnContentTargets(ctx context.Context, arg LnContentTargetsParams) ([]LnContentTargetsRow, error)
 	LnDeleteHomework(ctx context.Context, arg LnDeleteHomeworkParams) error
+	LnDeleteMaterial(ctx context.Context, arg LnDeleteMaterialParams) error
+	LnDeleteQuestions(ctx context.Context, arg LnDeleteQuestionsParams) error
+	LnDeleteQuiz(ctx context.Context, arg LnDeleteQuizParams) error
+	// Unsubmitted attempts whose time ran out, of one quiz or one student.
+	LnExpiredAttempts(ctx context.Context, arg LnExpiredAttemptsParams) ([]QuizAttempt, error)
 	LnFiles(ctx context.Context, arg LnFilesParams) ([]LnFilesRow, error)
+	LnFinishAttempt(ctx context.Context, arg LnFinishAttemptParams) error
 	LnHomework(ctx context.Context, arg LnHomeworkParams) (LnHomeworkRow, error)
 	// Newest due first. teacher_id (a user) limits to homework for sections/subjects they teach or set.
 	LnHomeworkList(ctx context.Context, arg LnHomeworkListParams) ([]LnHomeworkListRow, error)
 	LnInSection(ctx context.Context, arg LnInSectionParams) (bool, error)
+	LnInsertAttempt(ctx context.Context, arg LnInsertAttemptParams) error
 	LnInsertHomework(ctx context.Context, arg LnInsertHomeworkParams) error
+	LnInsertMaterial(ctx context.Context, arg LnInsertMaterialParams) error
+	LnInsertQuestion(ctx context.Context, arg LnInsertQuestionParams) error
+	LnInsertQuiz(ctx context.Context, arg LnInsertQuizParams) error
+	LnMaterial(ctx context.Context, arg LnMaterialParams) (LnMaterialRow, error)
+	// Newest first. teacher_id limits to materials of class subjects they teach, or that they added.
+	LnMaterialList(ctx context.Context, arg LnMaterialListParams) ([]LnMaterialListRow, error)
 	// The students a portal user is an active guardian of, with their current section.
 	LnMyChildren(ctx context.Context, arg LnMyChildrenParams) ([]LnMyChildrenRow, error)
 	// Published homework of a section with the student's submission, newest due first.
 	LnMyHomework(ctx context.Context, arg LnMyHomeworkParams) ([]LnMyHomeworkRow, error)
+	// Published materials of a class, optionally one subject, newest first.
+	LnMyMaterials(ctx context.Context, arg LnMyMaterialsParams) ([]LnMyMaterialsRow, error)
+	// Published quizzes of a section with the student's attempts summarised, latest opening first.
+	LnMyQuizzes(ctx context.Context, arg LnMyQuizzesParams) ([]LnMyQuizzesRow, error)
 	LnPublishHomework(ctx context.Context, arg LnPublishHomeworkParams) error
+	LnPublishQuiz(ctx context.Context, arg LnPublishQuizParams) error
+	LnQuestions(ctx context.Context, arg LnQuestionsParams) ([]LnQuestionsRow, error)
+	LnQuiz(ctx context.Context, arg LnQuizParams) (LnQuizRow, error)
+	LnQuizAttempts(ctx context.Context, arg LnQuizAttemptsParams) ([]QuizAttempt, error)
+	LnQuizList(ctx context.Context, arg LnQuizListParams) ([]LnQuizListRow, error)
+	// Students in the section, plus anyone who attempted, with their attempts summarised.
+	LnQuizRoster(ctx context.Context, arg LnQuizRosterParams) ([]LnQuizRosterRow, error)
 	LnReview(ctx context.Context, arg LnReviewParams) error
 	// Students currently in the section, plus anyone who already has a submission, with their submission.
 	LnRoster(ctx context.Context, arg LnRosterParams) ([]LnRosterRow, error)
+	LnSaveAnswers(ctx context.Context, arg LnSaveAnswersParams) error
 	// A new or replaced submission (a resubmission clears any earlier grade).
 	LnSaveSubmission(ctx context.Context, arg LnSaveSubmissionParams) error
 	// M11 Homework (3.10, D056).
 	LnSection(ctx context.Context, arg LnSectionParams) (LnSectionRow, error)
+	LnSetQuizTotal(ctx context.Context, arg LnSetQuizTotalParams) error
+	LnStudentClass(ctx context.Context, arg LnStudentClassParams) (uuid.UUID, error)
 	LnSubmission(ctx context.Context, arg LnSubmissionParams) (HomeworkSubmission, error)
 	LnSubmissionCount(ctx context.Context, arg LnSubmissionCountParams) (int32, error)
 	// Section subjects of active years the caller may set homework for: all of them (user_id = NULL) or those they teach.
 	LnTargets(ctx context.Context, arg LnTargetsParams) ([]LnTargetsRow, error)
 	// Whether the user is a subject teacher (primary or assistant) of the section for the subject.
 	LnTeaches(ctx context.Context, arg LnTeachesParams) (bool, error)
+	// Whether the user teaches the subject in any section of the class.
+	LnTeachesClass(ctx context.Context, arg LnTeachesClassParams) (bool, error)
 	LnTenantZone(ctx context.Context, id uuid.UUID) (string, error)
 	LnUpdateHomework(ctx context.Context, arg LnUpdateHomeworkParams) error
+	LnUpdateMaterial(ctx context.Context, arg LnUpdateMaterialParams) error
+	LnUpdateQuiz(ctx context.Context, arg LnUpdateQuizParams) error
 	LockInvoices(ctx context.Context, arg LockInvoicesParams) error
 	MarkFileReady(ctx context.Context, arg MarkFileReadyParams) (int64, error)
 	// Moves an import from one status to the next; 0 rows means it wasn't in `from` (a concurrent or stale request).
