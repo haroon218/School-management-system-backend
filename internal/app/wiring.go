@@ -28,6 +28,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/modules/school"
 	"github.com/haroon218/school-management-system-backend/internal/modules/students"
 	"github.com/haroon218/school-management-system-backend/internal/modules/timetable"
+	"github.com/haroon218/school-management-system-backend/internal/modules/welfare"
 )
 
 // identityAdapter lets platform (sign-up) use IAM without importing it.
@@ -114,6 +115,13 @@ func (a notifyAdapter) PayslipsReady(ctx context.Context, tx pgx.Tx, tenantID uu
 // notifyAdapter lets Attendance and Exams raise guardian notifications through Communication.
 type notifyAdapter struct{ *comms.Service }
 
+// IncidentReported tells a student's guardians about a discipline incident (D066).
+func (a notifyAdapter) IncidentReported(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, n welfare.IncidentNotice) error {
+	return a.NotifyGuardians(ctx, tx, tenantID, comms.EventIncident, []comms.GuardianAlert{{StudentID: n.StudentID,
+		Ref: n.IncidentID.String(), Link: "/behaviour/my", Vars: map[string]string{"incident.date": n.Date,
+			"incident.category": n.Category, "incident.severity": n.Severity, "incident.summary": n.Summary}}})
+}
+
 func (a notifyAdapter) StudentsAbsent(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, absences []attendance.AbsenceAlert) error {
 	alerts := make([]comms.GuardianAlert, len(absences))
 	for i, ab := range absences {
@@ -160,6 +168,7 @@ var (
 	_ attendance.Notifier = notifyAdapter{}
 	_ exams.Notifier      = notifyAdapter{}
 	_ fees.Notifier       = notifyAdapter{}
+	_ welfare.Notifier    = notifyAdapter{}
 )
 
 // portalAdapter lets Students give guardians parent-portal access through IAM.

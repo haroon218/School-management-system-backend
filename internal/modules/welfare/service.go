@@ -18,10 +18,11 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
 )
 
-// Service is student welfare.
+// Service is student welfare: health (D065), discipline and behaviour points (D066).
 type Service struct {
-	db    *pgxpool.Pool
-	clock clock.Clock
+	db     *pgxpool.Pool
+	clock  clock.Clock
+	notify Notifier
 }
 
 func (s *Service) tx(ctx context.Context, p *auth.Principal, fn func(context.Context, pgx.Tx, *sqlc.Queries) error) error {

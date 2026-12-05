@@ -163,4 +163,9 @@ var Catalog = []Def{
 	{Code: "welfare.health.view", Module: "welfare", Description: "See students' medical profiles, vaccinations and infirmary visits"},
 	{Code: "welfare.health.manage", Module: "welfare", Description: "Edit medical profiles and vaccination records"},
 	{Code: "welfare.infirmary.record", Module: "welfare", Description: "Record infirmary visits"},
+	// M21 Discipline & behaviour (4.8)
+	{Code: "welfare.discipline.view", Module: "welfare", Description: "See discipline incidents and the actions taken"},
+	{Code: "welfare.discipline.report", Module: "welfare", Description: "Report a discipline incident"},
+	{Code: "welfare.discipline.manage", Module: "welfare", Description: "Act on, resolve and tell guardians about discipline incidents"},
+	{Code: "welfare.behaviour.award", Module: "welfare", Description: "Give students merit and demerit points"},
 }

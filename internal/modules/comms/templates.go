@@ -28,6 +28,7 @@ const (
 	EventAdmWaitlisted    = "admissions.waitlisted"
 	EventAdmRejected      = "admissions.rejected"
 	EventPayslip          = "payroll.payslip"
+	EventIncident         = "welfare.incident"
 )
 
 // Channels a template can be written for. in_app goes to the inbox; the rest go through the outbox.
@@ -73,6 +74,9 @@ var Events = []EventDef{
 		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name", "decision.note"}},
 	{EventPayslip, "Payslip ready", "Sent to staff with a login when their month's payroll is marked paid.",
 		[]string{"school.name", "recipient.name", "payslip.period", "payslip.net", "payslip.paid_on"}},
+	{EventIncident, "Behaviour incident", "Sent to guardians when staff choose to tell them about a discipline incident.",
+		[]string{"school.name", "guardian.name", "student.name", "incident.date", "incident.category", "incident.severity",
+			"incident.summary"}},
 }
 
 // Template is one event × channel message, either built in or the school's own version.
@@ -131,6 +135,13 @@ var defaults = []Template{
 	{EventKey: EventPayslip, Channel: ChannelEmail, Subject: "{{school.name}}: payslip for {{payslip.period}}",
 		Body: "Dear {{recipient.name}},\n\nYour salary for {{payslip.period}} ({{payslip.net}} net) was paid on {{payslip.paid_on}}. " +
 			"Sign in to the school portal to see and download your payslip.\n\n— {{school.name}}"},
+
+	{EventKey: EventIncident, Channel: ChannelInApp, Subject: "Behaviour: {{student.name}}",
+		Body: "{{incident.category}} on {{incident.date}}: {{incident.summary}}"},
+	{EventKey: EventIncident, Channel: ChannelEmail, Subject: "{{school.name}}: a behaviour incident involving {{student.name}}",
+		Body: "Dear {{guardian.name}},\n\nWe'd like to let you know about an incident involving {{student.name}} on {{incident.date}} " +
+			"({{incident.category}}, {{incident.severity}}):\n\n{{incident.summary}}\n\nSign in to the parent portal to see what " +
+			"the school is doing about it, or contact the school to talk it through.\n\n— {{school.name}}"},
 
 	{EventKey: EventAdmReceived, Channel: ChannelEmail, Subject: "{{school.name}}: application {{application.number}} received",
 		Body: "Dear {{guardian.name}},\n\nThank you for applying for {{applicant.name}} to {{class.name}} at {{branch.name}} " +

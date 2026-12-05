@@ -277,6 +277,19 @@ type BankReconciliationItem struct {
 	UpdatedAt        time.Time `json:"updated_at"`
 }
 
+type BehaviourPoint struct {
+	ID        uuid.UUID   `json:"id"`
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	BranchID  uuid.UUID   `json:"branch_id"`
+	StudentID uuid.UUID   `json:"student_id"`
+	Points    int32       `json:"points"`
+	Reason    string      `json:"reason"`
+	AwardedOn pgtype.Date `json:"awarded_on"`
+	AwardedBy *uuid.UUID  `json:"awarded_by"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
+}
+
 type BellSchedule struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`
@@ -581,6 +594,41 @@ type Designation struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at"`
 	DeletedAt  *time.Time `json:"deleted_at"`
+}
+
+type DisciplineAction struct {
+	ID         uuid.UUID   `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	IncidentID uuid.UUID   `json:"incident_id"`
+	Action     string      `json:"action"`
+	Details    *string     `json:"details"`
+	StartsOn   pgtype.Date `json:"starts_on"`
+	EndsOn     pgtype.Date `json:"ends_on"`
+	TakenBy    *uuid.UUID  `json:"taken_by"`
+	CreatedAt  time.Time   `json:"created_at"`
+	UpdatedAt  time.Time   `json:"updated_at"`
+}
+
+type DisciplineIncident struct {
+	ID                 uuid.UUID  `json:"id"`
+	TenantID           uuid.UUID  `json:"tenant_id"`
+	BranchID           uuid.UUID  `json:"branch_id"`
+	StudentID          uuid.UUID  `json:"student_id"`
+	OccurredAt         time.Time  `json:"occurred_at"`
+	Category           string     `json:"category"`
+	Severity           string     `json:"severity"`
+	Location           *string    `json:"location"`
+	Description        string     `json:"description"`
+	Witnesses          *string    `json:"witnesses"`
+	Status             string     `json:"status"`
+	Resolution         *string    `json:"resolution"`
+	ResolvedAt         *time.Time `json:"resolved_at"`
+	ResolvedBy         *uuid.UUID `json:"resolved_by"`
+	GuardianNotifiedAt *time.Time `json:"guardian_notified_at"`
+	NotifiedBy         *uuid.UUID `json:"notified_by"`
+	ReportedBy         *uuid.UUID `json:"reported_by"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
 type DiscountType struct {

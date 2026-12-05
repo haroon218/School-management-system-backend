@@ -82,14 +82,15 @@ func RoleTemplates() []RoleTemplate {
 		{RoleTeacher, "Teacher", "Teaches assigned sections and subjects.", []Permission{
 			"students.student.view", "academics.structure.view", "attendance.student.view", "attendance.section.update", "timetable.timetable.view",
 			"exams.exam.view", "exams.marks.enter", "exams.results.view", "comms.message.send", "hr.leave.apply", "payroll.payslip.own",
-			"learning.homework.assign", "learning.content.assign", "learning.plan.assign", "library.catalog.view"}},
+			"learning.homework.assign", "learning.content.assign", "learning.plan.assign", "library.catalog.view",
+			"welfare.discipline.report", "welfare.behaviour.award"}},
 		{RoleClassTeacher, "Class Teacher", "Teacher responsible for a section.", []Permission{
 			"students.student.view", "students.student.update", "academics.structure.view",
 			"attendance.student.view", "attendance.section.update", "timetable.timetable.view",
 			"exams.exam.view", "exams.marks.enter", "exams.results.view", "exams.results.remark",
 			"comms.announcement.view", "comms.message.send", "hr.leave.apply", "payroll.payslip.own",
 			"learning.homework.assign", "learning.content.assign", "learning.plan.assign", "library.catalog.view",
-			"welfare.health.view"}},
+			"welfare.health.view", "welfare.discipline.view", "welfare.discipline.report", "welfare.behaviour.award"}},
 		{RoleParent, "Parent", "Guardian portal access (own children only).", nil},
 		{RoleStudent, "Student", "Student portal access (own records only).", nil},
 		{RoleReceptionist, "Receptionist", "Front office: enquiries, visitors, basic student lookup.", []Permission{

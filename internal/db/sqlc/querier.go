@@ -288,6 +288,27 @@ type Querier interface {
 	CountSubjectsByIDs(ctx context.Context, arg CountSubjectsByIDsParams) (int32, error)
 	// ── Clone a year's structure ────────────────────────────────────────────
 	CountYearSections(ctx context.Context, arg CountYearSectionsParams) (int32, error)
+	DcAction(ctx context.Context, arg DcActionParams) (DcActionRow, error)
+	// ── Actions ──
+	DcActions(ctx context.Context, arg DcActionsParams) ([]DcActionsRow, error)
+	// Points per current student of a class or section (students with none show 0).
+	DcBoard(ctx context.Context, arg DcBoardParams) ([]DcBoardRow, error)
+	DcDeleteAction(ctx context.Context, arg DcDeleteActionParams) error
+	DcDeleteIncident(ctx context.Context, arg DcDeleteIncidentParams) error
+	DcDeletePoints(ctx context.Context, arg DcDeletePointsParams) error
+	DcIncidents(ctx context.Context, arg DcIncidentsParams) ([]DcIncidentsRow, error)
+	DcInsertAction(ctx context.Context, arg DcInsertActionParams) error
+	// Student welfare (M21): discipline and behaviour points (4.8, D066).
+	// ── Incidents ──
+	DcInsertIncident(ctx context.Context, arg DcInsertIncidentParams) error
+	// ── Behaviour points ──
+	DcInsertPoints(ctx context.Context, arg DcInsertPointsParams) error
+	DcMarkNotified(ctx context.Context, arg DcMarkNotifiedParams) error
+	DcPoints(ctx context.Context, arg DcPointsParams) ([]DcPointsRow, error)
+	DcPointsEntry(ctx context.Context, arg DcPointsEntryParams) (DcPointsEntryRow, error)
+	DcSetStatus(ctx context.Context, arg DcSetStatusParams) error
+	DcTotals(ctx context.Context, arg DcTotalsParams) (DcTotalsRow, error)
+	DcUpdateIncident(ctx context.Context, arg DcUpdateIncidentParams) error
 	DecideStudentDiscount(ctx context.Context, arg DecideStudentDiscountParams) (int64, error)
 	DefaultInstallmentPlan(ctx context.Context, arg DefaultInstallmentPlanParams) ([]byte, error)
 	DeleteCalendarEvent(ctx context.Context, arg DeleteCalendarEventParams) error

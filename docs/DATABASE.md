@@ -320,7 +320,9 @@ Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 **medical_profiles** (D065) — `student_id UQ`, `allergies text[]`, `conditions text[]`, `medications?`, `dietary_notes?`, `doctor_name?`, `doctor_phone?`, `emergency_notes?`, `updated_by?` (blood group and medical notes stay on `students`)
 **infirmary_visits** (D065) — `branch_id`, `student_id`, `visited_at`, `complaint`, `temperature_dc int? CHECK(300–450)` (tenths of °C), `treatment?`, `medication_given?`, `outcome CHECK(returned_to_class|rested|sent_home|referred)`, `guardian_informed bool`, `notes?` (staff only), `attended_by → users?`
 **vaccinations** (D065) — `student_id`, `vaccine`, `dose` (UQ per student, case-insensitive), `given_on date`, `notes?`, `recorded_by?`
-**discipline_incidents** — `student_id`, `date`, `category`, `severity text CHECK(low|medium|high)`, `description`, `action_taken?`, `reported_by`, `guardian_notified_at?`
+**discipline_incidents** (D066) — `branch_id`, `student_id`, `occurred_at`, `category CHECK(bullying|fighting|disruption|disrespect|dishonesty|truancy|uniform|property|devices|other)`, `severity CHECK(minor|moderate|major)`, `location?`, `description`, `witnesses?`, `status CHECK(open|resolved)`, `resolution?` (required when resolved), `resolved_at?`, `resolved_by?`, `guardian_notified_at?`, `notified_by?`, `reported_by?`
+**discipline_actions** (D066) — `incident_id → discipline_incidents ON DELETE CASCADE`, `action CHECK(warning|detention|parent_meeting|community_service|suspension|other)`, `details?`, `starts_on?`, `ends_on?` (≥ starts_on; both required for a suspension), `taken_by?`
+**behaviour_points** (D066) — `branch_id`, `student_id`, `points int CHECK(−10…10, ≠ 0)`, `reason`, `awarded_on date`, `awarded_by?`
 
 ## M22 Documents & Certificates
 **document_templates** — `type text` (id_card|leaving_cert|character_cert|admit_card|report_card|challan|receipt|payslip|custom), `name`, `html text`, `css text?`, `page jsonb` (size, orientation, margins), `is_default bool`
