@@ -54,7 +54,7 @@ func (s *Service) Bootstrap(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, 
 	}); err != nil {
 		return BootstrapResult{}, err
 	}
-	if err := insertSequences(ctx, q, tenantID, branchID); err != nil {
+	if err := insertSequences(ctx, q, tenantID, branchID, ""); err != nil {
 		return BootstrapResult{}, err
 	}
 	if err := setWeeklyOffs(ctx, q, tenantID, branchID, defaultWeeklyOffs); err != nil {
@@ -77,11 +77,17 @@ func (s *Service) Bootstrap(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, 
 	return BootstrapResult{BranchID: branchID, AcademicYearID: yearID}, nil
 }
 
-func insertSequences(ctx context.Context, q *sqlc.Queries, tenantID, branchID uuid.UUID) error {
+// insertSequences gives a branch its number sequences. Numbers are unique per school, so branches after the
+// main one carry their code in the prefix (INV-NORTH-00001).
+func insertSequences(ctx context.Context, q *sqlc.Queries, tenantID, branchID uuid.UUID, branchCode string) error {
 	for _, sq := range sequenceKinds {
+		prefix := sq.prefix
+		if branchCode != "" {
+			prefix += branchCode + "-"
+		}
 		if err := q.InsertNumberSequence(ctx, sqlc.InsertNumberSequenceParams{
 			ID: uuid.Must(uuid.NewV7()), TenantID: tenantID, BranchID: &branchID,
-			Kind: sq.kind, Prefix: sq.prefix, Padding: sequencePadding,
+			Kind: sq.kind, Prefix: prefix, Padding: sequencePadding,
 		}); err != nil {
 			return fmt.Errorf("insert sequence %s: %w", sq.kind, err)
 		}

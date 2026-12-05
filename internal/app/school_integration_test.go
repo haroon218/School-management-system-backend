@@ -184,6 +184,12 @@ func TestSchoolSetup(t *testing.T) {
 	for _, s := range seqs {
 		if s.Kind == "invoice" && s.BranchID != nil && *s.BranchID == mainID {
 			inv = s.ID
+			if s.Preview != "INV-00001" {
+				t.Fatalf("main preview: %+v", s)
+			}
+		}
+		if s.Kind == "invoice" && s.BranchID != nil && *s.BranchID == north.ID && s.Preview != "INV-NORTH-00001" {
+			t.Fatalf("other branches carry their code so numbers stay unique: %+v", s)
 		}
 	}
 	expect(t, a.do("PATCH", "/number-sequences/"+inv.String(), tok, map[string]any{"next_value": 100, "prefix": "MN-"}, nil), 200, "move forward")
