@@ -333,3 +333,12 @@ func (h *handler) removeDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.NoContent(w)
 }
+
+func (h *handler) publicUpload(w http.ResponseWriter, r *http.Request) {
+	var in publicUploadRequest
+	if !httpx.DecodeAndValidate(w, r, &in) {
+		return
+	}
+	out, err := h.svc.PublicUploadDocument(r.Context(), chi.URLParam(r, "school"), chi.URLParam(r, "branch"), in, audit.MetaFrom(r))
+	reply(w, r, http.StatusCreated, out, err)
+}

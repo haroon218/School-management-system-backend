@@ -4,7 +4,7 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 2 done.** Pick up the pending follow-ups in this order: (1) ✅ promotion API done (D041); (2) ✅ fees dates in school time zone; (3) comms follow-ups (✅ fee-due reminders; ✅ messaging threads D042; ✅ guardian portal invites D043; push/WhatsApp, real SMS gateway); (4) admissions (✅ applicant notifications D044; ✅ office document uploads + student documents D045; online-form uploads next). Then Phase 3 per `docs/product/PRODUCT_PLAN.md §5`. Frontend: promotion wizard shipped; fee reminders done; messaging shipped; guardian portal invite button can build against `POST /guardians/{id}/portal-invite` (D043).
+**Phase 2 done.** Pick up the pending follow-ups in this order: (1) ✅ promotion API done (D041); (2) ✅ fees dates in school time zone; (3) comms follow-ups (✅ fee-due reminders; ✅ messaging threads D042; ✅ guardian portal invites D043; push/WhatsApp, real SMS gateway); (4) admissions (✅ applicant notifications D044; ✅ office document uploads + student documents D045; ✅ online-form uploads D046). Then Phase 3 per `docs/product/PRODUCT_PLAN.md §5`. Frontend: promotion wizard shipped; fee reminders done; messaging shipped; guardian portal invite button can build against `POST /guardians/{id}/portal-invite` (D043).
 
 ## Status by phase
 
@@ -85,6 +85,7 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/announcements` (+ `/lookups`, `/audience-count`, `/{id}`, publish/archive, `/receipts`), `/my/notices` (+ `/{id}`, `/acknowledge`, `/attachments/{fileId}`), `/my/notifications` (+ `/unread`, `/read-all`, `/{id}/read`), `/notification-templates`, `/notification-deliveries` (+ `/stats`) (comms)
 
 ## Session log (newest first, one line each)
+- 2026-12-05 — Online-form document uploads (D046): `POST /public/admissions/{school}/{branch}/uploads` + `documents[]` on apply (completed in the submit transaction) and on office create; files `CreatePublicUpload`/`CompleteInTx`. OpenAPI 0.25.0. Integration tests green.
 - 2026-12-05 — Documents (D045): migration 00027 (`application_documents`, unique file on `student_documents`), files owner type `application_document` + `Retag`; `/students/{id}/documents` list/attach/verify/remove (+ `documents[]` on POST /students); `/admissions/applications/{id}/documents` list/attach/remove; enrolment hands documents over. OpenAPI 0.24.0. Integration tests green.
 - 2026-12-05 — Admissions applicant notifications (D044): events `admissions.received|test_scheduled|accepted|waitlisted|rejected` with default email/SMS templates, sent to the application's guardian email/phone via comms `NotifyContacts` (ref = application+kind+change, idempotent). OpenAPI 0.23.0. Integration tests green.
 - 2026-12-05 — Guardian portal invites (D043): `POST /guardians/{id}/portal-invite` → IAM `InvitePortal` (Parent system role, idempotent), links `guardians.user_id`; guardians gain `portal_status`. OpenAPI 0.22.0. Messaging integration test now uses the real invite + accept.

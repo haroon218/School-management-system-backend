@@ -16,8 +16,88 @@ import (
 
 // Files hands an applicant's uploaded documents over to the new student on enrolment (files module, wired in
 // internal/app). It moves ready files of one owner type to another inside tx and returns how many moved.
+// It also takes uploads from the online form, where nobody is signed in (D046).
 type Files interface {
 	Retag(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ids []uuid.UUID, from, to string, ownerID uuid.UUID) (int64, error)
+	// PublicUpload registers a pending application_document file with no uploader and signs its PUT URL.
+	PublicUpload(ctx context.Context, tenantID uuid.UUID, fileName, mime string, size int64, m audit.Meta) (PublicUpload, error)
+	// CompletePublic checks a public upload reached storage and marks it ready, inside tx.
+	CompletePublic(ctx context.Context, tx pgx.Tx, tenantID, fileID uuid.UUID) error
+}
+
+// PublicUpload is where the online form PUTs a document before submitting.
+type PublicUpload struct {
+	FileID    uuid.UUID         `json:"file_id"`
+	FileName  string            `json:"file_name"`
+	Method    string            `json:"method"`
+	URL       string            `json:"url"`
+	Headers   map[string]string `json:"headers,omitempty"`
+	ExpiresAt time.Time         `json:"expires_at"`
+}
+
+type publicUploadRequest struct {
+	FileName  string `json:"file_name" validate:"required,max=255"`
+	Mime      string `json:"mime" validate:"required,max=100"`
+	SizeBytes int64  `json:"size_bytes" validate:"required,min=1"`
+}
+
+var errNoUploads = apperr.Unavailable("storage_unavailable", "Document uploads aren't available; bring the documents to the school.")
+
+// PublicUploadDocument starts a document upload for the online form while it is open.
+func (s *Service) PublicUploadDocument(ctx context.Context, slug, code string, in publicUploadRequest, m audit.Meta) (PublicUpload, error) {
+	if s.files == nil {
+		return PublicUpload{}, errNoUploads
+	}
+	var tenantID uuid.UUID
+	err := s.public(ctx, slug, code, func(_ context.Context, _ pgx.Tx, _ *sqlc.Queries, p *auth.Principal, f PublicForm, _ sqlc.AdmBranchRow, _ sqlc.AdmissionFormConfig) error {
+		if !f.Open {
+			return errFormClosed
+		}
+		tenantID = p.TenantID
+		return nil
+	})
+	if err != nil {
+		return PublicUpload{}, err
+	}
+	return s.files.PublicUpload(ctx, tenantID, in.FileName, in.Mime, in.SizeBytes, m)
+}
+
+// attachAll attaches documents sent with a new application; online ones are public uploads completed here.
+func (s *Service) attachAll(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth.Principal, appID uuid.UUID, online bool, docs []parsedDoc) error {
+	for _, d := range docs {
+		if online {
+			if s.files == nil {
+				return errNoUploads
+			}
+			if err := s.files.CompletePublic(ctx, tx, p.TenantID, d.fileID); err != nil {
+				if e := apperr.As(err); e != nil && (e.Kind == apperr.KindNotFound || e.Code == "upload_missing" || e.Code == "upload_mismatch") {
+					return fieldErr("documents", "not_ready", "A document didn't finish uploading; upload it again.")
+				}
+				return err
+			}
+		}
+		if _, err := attach(ctx, q, p.TenantID, appID, d.typ, d.fileID, userPtr(p)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type parsedDoc struct {
+	typ    string
+	fileID uuid.UUID
+}
+
+func parseDocs(in []documentRequest) ([]parsedDoc, error) {
+	out := make([]parsedDoc, len(in))
+	for i, d := range in {
+		id, err := d.check()
+		if err != nil {
+			return nil, err
+		}
+		out[i] = parsedDoc{d.Type, id}
+	}
+	return out, nil
 }
 
 // documentTypes matches the Students module's list so documents carry over unchanged (D045).

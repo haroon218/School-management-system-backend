@@ -103,6 +103,7 @@ type applicationRequest struct {
 	GuardianEmail        *string         `json:"guardian_email" validate:"omitempty,email,max=254"`
 	Address              *string         `json:"address" validate:"omitempty,max=500"`
 	Answers              json.RawMessage `json:"answers"`
+	Documents            []documentRequest `json:"documents" validate:"max=20,dive"` // on create only (D045/D046)
 }
 
 type testRequest struct {
@@ -195,6 +196,7 @@ type applicant struct {
 	dob                                                time.Time
 	previousSchool, email, address                     *string
 	answers                                            []byte
+	docs                                               []parsedDoc
 }
 
 func applicantValues(in applicationRequest) (applicant, error) {
@@ -216,7 +218,8 @@ func applicantValues(in applicationRequest) (applicant, error) {
 		return v, fieldErr("dob", "date", "Use a date like 2019-04-01.")
 	}
 	v.dob = dob
-	return v, nil
+	v.docs, err = parseDocs(in.Documents)
+	return v, err
 }
 
 // checkDuplicate refuses a second open application for the same child in the same year.
@@ -257,6 +260,9 @@ func (s *Service) insertApplication(ctx context.Context, tx pgx.Tx, q *sqlc.Quer
 		if err := q.AdmLinkEnquiry(ctx, sqlc.AdmLinkEnquiryParams{ApplicationID: &id, TenantID: p.TenantID, ID: *enquiryID}); err != nil {
 			return uuid.Nil, "", err
 		}
+	}
+	if err := s.attachAll(ctx, tx, q, p, id, source == "online", v.docs); err != nil {
+		return uuid.Nil, "", err
 	}
 	a, err := s.getApplication(ctx, q, p, id)
 	if err != nil {

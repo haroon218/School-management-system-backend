@@ -113,39 +113,63 @@ func (s *Service) CreateUpload(ctx context.Context, p *auth.Principal, in upload
 	if !p.Can(ot.upload) {
 		return Upload{}, apperr.Forbidden()
 	}
-	if !slices.Contains(ot.mimes, in.Mime) {
-		return Upload{}, fieldErr("mime", "file_type", "This file type isn't allowed here.")
-	}
-	if in.SizeBytes > ot.maxBytes {
-		return Upload{}, fieldErr("size_bytes", "max", fmt.Sprintf("The file is too large (max %d MB).", ot.maxBytes/mb))
-	}
-	id := uuid.Must(uuid.NewV7())
-	now := s.clock.Now().UTC()
-	name := safeName(in.FileName)
-	key := fmt.Sprintf("tenants/%s/%s/%s/%s/%s", p.TenantID, in.OwnerType, now.Format("2006/01"), id, name)
-	url, headers, err := s.store.PresignPut(ctx, key, in.Mime, uploadTTL)
-	if err != nil {
-		return Upload{}, storageErr(err)
-	}
 	var ownerID *uuid.UUID
 	if in.OwnerID != nil {
 		o := uuid.MustParse(*in.OwnerID)
 		ownerID = &o
 	}
+	return s.create(ctx, p.TenantID, p.UserID, in.OwnerType, ownerID, in.FileName, in.Mime, in.SizeBytes, m)
+}
+
+// CreatePublicUpload registers a pending file for someone who isn't signed in (the online admission form). The
+// caller decides who may do that; the file is recorded with a nil uploader and can only be completed through
+// CompleteInTx by the same caller (D046).
+func (s *Service) CreatePublicUpload(ctx context.Context, tenantID uuid.UUID, ownerType, fileName, mime string, size int64, m audit.Meta) (Upload, error) {
+	if _, ok := ownerTypes[ownerType]; !ok {
+		return Upload{}, fmt.Errorf("files: unknown owner type %q", ownerType)
+	}
+	return s.create(ctx, tenantID, uuid.Nil, ownerType, nil, fileName, mime, size, m)
+}
+
+func (s *Service) create(ctx context.Context, tenantID, uploader uuid.UUID, ownerType string, ownerID *uuid.UUID,
+	fileName, mime string, size int64, m audit.Meta) (Upload, error) {
+	ot := ownerTypes[ownerType]
+	if !slices.Contains(ot.mimes, mime) {
+		return Upload{}, fieldErr("mime", "file_type", "This file type isn't allowed here.")
+	}
+	if size < 1 {
+		return Upload{}, fieldErr("size_bytes", "min", "The file is empty.")
+	}
+	if size > ot.maxBytes {
+		return Upload{}, fieldErr("size_bytes", "max", fmt.Sprintf("The file is too large (max %d MB).", ot.maxBytes/mb))
+	}
+	id := uuid.Must(uuid.NewV7())
+	now := s.clock.Now().UTC()
+	name := safeName(fileName)
+	key := fmt.Sprintf("tenants/%s/%s/%s/%s/%s", tenantID, ownerType, now.Format("2006/01"), id, name)
+	url, headers, err := s.store.PresignPut(ctx, key, mime, uploadTTL)
+	if err != nil {
+		return Upload{}, storageErr(err)
+	}
+	var actor *uuid.UUID
+	if uploader != uuid.Nil {
+		actor = &uploader
+	}
 	var out Upload
-	err = s.tx(ctx, p, func(ctx context.Context, tx pgx.Tx, q *sqlc.Queries) error {
+	err = database.WithTenantTx(ctx, s.db, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlc.New(tx)
 		if err := q.InsertFile(ctx, sqlc.InsertFileParams{
-			ID: id, TenantID: p.TenantID, OwnerType: in.OwnerType, OwnerID: ownerID, BucketKey: key, FileName: name,
-			Mime: in.Mime, SizeBytes: in.SizeBytes, UploadedBy: p.UserID,
+			ID: id, TenantID: tenantID, OwnerType: ownerType, OwnerID: ownerID, BucketKey: key, FileName: name,
+			Mime: mime, SizeBytes: size, UploadedBy: uploader,
 		}); err != nil {
 			return err
 		}
-		r, err := q.GetFile(ctx, sqlc.GetFileParams{TenantID: p.TenantID, ID: id})
+		r, err := q.GetFile(ctx, sqlc.GetFileParams{TenantID: tenantID, ID: id})
 		if err != nil {
 			return err
 		}
 		out = Upload{File: fileOut(r), Upload: SignedURL{Method: "PUT", URL: url, Headers: headers, ExpiresAt: now.Add(uploadTTL)}}
-		return audit.Write(ctx, tx, audit.Entry{TenantID: p.TenantID, ActorID: &p.UserID, Action: "system.file.upload",
+		return audit.Write(ctx, tx, audit.Entry{TenantID: tenantID, ActorID: actor, Action: "system.file.upload",
 			EntityType: "file", EntityID: &id, After: out.File}, m)
 	})
 	return out, err
@@ -180,17 +204,7 @@ func (s *Service) Complete(ctx context.Context, p *auth.Principal, id uuid.UUID,
 		if r.UploadedBy != p.UserID {
 			return errFileFound
 		}
-		size, err := s.store.Stat(ctx, r.BucketKey)
-		switch {
-		case errors.Is(err, storage.ErrNotFound):
-			return errMissing
-		case err != nil:
-			return storageErr(err)
-		case size != r.SizeBytes:
-			_ = s.store.Delete(ctx, r.BucketKey)
-			return errMismatch
-		}
-		if _, err := q.MarkFileReady(ctx, sqlc.MarkFileReadyParams{TenantID: p.TenantID, ID: id}); err != nil {
+		if err := s.finish(ctx, q, p.TenantID, r); err != nil {
 			return err
 		}
 		r.Status = "ready"
@@ -198,6 +212,38 @@ func (s *Service) Complete(ctx context.Context, p *auth.Principal, id uuid.UUID,
 		return nil
 	})
 	return out, err
+}
+
+// finish checks a pending file's object and marks it ready.
+func (s *Service) finish(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, r sqlc.GetFileRow) error {
+	size, err := s.store.Stat(ctx, r.BucketKey)
+	switch {
+	case errors.Is(err, storage.ErrNotFound):
+		return errMissing
+	case err != nil:
+		return storageErr(err)
+	case size != r.SizeBytes:
+		_ = s.store.Delete(ctx, r.BucketKey)
+		return errMismatch
+	}
+	_, err = q.MarkFileReady(ctx, sqlc.MarkFileReadyParams{TenantID: tenantID, ID: r.ID})
+	return err
+}
+
+// CompleteInTx completes an upload of ownerType made by uploader (uuid.Nil = a public upload) inside the caller's
+// transaction; a file that is already ready passes. Any other file reads as not found.
+func (s *Service) CompleteInTx(ctx context.Context, tx pgx.Tx, tenantID, id uuid.UUID, ownerType string, uploader uuid.UUID) error {
+	q := sqlc.New(tx)
+	r, err := q.GetFile(ctx, sqlc.GetFileParams{TenantID: tenantID, ID: id})
+	if database.IsNoRows(err) || err == nil && (r.OwnerType != ownerType || r.UploadedBy != uploader) {
+		return errFileFound
+	} else if err != nil {
+		return err
+	}
+	if r.Status == "ready" {
+		return nil
+	}
+	return s.finish(ctx, q, tenantID, r)
 }
 
 // Get returns a ready file with a short-lived download link.

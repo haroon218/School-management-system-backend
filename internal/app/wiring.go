@@ -15,6 +15,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/modules/documents"
 	"github.com/haroon218/school-management-system-backend/internal/modules/exams"
 	"github.com/haroon218/school-management-system-backend/internal/modules/fees"
+	"github.com/haroon218/school-management-system-backend/internal/modules/files"
 	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
 	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
@@ -133,3 +134,21 @@ func (a portalAdapter) InviteGuardian(ctx context.Context, tenantID, actorID uui
 }
 
 var _ students.PortalInviter = portalAdapter{}
+
+// filesAdapter lets Admissions take document uploads and hand them over to Students (D045, D046).
+type filesAdapter struct{ *files.Service }
+
+func (a filesAdapter) PublicUpload(ctx context.Context, tenantID uuid.UUID, fileName, mime string, size int64, m audit.Meta) (admissions.PublicUpload, error) {
+	up, err := a.CreatePublicUpload(ctx, tenantID, "application_document", fileName, mime, size, m)
+	if err != nil {
+		return admissions.PublicUpload{}, err
+	}
+	return admissions.PublicUpload{FileID: up.File.ID, FileName: up.File.FileName, Method: up.Upload.Method, URL: up.Upload.URL,
+		Headers: up.Upload.Headers, ExpiresAt: up.Upload.ExpiresAt}, nil
+}
+
+func (a filesAdapter) CompletePublic(ctx context.Context, tx pgx.Tx, tenantID, fileID uuid.UUID) error {
+	return a.CompleteInTx(ctx, tx, tenantID, fileID, "application_document", uuid.Nil)
+}
+
+var _ admissions.Files = filesAdapter{}

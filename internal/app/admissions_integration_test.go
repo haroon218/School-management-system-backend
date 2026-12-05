@@ -272,6 +272,8 @@ func TestAdmissions(t *testing.T) {
 		t.Fatalf("public closed: %+v", pf)
 	}
 	expect(t, a.do("POST", pub+"/applications", "", map[string]any{"class_id": g2.ID, "first_name": "Zoya", "dob": "2018-01-01", "gender": "female", "guardian_name": "Asma", "guardian_phone": "03221234567"}, nil), 409, "form closed")
+	pdf := map[string]any{"file_name": "b-form.pdf", "mime": "application/pdf", "size_bytes": 300}
+	expect(t, a.do("POST", pub+"/uploads", "", pdf, nil), 409, "upload while closed")
 	expect(t, a.do("GET", "/admissions/form?branch_id="+branch.String(), recTok, nil, nil), 403, "receptionist can't set up")
 	form := map[string]any{"is_open": true, "class_ids": []uuid.UUID{}, "application_fee_minor": 50000, "intro": "Welcome"}
 	expect(t, a.do("PUT", "/admissions/form?branch_id="+branch.String(), tok, form, nil), 422, "open without classes")
@@ -293,6 +295,22 @@ func TestAdmissions(t *testing.T) {
 	expect(t, rec, 422, "missing consent")
 	wantCode(t, rec.Body.String(), "required")
 	online["answers"] = map[string]any{"religion": "Islam", "consent": true, "extra": "dropped"}
+	// Documents: PUT to the signed URL, then send the file ids with the form.
+	var pu struct {
+		FileID uuid.UUID `json:"file_id"`
+		URL    string
+	}
+	expect(t, a.do("POST", pub+"/uploads", "", map[string]any{"file_name": "x.svg", "mime": "image/svg+xml", "size_bytes": 300}, nil), 422, "svg upload")
+	expect(t, a.do("POST", pub+"/uploads", "", pdf, &pu), 201, "public upload")
+	online["documents"] = []map[string]any{{"type": "birth_certificate", "file_id": pu.FileID}}
+	rec = a.do("POST", pub+"/applications", "", online, nil)
+	expect(t, rec, 422, "not uploaded yet")
+	wantCode(t, rec.Body.String(), "not_ready")
+	staffFile := a.uploadReady(t, tok, "application_document", "staff.pdf")
+	online["documents"] = []map[string]any{{"type": "other", "file_id": staffFile}}
+	expect(t, a.do("POST", pub+"/applications", "", online, nil), 422, "someone else's file")
+	a.store.Put(strings.TrimPrefix(pu.URL, "memory://put/"), 300)
+	online["documents"] = []map[string]any{{"type": "birth_certificate", "file_id": pu.FileID}}
 	var receipt struct {
 		ApplicationNo string `json:"application_no"`
 		Fee           int64  `json:"application_fee_minor"`
@@ -313,6 +331,13 @@ func TestAdmissions(t *testing.T) {
 	expect(t, a.do("GET", "/admissions/applications/"+list[0].ID.String(), recTok, nil, &zoya), 200, "zoya")
 	if zoya.FeeMinor != 50000 || string(zoya.Answers) != `{"consent":true,"religion":"Islam"}` {
 		t.Fatalf("zoya: %+v %s", zoya, zoya.Answers)
+	}
+	var zdocs []struct {
+		FileName string `json:"file_name"`
+	}
+	expect(t, a.do("GET", "/admissions/applications/"+zoya.ID.String()+"/documents", recTok, nil, &zdocs), 200, "zoya docs")
+	if len(zdocs) != 1 || zdocs[0].FileName != "b-form.pdf" {
+		t.Fatalf("zoya docs: %+v", zdocs)
 	}
 	expect(t, a.do("POST", "/admissions/applications/"+zoya.ID.String()+"/withdraw", recTok, map[string]any{"reason": "Moved city"}, &zoya), 200, "withdraw")
 	if zoya.Status != "withdrawn" {

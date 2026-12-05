@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.24.0
+  version: 0.25.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -2959,10 +2959,21 @@ paths:
         - { name: branch, in: path, required: true, schema: { type: string } }
       responses:
         "200": { description: OK }
+  /api/v1/public/admissions/{school}/{branch}/uploads:
+    post:
+      tags: [admissions]
+      summary: "Start a document upload for the online form (20/min/IP, only while the form is open) {file_name, mime (pdf/jpeg/png/webp), size_bytes ≤ 10 MB}. Returns {file_id, file_name, method: PUT, url, headers, expires_at}; PUT the bytes, then send {type, file_id} in documents[] when applying. 409 admissions_closed, 503 storage_unavailable"
+      security: []
+      parameters:
+        - { name: school, in: path, required: true, schema: { type: string } }
+        - { name: branch, in: path, required: true, schema: { type: string } }
+      responses:
+        "201": { description: Created }
+        default: { $ref: "#/components/responses/Problem" }
   /api/v1/public/admissions/{school}/{branch}/applications:
     post:
       tags: [admissions]
-      summary: "Apply online (10/min/IP). Body = ApplicationInput without branch_id/academic_year_id/enquiry_id/fee_minor; class_id must be offered; required answers enforced, unknown ones dropped. Returns {application_no, application_fee_minor, currency}. 409 admissions_closed | duplicate_application"
+      summary: "Apply online (10/min/IP). Body = ApplicationInput without branch_id/academic_year_id/enquiry_id/fee_minor; class_id must be offered; required answers enforced, unknown ones dropped; documents[] = public uploads PUT to storage (completed here, 422 not_ready otherwise). Returns {application_no, application_fee_minor, currency}. 409 admissions_closed | duplicate_application"
       security: []
       parameters:
         - { name: school, in: path, required: true, schema: { type: string } }
@@ -3444,6 +3455,11 @@ components:
         guardian_email: { type: string, format: email }
         address: { type: string, maxLength: 500 }
         answers: { type: object, additionalProperties: true }
+        documents:
+          type: array
+          maxItems: 20
+          description: "Uploaded files to attach on create (office: ready application_document files; online: public uploads). Ignored on update."
+          items: { type: object, required: [type, file_id], properties: { type: { type: string, enum: [birth_certificate, national_id, photo, previous_school_record, leaving_certificate, medical, other] }, file_id: { type: string, format: uuid } } }
     Application:
       allOf:
         - $ref: "#/components/schemas/ApplicationInput"

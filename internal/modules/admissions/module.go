@@ -38,6 +38,7 @@ func (m *Module) PublicRoutes(r chi.Router) {
 	r.Route("/public/admissions/{school}/{branch}", func(r chi.Router) {
 		r.With(httpx.RateLimit(60, time.Minute)).Get("/", m.h.publicForm)
 		r.With(httpx.RateLimit(10, time.Minute)).Post("/applications", m.h.publicApply)
+		r.With(httpx.RateLimit(20, time.Minute)).Post("/uploads", m.h.publicUpload)
 	})
 }
 
