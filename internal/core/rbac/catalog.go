@@ -108,4 +108,8 @@ var Catalog = []Def{
 	{Code: "hr.leave.apply", Module: "hr", Description: "Apply for your own leave"},
 	{Code: "hr.leave.approve", Module: "hr", Description: "Approve or reject staff leave requests"},
 	{Code: "hr.leave.manage", Module: "hr", Description: "Manage leave types and balances; apply for leave on behalf of staff"},
+	// M13 Payroll setup (3.3)
+	{Code: "payroll.setup.manage", Module: "payroll", Description: "Manage salary components and salary structures"},
+	{Code: "payroll.salary.view", Module: "payroll", Description: "View staff salaries and their revision history"},
+	{Code: "payroll.salary.manage", Module: "payroll", Description: "Assign and revise staff salaries"},
 }

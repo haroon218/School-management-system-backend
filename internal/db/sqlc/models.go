@@ -517,6 +517,24 @@ type EmployeeExit struct {
 	UpdatedAt        time.Time   `json:"updated_at"`
 }
 
+type EmployeeSalary struct {
+	ID                uuid.UUID   `json:"id"`
+	TenantID          uuid.UUID   `json:"tenant_id"`
+	EmployeeID        uuid.UUID   `json:"employee_id"`
+	SalaryStructureID uuid.UUID   `json:"salary_structure_id"`
+	EffectiveFrom     pgtype.Date `json:"effective_from"`
+	EffectiveTo       pgtype.Date `json:"effective_to"`
+	Amounts           []byte      `json:"amounts"`
+	Lines             []byte      `json:"lines"`
+	GrossMinor        int64       `json:"gross_minor"`
+	DeductionsMinor   int64       `json:"deductions_minor"`
+	NetMinor          int64       `json:"net_minor"`
+	Reason            *string     `json:"reason"`
+	CreatedBy         *uuid.UUID  `json:"created_by"`
+	CreatedAt         time.Time   `json:"created_at"`
+	UpdatedAt         time.Time   `json:"updated_at"`
+}
+
 type EnquiryFollowup struct {
 	ID        uuid.UUID  `json:"id"`
 	TenantID  uuid.UUID  `json:"tenant_id"`
@@ -1226,6 +1244,43 @@ type Room struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at"`
 	DeletedAt  *time.Time `json:"deleted_at"`
+}
+
+type SalaryComponent struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	Name      string    `json:"name"`
+	Code      string    `json:"code"`
+	Kind      string    `json:"kind"`
+	Calc      string    `json:"calc"`
+	RateBp    *int32    `json:"rate_bp"`
+	IsBasic   bool      `json:"is_basic"`
+	IsTaxable bool      `json:"is_taxable"`
+	IsActive  bool      `json:"is_active"`
+	Sort      int32     `json:"sort"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type SalaryStructure struct {
+	ID          uuid.UUID `json:"id"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	Name        string    `json:"name"`
+	Description *string   `json:"description"`
+	IsActive    bool      `json:"is_active"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type SalaryStructureLine struct {
+	ID                uuid.UUID `json:"id"`
+	TenantID          uuid.UUID `json:"tenant_id"`
+	SalaryStructureID uuid.UUID `json:"salary_structure_id"`
+	ComponentID       uuid.UUID `json:"component_id"`
+	AmountMinor       *int64    `json:"amount_minor"`
+	RateBp            *int32    `json:"rate_bp"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 type Section struct {

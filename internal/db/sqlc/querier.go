@@ -624,6 +624,29 @@ type Querier interface {
 	OpenInvoicesForUpdate(ctx context.Context, arg OpenInvoicesForUpdateParams) ([]OpenInvoicesForUpdateRow, error)
 	// ── Fines ────────────────────────────────────────────────────────────────
 	OverdueInvoicesForUpdate(ctx context.Context, arg OverdueInvoicesForUpdateParams) ([]OverdueInvoicesForUpdateRow, error)
+	PayCloseSalary(ctx context.Context, arg PayCloseSalaryParams) error
+	PayComponentInUse(ctx context.Context, arg PayComponentInUseParams) (bool, error)
+	// M13 Payroll setup (3.3, D049).
+	PayCountComponents(ctx context.Context, tenantID uuid.UUID) (int64, error)
+	PayDeleteSalary(ctx context.Context, arg PayDeleteSalaryParams) error
+	PayDeleteStructureLines(ctx context.Context, arg PayDeleteStructureLinesParams) error
+	PayEmployee(ctx context.Context, arg PayEmployeeParams) (PayEmployeeRow, error)
+	PayGetComponent(ctx context.Context, arg PayGetComponentParams) (SalaryComponent, error)
+	PayGetStructure(ctx context.Context, arg PayGetStructureParams) (SalaryStructure, error)
+	PayInsertComponent(ctx context.Context, arg PayInsertComponentParams) error
+	PayInsertSalary(ctx context.Context, arg PayInsertSalaryParams) error
+	PayInsertStructure(ctx context.Context, arg PayInsertStructureParams) error
+	PayInsertStructureLine(ctx context.Context, arg PayInsertStructureLineParams) error
+	PayLatestSalary(ctx context.Context, arg PayLatestSalaryParams) (EmployeeSalary, error)
+	PayListComponents(ctx context.Context, tenantID uuid.UUID) ([]SalaryComponent, error)
+	PayListStructures(ctx context.Context, tenantID uuid.UUID) ([]PayListStructuresRow, error)
+	PayPreviousSalary(ctx context.Context, arg PayPreviousSalaryParams) (uuid.UUID, error)
+	PaySalaryHistory(ctx context.Context, arg PaySalaryHistoryParams) ([]PaySalaryHistoryRow, error)
+	// Staff with the salary in force on a date (NULLs when none), for visible branches.
+	PaySalaryList(ctx context.Context, arg PaySalaryListParams) ([]PaySalaryListRow, error)
+	PayStructureLines(ctx context.Context, arg PayStructureLinesParams) ([]PayStructureLinesRow, error)
+	PayUpdateComponent(ctx context.Context, arg PayUpdateComponentParams) error
+	PayUpdateStructure(ctx context.Context, arg PayUpdateStructureParams) error
 	PaymentByIdempotencyKey(ctx context.Context, arg PaymentByIdempotencyKeyParams) (uuid.UUID, error)
 	PaymentCreditForUpdate(ctx context.Context, arg PaymentCreditForUpdateParams) (PaymentCreditForUpdateRow, error)
 	// Classes of a branch in promotion order, with how many students are still active in the from-year and how

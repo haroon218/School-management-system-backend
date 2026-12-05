@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.27.0
+  version: 0.28.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1170,6 +1170,108 @@ paths:
                 note: { type: string, maxLength: 1000 }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/EmployeeExit" } } } } } }
+  /api/v1/payroll/components:
+    get:
+      tags: [payroll]
+      summary: Salary components in display order; defaults are seeded on first use (any payroll permission)
+      responses:
+        "200": { description: Components, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/SalaryComponent" } } } } } } }
+    post:
+      tags: [payroll]
+      summary: Add a component (payroll.setup.manage); code defaults to the name's initials
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SalaryComponentInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SalaryComponent" } } } } } }
+        "409": { description: component_code_taken }
+  /api/v1/payroll/components/{id}:
+    put:
+      tags: [payroll]
+      summary: Update a component (payroll.setup.manage); kind/calc locked while used (409 component_in_use), basic stays a fixed earning (422 basic_fixed)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SalaryComponentInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SalaryComponent" } } } } } }
+  /api/v1/payroll/structures:
+    get:
+      tags: [payroll]
+      summary: Salary structures with lines and the number of staff on each today (any payroll permission)
+      responses:
+        "200": { description: Structures, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/SalaryStructure" } } } } } } }
+    post:
+      tags: [payroll]
+      summary: Add a structure (payroll.setup.manage); must include basic
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SalaryStructureInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SalaryStructure" } } } } } }
+        "409": { description: structure_name_taken }
+  /api/v1/payroll/structures/{id}:
+    put:
+      tags: [payroll]
+      summary: Replace a structure and its lines (payroll.setup.manage); existing salary revisions keep their snapshot
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SalaryStructureInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SalaryStructure" } } } } } }
+  /api/v1/payroll/salaries:
+    get:
+      tags: [payroll]
+      summary: Salary register — active staff with the salary in force today, and totals (payroll.salary.view)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: missing, in: query, description: Only staff without a salary, schema: { type: boolean } }
+      responses:
+        "200": { description: Register, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SalaryRegister" } } } } } }
+  /api/v1/payroll/salaries/preview:
+    post:
+      tags: [payroll]
+      summary: Price a structure with per-person amounts without saving (payroll.salary.manage)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [structure_id]
+              properties:
+                structure_id: { type: string, format: uuid }
+                amounts: { type: object, additionalProperties: { type: integer, format: int64 }, description: component id → minor units }
+      responses:
+        "200": { description: Breakdown, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SalaryBreakdown" } } } } } }
+  /api/v1/payroll/employees/{id}/salary:
+    get:
+      tags: [payroll]
+      summary: An employee's salary history, newest first, with the revision in force today (payroll.salary.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Salary, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/EmployeeSalary" } } } } } }
+    post:
+      tags: [payroll]
+      summary: Add a salary revision (payroll.salary.manage); must start after the latest one (409 revision_order), which ends the day before
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [structure_id, effective_from]
+              properties:
+                structure_id: { type: string, format: uuid }
+                effective_from: { type: string, format: date }
+                amounts: { type: object, additionalProperties: { type: integer, format: int64 } }
+                reason: { type: string, maxLength: 300 }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/EmployeeSalary" } } } } } }
+  /api/v1/payroll/employees/{id}/salary/{revisionId}:
+    delete:
+      tags: [payroll]
+      summary: Delete the latest revision (payroll.salary.manage); the previous one becomes open-ended (409 not_latest_revision otherwise)
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: revisionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/EmployeeSalary" } } } } } }
   /api/v1/leave/types:
     get:
       tags: [hr]
@@ -4700,6 +4802,124 @@ components:
         recorded_by_name: { type: string }
         created_at: { type: string, format: date-time }
         leave_cancelled: { type: integer, description: POST only - leave requests after the last day that were cancelled }
+    SalaryComponent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        code: { type: string }
+        kind: { type: string, enum: [earning, deduction] }
+        calc: { type: string, enum: [fixed, percent_of_basic] }
+        rate_bp: { type: integer, nullable: true, description: Basis points of basic (4500 = 45 %) }
+        is_basic: { type: boolean }
+        is_taxable: { type: boolean }
+        is_active: { type: boolean }
+        sort: { type: integer }
+    SalaryComponentInput:
+      type: object
+      required: [name, kind, calc]
+      properties:
+        name: { type: string, maxLength: 60 }
+        code: { type: string, pattern: "^[A-Z0-9_]{1,12}$" }
+        kind: { type: string, enum: [earning, deduction] }
+        calc: { type: string, enum: [fixed, percent_of_basic] }
+        rate_bp: { type: integer, minimum: 0, maximum: 100000 }
+        is_taxable: { type: boolean }
+        is_active: { type: boolean }
+        sort: { type: integer }
+    SalaryStructureLine:
+      type: object
+      properties:
+        component_id: { type: string, format: uuid }
+        amount_minor: { type: integer, format: int64, nullable: true, description: Default for a fixed component }
+        rate_bp: { type: integer, nullable: true, description: Override for a percentage component }
+    SalaryStructure:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        is_active: { type: boolean }
+        employees: { type: integer }
+        lines: { type: array, items: { $ref: "#/components/schemas/SalaryStructureLine" } }
+    SalaryStructureInput:
+      type: object
+      required: [name, lines]
+      properties:
+        name: { type: string, maxLength: 80 }
+        description: { type: string, maxLength: 500 }
+        is_active: { type: boolean }
+        lines: { type: array, minItems: 1, maxItems: 40, items: { $ref: "#/components/schemas/SalaryStructureLine" } }
+    SalaryLine:
+      type: object
+      properties:
+        component_id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        kind: { type: string, enum: [earning, deduction] }
+        is_taxable: { type: boolean }
+        rate_bp: { type: integer, nullable: true }
+        amount_minor: { type: integer, format: int64 }
+    SalaryBreakdown:
+      type: object
+      properties:
+        lines: { type: array, items: { $ref: "#/components/schemas/SalaryLine" } }
+        gross_minor: { type: integer, format: int64 }
+        deductions_minor: { type: integer, format: int64 }
+        net_minor: { type: integer, format: int64 }
+    SalaryRevision:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        structure_id: { type: string, format: uuid }
+        structure_name: { type: string }
+        effective_from: { type: string, format: date }
+        effective_to: { type: string, format: date, nullable: true }
+        amounts: { type: object, additionalProperties: { type: integer, format: int64 } }
+        lines: { type: array, items: { $ref: "#/components/schemas/SalaryLine" } }
+        gross_minor: { type: integer, format: int64 }
+        deductions_minor: { type: integer, format: int64 }
+        net_minor: { type: integer, format: int64 }
+        reason: { type: string, nullable: true }
+        created_by_name: { type: string }
+        created_at: { type: string, format: date-time }
+        is_current: { type: boolean }
+    EmployeeSalary:
+      type: object
+      properties:
+        employee_id: { type: string, format: uuid }
+        employee_name: { type: string }
+        employee_code: { type: string }
+        current: { allOf: [{ $ref: "#/components/schemas/SalaryRevision" }], nullable: true }
+        history: { type: array, items: { $ref: "#/components/schemas/SalaryRevision" } }
+    SalaryRegister:
+      type: object
+      properties:
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              employee_id: { type: string, format: uuid }
+              full_name: { type: string }
+              employee_code: { type: string }
+              branch_id: { type: string, format: uuid }
+              status: { type: string }
+              designation_name: { type: string }
+              has_salary: { type: boolean }
+              effective_from: { type: string, format: date, nullable: true }
+              structure_name: { type: string }
+              gross_minor: { type: integer, format: int64 }
+              deductions_minor: { type: integer, format: int64 }
+              net_minor: { type: integer, format: int64 }
+        totals:
+          type: object
+          properties:
+            employees: { type: integer }
+            missing: { type: integer }
+            gross_minor: { type: integer, format: int64 }
+            deductions_minor: { type: integer, format: int64 }
+            net_minor: { type: integer, format: int64 }
     LeaveDays: { type: number, multipleOf: 0.5, minimum: 0, description: Days in half-day steps }
     LeaveType:
       type: object

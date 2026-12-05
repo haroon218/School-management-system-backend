@@ -72,9 +72,9 @@ func RoleTemplates() []RoleTemplate {
 			"documents.certificate.view", "documents.certificate.issue",
 			"fees.invoice.view", "reports.dashboard.view", "iam.user.view", "hr.leave.apply", "hr.leave.approve")},
 		{RoleAccountant, "Accountant", "Fees, payments and finance reports.", append(
-			withPrefix("fees."), "students.student.view", "academics.structure.view", "reports.dashboard.view", "hr.leave.apply")},
+			withPrefix("fees.", "payroll."), "students.student.view", "academics.structure.view", "reports.dashboard.view", "hr.leave.apply")},
 		{RoleHRManager, "HR Manager", "Staff records and HR.", append(
-			withPrefix("hr.", "attendance.staff."), "reports.dashboard.view")},
+			withPrefix("hr.", "attendance.staff."), "reports.dashboard.view", "payroll.salary.view", "payroll.salary.manage")},
 		{RoleTeacher, "Teacher", "Teaches assigned sections and subjects.", []Permission{
 			"students.student.view", "academics.structure.view", "attendance.student.view", "attendance.section.update", "timetable.timetable.view",
 			"exams.exam.view", "exams.marks.enter", "exams.results.view", "comms.message.send", "hr.leave.apply"}},
