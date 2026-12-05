@@ -300,10 +300,13 @@ type Querier interface {
 	FamilyStudents(ctx context.Context, arg FamilyStudentsParams) ([]FamilyStudentsRow, error)
 	FeeHeadInUse(ctx context.Context, arg FeeHeadInUseParams) (bool, error)
 	FeesClassBranch(ctx context.Context, arg FeesClassBranchParams) (uuid.UUID, error)
+	// Students with an open balance on invoices due in [@due_from, @due_to], one row each (at most 5000).
+	FeesReminderTargets(ctx context.Context, arg FeesReminderTargetsParams) ([]FeesReminderTargetsRow, error)
 	// ── Invoicing inputs ───────────────────────────────────────────────────
 	// A setting's value for a branch (branch override first, then tenant-wide).
 	FeesSetting(ctx context.Context, arg FeesSettingParams) ([]byte, error)
 	FeesStudent(ctx context.Context, arg FeesStudentParams) (FeesStudentRow, error)
+	FeesTenantCurrency(ctx context.Context, tenantID uuid.UUID) (string, error)
 	FeesTenantTimezone(ctx context.Context, tenantID uuid.UUID) (string, error)
 	FeesTermCount(ctx context.Context, arg FeesTermCountParams) (int32, error)
 	FeesTermStarts(ctx context.Context, arg FeesTermStartsParams) ([]pgtype.Date, error)

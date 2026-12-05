@@ -24,6 +24,7 @@ type Service struct {
 	clock   clock.Clock
 	numbers Numbers
 	jobs    *jobs.Queue
+	notify  Notifier
 }
 
 var (

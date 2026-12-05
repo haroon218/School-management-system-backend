@@ -258,7 +258,7 @@ func TestCommunication(t *testing.T) {
 		SMSEnabled bool `json:"sms_enabled"`
 	}
 	expect(t, a.do("GET", "/notification-templates", tok, nil, &tpls), 200, "templates")
-	if len(tpls.Templates) != 9 || !tpls.SMSEnabled {
+	if len(tpls.Templates) != 15 || !tpls.SMSEnabled {
 		t.Fatalf("templates: %+v", tpls)
 	}
 	expect(t, a.do("GET", "/notification-templates", teacherTok, nil, nil), 403, "teacher can't edit templates")

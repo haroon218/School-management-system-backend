@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -94,7 +95,23 @@ func (a notifyAdapter) ResultsPublished(ctx context.Context, tx pgx.Tx, tenantID
 	return a.NotifyGuardians(ctx, tx, tenantID, comms.EventResultsPublished, alerts)
 }
 
+func (a notifyAdapter) FeeReminders(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, kind, ref string, rs []fees.Reminder) error {
+	event := comms.EventFeeDue
+	if kind == fees.ReminderOverdue {
+		event = comms.EventFeeOverdue
+	}
+	alerts := make([]comms.GuardianAlert, len(rs))
+	for i, r := range rs {
+		alerts[i] = comms.GuardianAlert{StudentID: r.StudentID, Ref: ref, Vars: map[string]string{
+			"fees.amount": r.Amount, "fees.due_date": r.DueDate.Format("2 Jan 2006"),
+			"fees.days_overdue": strconv.Itoa(r.DaysOverdue), "fees.invoices": r.Invoices,
+		}}
+	}
+	return a.NotifyGuardians(ctx, tx, tenantID, event, alerts)
+}
+
 var (
 	_ attendance.Notifier = notifyAdapter{}
 	_ exams.Notifier      = notifyAdapter{}
+	_ fees.Notifier       = notifyAdapter{}
 )

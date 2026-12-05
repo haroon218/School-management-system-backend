@@ -150,7 +150,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		hr.New(d, numbersAdapter{schoolMod.Service}),
 		studentsMod,
 		admissions.New(d, numbersAdapter{schoolMod.Service}, studentsMod.Service),
-		fees.New(d, numbersAdapter{schoolMod.Service}),
+		fees.New(d, numbersAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}),
 		attendance.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}),
 		timetable.New(d, calendarAdapter{schoolMod.Service}),
 		exams.New(d, notifyAdapter{commsMod.Service}),

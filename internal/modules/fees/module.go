@@ -16,8 +16,8 @@ type Module struct {
 }
 
 // New builds the module.
-func New(d deps.Deps, numbers Numbers) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, jobs: d.Jobs}
+func New(d deps.Deps, numbers Numbers, notify Notifier) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, jobs: d.Jobs, notify: notify}
 	jobs.Register(d.Jobs, &batchWorker{svc: svc})
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
@@ -26,7 +26,7 @@ func New(d deps.Deps, numbers Numbers) *Module {
 func (m *Module) PublicRoutes(chi.Router) {}
 
 // Routes mounts /fee-heads, /fee-structures, /installment-plans, /discount-types, /student-discounts,
-// /invoice-batches, /invoices, /payments and /fee-ledger.
+// /invoice-batches, /invoices, /payments, /fee-defaulters, /fee-reminders and /fee-ledger.
 func (m *Module) Routes(r chi.Router) {
 	view := auth.Require(httpx.Error, "fees.setup.view")
 	manage := auth.Require(httpx.Error, "fees.setup.manage")
@@ -86,6 +86,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(auth.Require(httpx.Error, "fees.payment.reverse")).Post("/{id}/reverse", m.h.reversePayment)
 	})
 	r.With(payView).Get("/fee-defaulters", m.h.listDefaulters)
+	r.With(auth.Require(httpx.Error, "fees.reminder.send")).Post("/fee-reminders", m.h.sendReminders)
 	r.With(payView).Get("/fee-ledger/students/{id}", m.h.studentLedger)
 	r.With(payView).Get("/fee-ledger/families/{id}", m.h.familyLedger)
 	r.With(manage).Patch("/installment-plans/{id}", m.h.updatePlan)

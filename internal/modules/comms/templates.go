@@ -19,6 +19,8 @@ const (
 	EventAnnouncement     = "announcement.published"
 	EventAbsent           = "attendance.absent"
 	EventResultsPublished = "exams.results_published"
+	EventFeeDue           = "fees.due"
+	EventFeeOverdue       = "fees.overdue"
 )
 
 // Channels a template can be written for. in_app goes to the inbox; the rest go through the outbox.
@@ -46,6 +48,10 @@ var Events = []EventDef{
 		[]string{"school.name", "guardian.name", "student.name", "section.name", "date"}},
 	{EventResultsPublished, "Results published", "Sent to guardians when an exam's or a combined result is published.",
 		[]string{"school.name", "guardian.name", "student.name", "exam.name", "result.percentage", "result.grade", "result.outcome"}},
+	{EventFeeDue, "Fee due soon", "Sent to guardians when staff send due-soon reminders for invoices falling due.",
+		[]string{"school.name", "guardian.name", "student.name", "fees.amount", "fees.due_date", "fees.invoices"}},
+	{EventFeeOverdue, "Fee overdue", "Sent to guardians when staff send reminders for overdue invoices.",
+		[]string{"school.name", "guardian.name", "student.name", "fees.amount", "fees.due_date", "fees.days_overdue", "fees.invoices"}},
 }
 
 // Template is one event × channel message, either built in or the school's own version.
@@ -80,6 +86,23 @@ var defaults = []Template{
 			"grade {{result.grade}} ({{result.outcome}}). Sign in to the parent portal to see the report card.\n\n— {{school.name}}"},
 	{EventKey: EventResultsPublished, Channel: ChannelSMS,
 		Body: "{{school.name}}: {{student.name}}'s {{exam.name}} result: {{result.percentage}}% ({{result.outcome}})."},
+
+	{EventKey: EventFeeDue, Channel: ChannelInApp, Subject: "Fees due on {{fees.due_date}}",
+		Body: "{{fees.amount}} is due for {{student.name}} on {{fees.due_date}}."},
+	{EventKey: EventFeeDue, Channel: ChannelEmail, Subject: "{{school.name}}: fees due on {{fees.due_date}}",
+		Body: "Dear {{guardian.name}},\n\nA reminder that {{fees.amount}} is due for {{student.name}} on {{fees.due_date}} " +
+			"(invoice {{fees.invoices}}). Please pay by the due date to avoid a late fee.\n\n— {{school.name}}"},
+	{EventKey: EventFeeDue, Channel: ChannelSMS,
+		Body: "{{school.name}}: {{fees.amount}} for {{student.name}} is due on {{fees.due_date}}. Please pay on time."},
+
+	{EventKey: EventFeeOverdue, Channel: ChannelInApp, Subject: "Fees overdue for {{student.name}}",
+		Body: "{{fees.amount}} has been overdue since {{fees.due_date}}."},
+	{EventKey: EventFeeOverdue, Channel: ChannelEmail, Subject: "{{school.name}}: overdue fees for {{student.name}}",
+		Body: "Dear {{guardian.name}},\n\n{{fees.amount}} for {{student.name}} has been overdue since {{fees.due_date}} " +
+			"({{fees.days_overdue}} days; invoice {{fees.invoices}}). Please clear the balance or contact the accounts office." +
+			"\n\n— {{school.name}}"},
+	{EventKey: EventFeeOverdue, Channel: ChannelSMS,
+		Body: "{{school.name}}: {{fees.amount}} for {{student.name}} is overdue since {{fees.due_date}}. Please pay or contact the office."},
 }
 
 func init() {

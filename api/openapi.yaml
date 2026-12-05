@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.19.0
+  version: 0.20.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1714,6 +1714,46 @@ paths:
         "200": { description: Reversed, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Payment" } } } } } }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/fee-reminders:
+    post:
+      tags: [fees]
+      summary: Remind guardians of fees due soon or overdue (fees.reminder.send)
+      description: >-
+        One reminder per student (open balance summed over matching invoices), through the school's "fees.due" /
+        "fees.overdue" notification templates (in-app, email, SMS). Re-running the same kind on the same day reaches
+        nobody twice. "due" = due from today to today + within_days (default 3); "overdue" = due at least min_days ago
+        (default 1). Dates are in the school's time zone. dry_run counts without sending.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind]
+              properties:
+                kind: { type: string, enum: [due, overdue] }
+                branch_id: { type: string, format: uuid }
+                academic_year_id: { type: string, format: uuid }
+                class_id: { type: string, format: uuid }
+                section_id: { type: string, format: uuid }
+                student_ids: { type: array, maxItems: 1000, items: { type: string, format: uuid } }
+                within_days: { type: integer, minimum: 0, maximum: 60 }
+                min_days: { type: integer, minimum: 1, maximum: 3650 }
+                dry_run: { type: boolean }
+      responses:
+        "200":
+          description: Whom the run reached
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  kind: { type: string }
+                  students: { type: integer }
+                  invoices: { type: integer }
+                  balance_minor: { type: integer, format: int64 }
+                  dry_run: { type: boolean }
+        default: { $ref: "#/components/responses/Problem" }
   /api/v1/fee-defaulters:
     get:
       tags: [fees]

@@ -196,3 +196,27 @@ WHERE d.oldest_due_date <= sqlc.arg(today)::date - sqlc.arg(min_days)::int
   AND (sqlc.narg(cursor_due)::date IS NULL OR (d.oldest_due_date, s.id) > (sqlc.narg(cursor_due)::date, sqlc.narg(cursor_id)::uuid))
 ORDER BY d.oldest_due_date, s.id
 LIMIT @lim;
+
+-- name: FeesReminderTargets :many
+-- Students with an open balance on invoices due in [@due_from, @due_to], one row each (at most 5000).
+SELECT i.student_id, s.full_name, sum(i.balance_minor)::bigint AS balance_minor, min(i.due_date)::date AS oldest_due_date,
+       count(*)::int AS invoices, string_agg(i.number, ', ' ORDER BY i.due_date, i.number)::text AS numbers
+FROM invoices i
+JOIN students s ON s.id = i.student_id
+WHERE i.tenant_id = @tenant_id AND i.status IN ('issued', 'partially_paid') AND i.balance_minor > 0
+  AND i.due_date BETWEEN @due_from::date AND @due_to::date
+  AND s.status = 'active'
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR i.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+  AND (sqlc.narg(branch_id)::uuid IS NULL OR i.branch_id = sqlc.narg(branch_id))
+  AND (sqlc.narg(academic_year_id)::uuid IS NULL OR i.academic_year_id = sqlc.narg(academic_year_id))
+  AND (sqlc.narg(class_id)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM enrollments e WHERE e.id = i.enrollment_id AND e.class_id = sqlc.narg(class_id)::uuid))
+  AND (sqlc.narg(section_id)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM enrollments e WHERE e.id = i.enrollment_id AND e.section_id = sqlc.narg(section_id)::uuid))
+  AND (sqlc.narg(student_ids)::uuid[] IS NULL OR i.student_id = ANY(sqlc.narg(student_ids)::uuid[]))
+GROUP BY i.student_id, s.full_name
+ORDER BY min(i.due_date), i.student_id
+LIMIT 5000;
+
+-- name: FeesTenantCurrency :one
+SELECT currency FROM tenants WHERE id = @tenant_id;

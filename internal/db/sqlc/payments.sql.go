@@ -134,6 +134,97 @@ func (q *Queries) FamilyStudents(ctx context.Context, arg FamilyStudentsParams) 
 	return items, nil
 }
 
+const feesReminderTargets = `-- name: FeesReminderTargets :many
+SELECT i.student_id, s.full_name, sum(i.balance_minor)::bigint AS balance_minor, min(i.due_date)::date AS oldest_due_date,
+       count(*)::int AS invoices, string_agg(i.number, ', ' ORDER BY i.due_date, i.number)::text AS numbers
+FROM invoices i
+JOIN students s ON s.id = i.student_id
+WHERE i.tenant_id = $1 AND i.status IN ('issued', 'partially_paid') AND i.balance_minor > 0
+  AND i.due_date BETWEEN $2::date AND $3::date
+  AND s.status = 'active'
+  AND ($4::uuid[] IS NULL OR i.branch_id = ANY($4::uuid[]))
+  AND ($5::uuid IS NULL OR i.branch_id = $5)
+  AND ($6::uuid IS NULL OR i.academic_year_id = $6)
+  AND ($7::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM enrollments e WHERE e.id = i.enrollment_id AND e.class_id = $7::uuid))
+  AND ($8::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM enrollments e WHERE e.id = i.enrollment_id AND e.section_id = $8::uuid))
+  AND ($9::uuid[] IS NULL OR i.student_id = ANY($9::uuid[]))
+GROUP BY i.student_id, s.full_name
+ORDER BY min(i.due_date), i.student_id
+LIMIT 5000
+`
+
+type FeesReminderTargetsParams struct {
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	DueFrom        pgtype.Date `json:"due_from"`
+	DueTo          pgtype.Date `json:"due_to"`
+	BranchIds      []uuid.UUID `json:"branch_ids"`
+	BranchID       *uuid.UUID  `json:"branch_id"`
+	AcademicYearID *uuid.UUID  `json:"academic_year_id"`
+	ClassID        *uuid.UUID  `json:"class_id"`
+	SectionID      *uuid.UUID  `json:"section_id"`
+	StudentIds     []uuid.UUID `json:"student_ids"`
+}
+
+type FeesReminderTargetsRow struct {
+	StudentID     uuid.UUID   `json:"student_id"`
+	FullName      string      `json:"full_name"`
+	BalanceMinor  int64       `json:"balance_minor"`
+	OldestDueDate pgtype.Date `json:"oldest_due_date"`
+	Invoices      int32       `json:"invoices"`
+	Numbers       string      `json:"numbers"`
+}
+
+// Students with an open balance on invoices due in [@due_from, @due_to], one row each (at most 5000).
+func (q *Queries) FeesReminderTargets(ctx context.Context, arg FeesReminderTargetsParams) ([]FeesReminderTargetsRow, error) {
+	rows, err := q.db.Query(ctx, feesReminderTargets,
+		arg.TenantID,
+		arg.DueFrom,
+		arg.DueTo,
+		arg.BranchIds,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.ClassID,
+		arg.SectionID,
+		arg.StudentIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FeesReminderTargetsRow{}
+	for rows.Next() {
+		var i FeesReminderTargetsRow
+		if err := rows.Scan(
+			&i.StudentID,
+			&i.FullName,
+			&i.BalanceMinor,
+			&i.OldestDueDate,
+			&i.Invoices,
+			&i.Numbers,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const feesTenantCurrency = `-- name: FeesTenantCurrency :one
+SELECT currency FROM tenants WHERE id = $1
+`
+
+func (q *Queries) FeesTenantCurrency(ctx context.Context, tenantID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, feesTenantCurrency, tenantID)
+	var currency string
+	err := row.Scan(&currency)
+	return currency, err
+}
+
 const getPayment = `-- name: GetPayment :one
 SELECT p.id, p.branch_id, p.student_id, s.full_name AS student_name, s.admission_no, p.payer_guardian_id,
        g.full_name AS payer_name, p.receipt_no, p.amount_minor, p.mode, p.reference, p.paid_at, p.received_by,

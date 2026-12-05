@@ -287,4 +287,36 @@ func TestPayments(t *testing.T) {
 		t.Fatalf("min_days: %+v", defs)
 	}
 	expect(t, a.do("GET", "/fee-defaulters?min_days=x", tok, nil, nil), 400, "bad min_days")
+
+	// Overdue reminders reach the same students; a second run the same day reaches nobody twice.
+	type reminderDTO struct {
+		Students     int   `json:"students"`
+		Invoices     int   `json:"invoices"`
+		BalanceMinor int64 `json:"balance_minor"`
+		DryRun       bool  `json:"dry_run"`
+	}
+	expect(t, a.do("POST", "/fee-reminders", teacherTok, map[string]any{"kind": "overdue"}, nil), 403, "teacher reminders")
+	expect(t, a.do("POST", "/fee-reminders", tok, map[string]any{"kind": "soon"}, nil), 422, "bad kind")
+	var rem reminderDTO
+	expect(t, a.do("POST", "/fee-reminders", tok, map[string]any{"kind": "overdue", "class_id": cls.ID, "dry_run": true}, &rem), 200, "dry run")
+	var total int64
+	for _, v := range want {
+		total += v
+	}
+	if rem.Students != len(want) || rem.BalanceMinor != total || !rem.DryRun {
+		t.Fatalf("dry run: %+v want %d students, %d", rem, len(want), total)
+	}
+	if got := a.deliveries(tok, "&event_key=fees.overdue"); len(got) != 0 {
+		t.Fatalf("dry run delivered: %+v", got)
+	}
+	expect(t, a.do("POST", "/fee-reminders", tok, map[string]any{"kind": "overdue", "class_id": cls.ID}, &rem), 200, "send")
+	sent := a.deliveries(tok, "&event_key=fees.overdue")
+	if len(want) > 0 && len(sent) == 0 {
+		t.Fatalf("no overdue deliveries: %+v", sent)
+	}
+	expect(t, a.do("POST", "/fee-reminders", tok, map[string]any{"kind": "overdue"}, &rem), 200, "send again")
+	if again := a.deliveries(tok, "&event_key=fees.overdue"); len(again) != len(sent) {
+		t.Fatalf("reminded twice: %d then %d", len(sent), len(again))
+	}
+	expect(t, a.do("POST", "/fee-reminders", tok, map[string]any{"kind": "due", "within_days": 60, "dry_run": true}, &rem), 200, "due soon")
 }

@@ -397,6 +397,10 @@ func (h *handler) familyLedger(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (h *handler) sendReminders(w http.ResponseWriter, r *http.Request) {
+	body(w, r, http.StatusOK, h.svc.SendReminders)
+}
+
 func (h *handler) listDefaulters(w http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
 	f := DefaulterFilter{Q: qs.Get("q")}
