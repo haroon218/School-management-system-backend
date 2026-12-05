@@ -19,6 +19,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/modules/files"
 	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
+	"github.com/haroon218/school-management-system-backend/internal/modules/learning"
 	"github.com/haroon218/school-management-system-backend/internal/modules/payroll"
 	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
 	"github.com/haroon218/school-management-system-backend/internal/modules/school"
@@ -168,6 +169,28 @@ func (a filesAdapter) CompletePublic(ctx context.Context, tx pgx.Tx, tenantID, f
 }
 
 var _ admissions.Files = filesAdapter{}
+
+// learningFiles lets Learning take homework handouts and work handed in by families (D056).
+type learningFiles struct{ *files.Service }
+
+func (a learningFiles) UploadFor(ctx context.Context, tenantID, uploader uuid.UUID, ownerType, fileName, mime string, size int64, m audit.Meta) (learning.Upload, error) {
+	up, err := a.CreateUploadFor(ctx, tenantID, uploader, ownerType, fileName, mime, size, m)
+	if err != nil {
+		return learning.Upload{}, err
+	}
+	return learning.Upload{FileID: up.File.ID, FileName: up.File.FileName, Method: up.Upload.Method, URL: up.Upload.URL,
+		Headers: up.Upload.Headers, ExpiresAt: up.Upload.ExpiresAt}, nil
+}
+
+func (a learningFiles) Link(ctx context.Context, tenantID, id uuid.UUID, ownerType string) (learning.Link, error) {
+	d, err := a.Service.Link(ctx, tenantID, id, ownerType)
+	if err != nil {
+		return learning.Link{}, err
+	}
+	return learning.Link{FileName: d.File.FileName, URL: d.Download.URL, ExpiresAt: d.Download.ExpiresAt}, nil
+}
+
+var _ learning.Files = learningFiles{}
 
 // feesLedger and payrollLedger post fee and payroll events to the general ledger (D053).
 type feesLedger struct{ *accounts.Service }

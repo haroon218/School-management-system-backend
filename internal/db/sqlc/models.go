@@ -891,6 +891,46 @@ type Guardian struct {
 	DeletedAt         *time.Time `json:"deleted_at"`
 }
 
+type Homework struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	SectionID      uuid.UUID   `json:"section_id"`
+	SubjectID      uuid.UUID   `json:"subject_id"`
+	Title          string      `json:"title"`
+	Description    *string     `json:"description"`
+	AssignedOn     pgtype.Date `json:"assigned_on"`
+	DueAt          time.Time   `json:"due_at"`
+	MaxMarks       *int16      `json:"max_marks"`
+	AllowLate      bool        `json:"allow_late"`
+	Status         string      `json:"status"`
+	PublishedAt    *time.Time  `json:"published_at"`
+	Attachments    []uuid.UUID `json:"attachments"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
+type HomeworkSubmission struct {
+	ID          uuid.UUID   `json:"id"`
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	HomeworkID  uuid.UUID   `json:"homework_id"`
+	StudentID   uuid.UUID   `json:"student_id"`
+	Status      string      `json:"status"`
+	SubmittedAt time.Time   `json:"submitted_at"`
+	SubmittedBy *uuid.UUID  `json:"submitted_by"`
+	Content     *string     `json:"content"`
+	Attachments []uuid.UUID `json:"attachments"`
+	Late        bool        `json:"late"`
+	Marks       *int16      `json:"marks"`
+	Feedback    *string     `json:"feedback"`
+	GradedBy    *uuid.UUID  `json:"graded_by"`
+	GradedAt    *time.Time  `json:"graded_at"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
 type House struct {
 	ID               uuid.UUID  `json:"id"`
 	TenantID         uuid.UUID  `json:"tenant_id"`

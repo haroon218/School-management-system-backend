@@ -63,7 +63,7 @@ func RoleTemplates() []RoleTemplate {
 		{RolePrincipal, "Principal", "Runs the school; everything except subscription changes.",
 			tenantPermissions("school.subscription.manage")},
 		{RoleBranchAdmin, "Branch Admin", "Day-to-day administration of a branch.", append(
-			withPrefix("students.", "academics.", "attendance.", "timetable.", "hr.employee.view", "school.branch.view", "school.academic_year.view", "school.calendar."),
+			withPrefix("students.", "academics.", "attendance.", "timetable.", "learning.", "hr.employee.view", "school.branch.view", "school.academic_year.view", "school.calendar."),
 			"exams.exam.view", "exams.exam.manage", "exams.marks.enter", "exams.marks.approve",
 			"exams.results.view", "exams.results.manage", "exams.results.remark",
 			"comms.announcement.view", "comms.announcement.manage", "comms.delivery.view", "comms.message.send",
@@ -81,12 +81,14 @@ func RoleTemplates() []RoleTemplate {
 			"payroll.run.view", "payroll.payslip.own")},
 		{RoleTeacher, "Teacher", "Teaches assigned sections and subjects.", []Permission{
 			"students.student.view", "academics.structure.view", "attendance.student.view", "attendance.section.update", "timetable.timetable.view",
-			"exams.exam.view", "exams.marks.enter", "exams.results.view", "comms.message.send", "hr.leave.apply", "payroll.payslip.own"}},
+			"exams.exam.view", "exams.marks.enter", "exams.results.view", "comms.message.send", "hr.leave.apply", "payroll.payslip.own",
+			"learning.homework.assign"}},
 		{RoleClassTeacher, "Class Teacher", "Teacher responsible for a section.", []Permission{
 			"students.student.view", "students.student.update", "academics.structure.view",
 			"attendance.student.view", "attendance.section.update", "timetable.timetable.view",
 			"exams.exam.view", "exams.marks.enter", "exams.results.view", "exams.results.remark",
-			"comms.announcement.view", "comms.message.send", "hr.leave.apply", "payroll.payslip.own"}},
+			"comms.announcement.view", "comms.message.send", "hr.leave.apply", "payroll.payslip.own",
+			"learning.homework.assign"}},
 		{RoleParent, "Parent", "Guardian portal access (own children only).", nil},
 		{RoleStudent, "Student", "Student portal access (own records only).", nil},
 		{RoleReceptionist, "Receptionist", "Front office: enquiries, visitors, basic student lookup.", []Permission{

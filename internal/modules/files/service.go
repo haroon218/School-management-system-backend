@@ -131,6 +131,39 @@ func (s *Service) CreatePublicUpload(ctx context.Context, tenantID uuid.UUID, ow
 	return s.create(ctx, tenantID, uuid.Nil, ownerType, nil, fileName, mime, size, m)
 }
 
+// CreateUploadFor registers a pending file for a signed-in user whose right to upload it the calling module has
+// already checked (a guardian handing in homework, D056). Only that user can complete it, through CompleteInTx.
+func (s *Service) CreateUploadFor(ctx context.Context, tenantID, uploader uuid.UUID, ownerType, fileName, mime string, size int64, m audit.Meta) (Upload, error) {
+	if _, ok := ownerTypes[ownerType]; !ok {
+		return Upload{}, fmt.Errorf("files: unknown owner type %q", ownerType)
+	}
+	return s.create(ctx, tenantID, uploader, ownerType, nil, fileName, mime, size, m)
+}
+
+// Link returns a short-lived download link for a ready file of ownerType. The calling module decides who may see it.
+func (s *Service) Link(ctx context.Context, tenantID, id uuid.UUID, ownerType string) (Download, error) {
+	var r sqlc.GetFileRow
+	err := database.WithTenantTx(ctx, s.db, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+		var err error
+		r, err = sqlc.New(tx).GetFile(ctx, sqlc.GetFileParams{TenantID: tenantID, ID: id})
+		if database.IsNoRows(err) || err == nil && r.OwnerType != ownerType {
+			return errFileFound
+		}
+		return err
+	})
+	if err != nil {
+		return Download{}, err
+	}
+	if r.Status != "ready" {
+		return Download{}, errNotReady
+	}
+	url, err := s.store.PresignGet(ctx, r.BucketKey, r.FileName, downloadTTL)
+	if err != nil {
+		return Download{}, storageErr(err)
+	}
+	return Download{File: fileOut(r), Download: SignedURL{Method: "GET", URL: url, ExpiresAt: s.clock.Now().UTC().Add(downloadTTL)}}, nil
+}
+
 func (s *Service) create(ctx context.Context, tenantID, uploader uuid.UUID, ownerType string, ownerID *uuid.UUID,
 	fileName, mime string, size int64, m audit.Meta) (Upload, error) {
 	ot := ownerTypes[ownerType]

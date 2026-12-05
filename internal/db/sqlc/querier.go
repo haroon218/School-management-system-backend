@@ -402,7 +402,7 @@ type Querier interface {
 	// M07 Fees & Billing.
 	// ── Lookups in other modules' tables (read-only, D022) ─────────────────
 	FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow, error)
-	// A file attached to a student, applicant or employee document, a contract or a notice, or used as the school logo, can't be deleted from here.
+	// A file attached to a student, applicant or employee document, a contract, a notice or homework, or used as the school logo, can't be deleted from here.
 	FileReferenced(ctx context.Context, arg FileReferencedParams) (bool, error)
 	FinishImportStep(ctx context.Context, arg FinishImportStepParams) error
 	FinishInvoiceBatch(ctx context.Context, arg FinishInvoiceBatchParams) error
@@ -669,6 +669,35 @@ type Querier interface {
 	ListYearSections(ctx context.Context, arg ListYearSectionsParams) ([]ListYearSectionsRow, error)
 	// ── Invoices ───────────────────────────────────────────────────────────
 	LiveInvoiceExists(ctx context.Context, arg LiveInvoiceExistsParams) (bool, error)
+	// The subject's name when it is taught in the class that year.
+	LnClassSubject(ctx context.Context, arg LnClassSubjectParams) (string, error)
+	LnDeleteHomework(ctx context.Context, arg LnDeleteHomeworkParams) error
+	LnFiles(ctx context.Context, arg LnFilesParams) ([]LnFilesRow, error)
+	LnHomework(ctx context.Context, arg LnHomeworkParams) (LnHomeworkRow, error)
+	// Newest due first. teacher_id (a user) limits to homework for sections/subjects they teach or set.
+	LnHomeworkList(ctx context.Context, arg LnHomeworkListParams) ([]LnHomeworkListRow, error)
+	LnInSection(ctx context.Context, arg LnInSectionParams) (bool, error)
+	LnInsertHomework(ctx context.Context, arg LnInsertHomeworkParams) error
+	// The students a portal user is an active guardian of, with their current section.
+	LnMyChildren(ctx context.Context, arg LnMyChildrenParams) ([]LnMyChildrenRow, error)
+	// Published homework of a section with the student's submission, newest due first.
+	LnMyHomework(ctx context.Context, arg LnMyHomeworkParams) ([]LnMyHomeworkRow, error)
+	LnPublishHomework(ctx context.Context, arg LnPublishHomeworkParams) error
+	LnReview(ctx context.Context, arg LnReviewParams) error
+	// Students currently in the section, plus anyone who already has a submission, with their submission.
+	LnRoster(ctx context.Context, arg LnRosterParams) ([]LnRosterRow, error)
+	// A new or replaced submission (a resubmission clears any earlier grade).
+	LnSaveSubmission(ctx context.Context, arg LnSaveSubmissionParams) error
+	// M11 Homework (3.10, D056).
+	LnSection(ctx context.Context, arg LnSectionParams) (LnSectionRow, error)
+	LnSubmission(ctx context.Context, arg LnSubmissionParams) (HomeworkSubmission, error)
+	LnSubmissionCount(ctx context.Context, arg LnSubmissionCountParams) (int32, error)
+	// Section subjects of active years the caller may set homework for: all of them (user_id = NULL) or those they teach.
+	LnTargets(ctx context.Context, arg LnTargetsParams) ([]LnTargetsRow, error)
+	// Whether the user is a subject teacher (primary or assistant) of the section for the subject.
+	LnTeaches(ctx context.Context, arg LnTeachesParams) (bool, error)
+	LnTenantZone(ctx context.Context, id uuid.UUID) (string, error)
+	LnUpdateHomework(ctx context.Context, arg LnUpdateHomeworkParams) error
 	LockInvoices(ctx context.Context, arg LockInvoicesParams) error
 	MarkFileReady(ctx context.Context, arg MarkFileReadyParams) (int64, error)
 	// Moves an import from one status to the next; 0 rows means it wasn't in `from` (a concurrent or stale request).

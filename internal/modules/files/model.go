@@ -36,6 +36,10 @@ var ownerTypes = map[string]ownerType{
 	"school_logo":          {"school.profile.update", "school.branch.view", 1 * mb, imageTypes},
 	// Recipients download notice attachments through /my/notices/{id}/attachments/{fileId}.
 	"announcement": {"comms.announcement.manage", "comms.announcement.view", 10 * mb, docTypes},
+	// Homework handouts; families download them through /my/homework (D056).
+	"homework": {"learning.homework.assign", "learning.homework.view", 10 * mb, docTypes},
+	// Work handed in. Guardians upload through /my/homework (Learning checks the child); staff read through /homework.
+	"homework_submission": {"learning.homework.manage", "learning.homework.view", 10 * mb, docTypes},
 }
 
 // uploadPerms / viewPerms are the any-of route guards; the service then checks the owner type's own permission.

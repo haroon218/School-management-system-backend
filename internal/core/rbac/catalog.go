@@ -127,4 +127,8 @@ var Catalog = []Def{
 	// M14 Expenses & income (3.8)
 	{Code: "accounts.expense.manage", Module: "accounts", Description: "Record bills, vendors, bill payments and other income; manage bank and cash accounts"},
 	{Code: "accounts.expense.approve", Module: "accounts", Description: "Approve, reject and void expense bills"},
+	// M11 Homework (3.10)
+	{Code: "learning.homework.view", Module: "learning", Description: "View all homework and submissions"},
+	{Code: "learning.homework.assign", Module: "learning", Description: "Set, publish and grade homework for the sections and subjects you teach"},
+	{Code: "learning.homework.manage", Module: "learning", Description: "Set, publish and grade homework for any section"},
 }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.34.0
+  version: 0.35.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4316,6 +4316,116 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ReconciliationDetail" } } } } } }
   /api/v1/accounts/reconciliations/{id}/complete:
     post: { tags: [accounts], summary: "Complete when the cleared balance equals the statement (422 not_balanced)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ReconciliationDetail" } } } } } } } }
+  /api/v1/homework:
+    get:
+      tags: [learning]
+      summary: Homework, latest due first (teachers without learning.homework.view see the sections and subjects they teach or homework they set)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: section_id, in: query, schema: { type: string, format: uuid } }
+        - { name: subject_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [draft, published] } }
+        - { name: due_from, in: query, schema: { type: string, format: date-time } }
+        - { name: due_to, in: query, schema: { type: string, format: date-time } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/HomeworkSummary" } }, meta: { $ref: "#/components/schemas/ListMeta" } } } } } }
+    post:
+      tags: [learning]
+      summary: Set homework as a draft (publish=true publishes it). Teachers need to teach the section subject (403 not_your_class); the subject must be in the class
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/HomeworkRequest" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Homework" } } } } } }
+  /api/v1/homework/lookups:
+    get:
+      tags: [learning]
+      summary: Section subjects of active years the caller may set homework for (all for learning.homework.manage, else those they teach)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { section_id: { type: string, format: uuid }, section_name: { type: string }, class_id: { type: string, format: uuid }, class_name: { type: string }, branch_id: { type: string, format: uuid }, subject_id: { type: string, format: uuid }, subject_name: { type: string } } } } } } } } }
+  /api/v1/homework/{id}:
+    get: { tags: [learning], summary: One homework with its handouts, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Homework" } } } } } } } }
+    put: { tags: [learning], summary: "Edit homework; once published its section and subject stay (409 published_locked)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/HomeworkRequest" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Homework" } } } } } } } }
+    delete: { tags: [learning], summary: "Delete homework nobody has handed work in for (409 has_submissions)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted } } }
+  /api/v1/homework/{id}/publish:
+    post: { tags: [learning], summary: "Publish a draft to families (409 already_published)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Homework" } } } } } } } }
+  /api/v1/homework/{id}/submissions:
+    get:
+      tags: [learning]
+      summary: The section's students with their work (pending before the due time, missing after it when nothing is in)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/HomeworkRosterEntry" } } } } } } }
+  /api/v1/homework/{id}/submissions/{studentID}:
+    put:
+      tags: [learning]
+      summary: "Record a paper copy (receive; 409 already_submitted), grade (marks required when the homework is marked) or return with feedback (422 not_submitted)"
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: studentID, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [action], properties: { action: { type: string, enum: [receive, grade, return] }, marks: { type: integer, minimum: 0 }, feedback: { type: string, maxLength: 2000 } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HomeworkRosterEntry" } } } } } }
+  /api/v1/homework/{id}/files/{fileID}:
+    get:
+      tags: [learning]
+      summary: Download link for a handout or work handed in
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: fileID, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HomeworkFileLink" } } } } } }
+  /api/v1/my/homework/children:
+    get:
+      tags: [learning]
+      summary: The signed-in guardian's children with their current section
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { student_id: { type: string, format: uuid }, full_name: { type: string }, section_id: { type: string, format: uuid, nullable: true }, section_name: { type: string, nullable: true }, class_name: { type: string, nullable: true } } } } } } } } }
+  /api/v1/my/homework:
+    get:
+      tags: [learning]
+      summary: Published homework of a child's section, latest due first
+      parameters:
+        - { name: student_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/MyHomeworkSummary" } }, meta: { $ref: "#/components/schemas/ListMeta" } } } } } }
+  /api/v1/my/homework/{id}:
+    get:
+      tags: [learning]
+      summary: One homework with the child's submission
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: student_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyHomework" } } } } } }
+  /api/v1/my/homework/{id}/uploads:
+    post:
+      tags: [learning]
+      summary: Start uploading a file to hand in (PDF or image, ≤ 10 MB); PUT the bytes to the returned URL
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [student_id, file_name, mime, size_bytes], properties: { student_id: { type: string, format: uuid }, file_name: { type: string }, mime: { type: string }, size_bytes: { type: integer, format: int64 } } } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { file_id: { type: string, format: uuid }, file_name: { type: string }, method: { type: string }, url: { type: string }, headers: { type: object, additionalProperties: { type: string } }, expires_at: { type: string, format: date-time } } } } } } } }
+  /api/v1/my/homework/{id}/submission:
+    post:
+      tags: [learning]
+      summary: "Hand in or replace a child's work (text and/or up to 5 files). 422 past_due unless late work is allowed; 409 already_graded"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [student_id], properties: { student_id: { type: string, format: uuid }, content: { type: string, maxLength: 5000 }, attachments: { type: array, maxItems: 5, items: { type: string, format: uuid } } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyHomework" } } } } } }
+  /api/v1/my/homework/{id}/files/{fileID}:
+    get:
+      tags: [learning]
+      summary: Download link for a handout or the child's own work
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: fileID, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: student_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HomeworkFileLink" } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4399,6 +4509,127 @@ components:
               lines:
                 type: array
                 items: { type: object, properties: { account_code: { type: string }, account_name: { type: string }, memo: { type: string, nullable: true }, debit_minor: { type: integer, format: int64 }, credit_minor: { type: integer, format: int64 } } }
+    HomeworkAttachment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        file_name: { type: string }
+        mime: { type: string }
+        size_bytes: { type: integer, format: int64 }
+    HomeworkRequest:
+      type: object
+      required: [section_id, subject_id, title, due_at]
+      properties:
+        section_id: { type: string, format: uuid }
+        subject_id: { type: string, format: uuid }
+        title: { type: string, maxLength: 200 }
+        description: { type: string, maxLength: 5000 }
+        assigned_on: { type: string, format: date, description: "Default: today at the school" }
+        due_at: { type: string, format: date-time }
+        max_marks: { type: integer, minimum: 1, maximum: 1000, description: Leave out for unmarked homework }
+        allow_late: { type: boolean }
+        attachments: { type: array, maxItems: 10, items: { type: string, format: uuid }, description: "Completed `homework` uploads" }
+        publish: { type: boolean }
+    HomeworkSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        section_id: { type: string, format: uuid }
+        section_name: { type: string }
+        class_name: { type: string }
+        subject_id: { type: string, format: uuid }
+        subject_name: { type: string }
+        title: { type: string }
+        assigned_on: { type: string, format: date }
+        due_at: { type: string, format: date-time }
+        max_marks: { type: integer, nullable: true }
+        allow_late: { type: boolean }
+        status: { type: string, enum: [draft, published] }
+        published_at: { type: string, format: date-time, nullable: true }
+        attachment_count: { type: integer }
+        student_count: { type: integer }
+        submitted_count: { type: integer }
+        graded_count: { type: integer }
+    Homework:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        branch_name: { type: string }
+        academic_year_id: { type: string, format: uuid }
+        section_id: { type: string, format: uuid }
+        section_name: { type: string }
+        class_name: { type: string }
+        subject_id: { type: string, format: uuid }
+        subject_name: { type: string }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        assigned_on: { type: string, format: date }
+        due_at: { type: string, format: date-time }
+        max_marks: { type: integer, nullable: true }
+        allow_late: { type: boolean }
+        status: { type: string, enum: [draft, published] }
+        published_at: { type: string, format: date-time, nullable: true }
+        attachments: { type: array, items: { $ref: "#/components/schemas/HomeworkAttachment" } }
+        created_by_name: { type: string }
+        submitted_count: { type: integer }
+        graded_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        can_edit: { type: boolean }
+    HomeworkRosterEntry:
+      type: object
+      properties:
+        student_id: { type: string, format: uuid }
+        admission_no: { type: string }
+        full_name: { type: string }
+        roll_no: { type: string }
+        status: { type: string, enum: [pending, missing, submitted, late, graded, returned] }
+        submitted_at: { type: string, format: date-time, nullable: true }
+        late: { type: boolean }
+        content: { type: string, nullable: true }
+        attachments: { type: array, items: { $ref: "#/components/schemas/HomeworkAttachment" } }
+        marks: { type: integer, nullable: true }
+        feedback: { type: string, nullable: true }
+        graded_at: { type: string, format: date-time, nullable: true }
+        graded_by_name: { type: string }
+    MyHomeworkSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        subject_id: { type: string, format: uuid }
+        subject_name: { type: string }
+        title: { type: string }
+        assigned_on: { type: string, format: date }
+        due_at: { type: string, format: date-time }
+        max_marks: { type: integer, nullable: true }
+        allow_late: { type: boolean }
+        attachment_count: { type: integer }
+        status: { type: string, enum: [pending, missing, submitted, late, graded, returned] }
+        submitted_at: { type: string, format: date-time, nullable: true }
+        marks: { type: integer, nullable: true }
+    MyHomework:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        subject_name: { type: string }
+        section_name: { type: string }
+        class_name: { type: string }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        assigned_on: { type: string, format: date }
+        due_at: { type: string, format: date-time }
+        max_marks: { type: integer, nullable: true }
+        allow_late: { type: boolean }
+        attachments: { type: array, items: { $ref: "#/components/schemas/HomeworkAttachment" } }
+        submission: { $ref: "#/components/schemas/HomeworkRosterEntry" }
+        can_submit: { type: boolean }
+    HomeworkFileLink:
+      type: object
+      properties:
+        file_name: { type: string }
+        url: { type: string }
+        expires_at: { type: string, format: date-time }
     Budget:
       type: object
       properties:

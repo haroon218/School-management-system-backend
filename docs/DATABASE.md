@@ -216,8 +216,8 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 
 ## M11 Homework & Learning
 
-**homework** — `section_id`, `subject_id`, `employee_id`, `title`, `description`, `assigned_on date`, `due_at timestamptz`, `max_marks numeric?`, `allow_late bool`, `attachments uuid[]`
-**homework_submissions** — `homework_id`, `student_id`, `submitted_at`, `content text?`, `attachments uuid[]`, `marks numeric?`, `feedback?`, `status text CHECK(submitted|late|graded|returned)`, `UQ(homework_id, student_id)`
+**homework** — `branch_id`, `academic_year_id`, `section_id`, `subject_id`, `title`, `description?`, `assigned_on date`, `due_at timestamptz`, `max_marks smallint?` (whole marks; null = unmarked), `allow_late bool`, `status text CHECK(draft|published)`, `published_at?`, `attachments uuid[]` (≤10), `created_by` (D056)
+**homework_submissions** — `homework_id`, `student_id`, `status text CHECK(submitted|late|graded|returned)`, `submitted_at`, `submitted_by`, `content text?`, `attachments uuid[]` (≤5), `late bool`, `marks smallint?`, `feedback?`, `graded_by?`, `graded_at?`, `UQ(homework_id, student_id)`
 **study_materials** — `class_subject_id`, `syllabus_unit_id?`, `title`, `type text CHECK(file|link|video|note)`, `file_id?`, `url?`, `published bool`
 **quizzes** — `class_subject_id`, `section_ids uuid[]`, `title`, `opens_at`, `closes_at`, `duration_min smallint`, `max_attempts smallint`, `shuffle bool`
 **quiz_questions** — `quiz_id`, `type text CHECK(mcq|multi|true_false|short)`, `prompt`, `options jsonb`, `answer jsonb`, `marks numeric`, `sort`
