@@ -52,3 +52,20 @@ func TestQuantities(t *testing.T) {
 		t.Error("divRound")
 	}
 }
+
+func TestReceivedStatus(t *testing.T) {
+	cases := []struct {
+		ordered, received []int64
+		want              string
+	}{
+		{[]int64{5000, 2000}, []int64{0, 0}, POOrdered},
+		{[]int64{5000, 2000}, []int64{5000, 0}, POPartial},
+		{[]int64{5000, 2000}, []int64{1, 0}, POPartial},
+		{[]int64{5000, 2000}, []int64{5000, 2000}, POReceived},
+	}
+	for _, c := range cases {
+		if got := receivedStatus(c.ordered, c.received); got != c.want {
+			t.Errorf("receivedStatus(%v, %v) = %s, want %s", c.ordered, c.received, got, c.want)
+		}
+	}
+}

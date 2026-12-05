@@ -114,90 +114,99 @@ func (s *Service) apply(ctx context.Context, q *sqlc.Queries, p *auth.Principal,
 
 // CreateEntry records a stock entry and moves the stock, all or nothing.
 func (s *Service) CreateEntry(ctx context.Context, p *auth.Principal, in entryRequest, m audit.Meta) (Entry, error) {
-	date, _ := time.Parse(time.DateOnly, in.EntryDate)
 	var out Entry
 	err := s.tx(ctx, p, func(ctx context.Context, tx pgx.Tx, q *sqlc.Queries) error {
-		if date.After(s.today(ctx, q, p.TenantID)) {
-			return errFutureDate
-		}
-		st, err := s.store(ctx, q, p, uuid.MustParse(in.StoreID))
-		if err == errStore {
-			return fieldErr("store_id", "not_found", "Choose a store.")
-		}
+		id, branchID, err := s.postEntry(ctx, tx, q, p, in)
 		if err != nil {
 			return err
-		}
-		if !st.Active {
-			return errInactive
-		}
-		toStore := uuidPtr(in.ToStoreID)
-		switch {
-		case in.Type == TypeTransfer:
-			if toStore == nil || *toStore == st.ID {
-				return errTransferTarget
-			}
-			to, err := s.store(ctx, q, p, *toStore)
-			if err == errStore {
-				return errTransferTarget
-			}
-			if err != nil {
-				return err
-			}
-			if !to.Active {
-				return errInactive
-			}
-		case toStore != nil:
-			return fieldErr("to_store_id", "unexpected", "Only a transfer goes to another store.")
-		}
-		emp := uuidPtr(in.IssuedToEmployeeID)
-		issuedTo := trimPtr(in.IssuedTo)
-		if emp != nil {
-			if _, err := q.IvKeeper(ctx, sqlc.IvKeeperParams{TenantID: p.TenantID, ID: *emp}); database.IsNoRows(err) {
-				return fieldErr("issued_to_employee_id", "not_found", "Choose an employee.")
-			} else if err != nil {
-				return err
-			}
-			issuedTo = nil
-		}
-		if in.Type == TypeIssue && emp == nil && issuedTo == nil {
-			return errIssuedTo
-		}
-		if in.Type == TypeAdjust && trimPtr(in.Notes) == nil {
-			return errAdjustReason
-		}
-		lines, err := s.planLines(ctx, q, p, in)
-		if err != nil {
-			return err
-		}
-		no, err := s.numbers.NextNumber(ctx, tx, p.TenantID, "stock_entry", &st.BranchID)
-		if err != nil {
-			return err
-		}
-		id := uuid.Must(uuid.NewV7())
-		if err := q.IvInsertEntry(ctx, sqlc.IvInsertEntryParams{ID: id, TenantID: p.TenantID, BranchID: st.BranchID,
-			EntryNo: no, Type: in.Type, StoreID: st.ID, ToStoreID: toStore, EntryDate: pgDay(date),
-			IssuedToEmployeeID: emp, IssuedTo: issuedTo, Reference: trimPtr(in.Reference), Notes: trimPtr(in.Notes),
-			CreatedBy: &p.UserID}); err != nil {
-			return err
-		}
-		for _, l := range lines {
-			a, err := s.apply(ctx, q, p, id, st.ID, l.item.ID, date, l.dm, l.cost, nil)
-			if err != nil {
-				return err
-			}
-			if toStore != nil {
-				v := -a.value
-				if _, err := s.apply(ctx, q, p, id, *toStore, l.item.ID, date, -l.dm, nil, &v); err != nil {
-					return err
-				}
-			}
 		}
 		if out, err = s.entry(ctx, q, p, id); err != nil {
 			return err
 		}
-		return s.audit(ctx, tx, p, "stock_entry", "inventory.stock."+in.Type, id, &st.BranchID, nil, out, m)
+		return s.audit(ctx, tx, p, "stock_entry", "inventory.stock."+in.Type, id, &branchID, nil, out, m)
 	})
 	return out, err
+}
+
+// postEntry checks and records a stock entry inside tx, returning its id and branch.
+func (s *Service) postEntry(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth.Principal, in entryRequest) (uuid.UUID, uuid.UUID, error) {
+	date, _ := time.Parse(time.DateOnly, in.EntryDate)
+	if date.After(s.today(ctx, q, p.TenantID)) {
+		return uuid.Nil, uuid.Nil, errFutureDate
+	}
+	st, err := s.store(ctx, q, p, uuid.MustParse(in.StoreID))
+	if err == errStore {
+		return uuid.Nil, uuid.Nil, fieldErr("store_id", "not_found", "Choose a store.")
+	}
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if !st.Active {
+		return uuid.Nil, uuid.Nil, errInactive
+	}
+	toStore := uuidPtr(in.ToStoreID)
+	switch {
+	case in.Type == TypeTransfer:
+		if toStore == nil || *toStore == st.ID {
+			return uuid.Nil, uuid.Nil, errTransferTarget
+		}
+		to, err := s.store(ctx, q, p, *toStore)
+		if err == errStore {
+			return uuid.Nil, uuid.Nil, errTransferTarget
+		}
+		if err != nil {
+			return uuid.Nil, uuid.Nil, err
+		}
+		if !to.Active {
+			return uuid.Nil, uuid.Nil, errInactive
+		}
+	case toStore != nil:
+		return uuid.Nil, uuid.Nil, fieldErr("to_store_id", "unexpected", "Only a transfer goes to another store.")
+	}
+	emp := uuidPtr(in.IssuedToEmployeeID)
+	issuedTo := trimPtr(in.IssuedTo)
+	if emp != nil {
+		if _, err := q.IvKeeper(ctx, sqlc.IvKeeperParams{TenantID: p.TenantID, ID: *emp}); database.IsNoRows(err) {
+			return uuid.Nil, uuid.Nil, fieldErr("issued_to_employee_id", "not_found", "Choose an employee.")
+		} else if err != nil {
+			return uuid.Nil, uuid.Nil, err
+		}
+		issuedTo = nil
+	}
+	if in.Type == TypeIssue && emp == nil && issuedTo == nil {
+		return uuid.Nil, uuid.Nil, errIssuedTo
+	}
+	if in.Type == TypeAdjust && trimPtr(in.Notes) == nil {
+		return uuid.Nil, uuid.Nil, errAdjustReason
+	}
+	lines, err := s.planLines(ctx, q, p, in)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	no, err := s.numbers.NextNumber(ctx, tx, p.TenantID, "stock_entry", &st.BranchID)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	id := uuid.Must(uuid.NewV7())
+	if err := q.IvInsertEntry(ctx, sqlc.IvInsertEntryParams{ID: id, TenantID: p.TenantID, BranchID: st.BranchID,
+		EntryNo: no, Type: in.Type, StoreID: st.ID, ToStoreID: toStore, EntryDate: pgDay(date),
+		IssuedToEmployeeID: emp, IssuedTo: issuedTo, Reference: trimPtr(in.Reference), Notes: trimPtr(in.Notes),
+		CreatedBy: &p.UserID}); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	for _, l := range lines {
+		a, err := s.apply(ctx, q, p, id, st.ID, l.item.ID, date, l.dm, l.cost, nil)
+		if err != nil {
+			return uuid.Nil, uuid.Nil, err
+		}
+		if toStore != nil {
+			v := -a.value
+			if _, err := s.apply(ctx, q, p, id, *toStore, l.item.ID, date, -l.dm, nil, &v); err != nil {
+				return uuid.Nil, uuid.Nil, err
+			}
+		}
+	}
+	return id, st.BranchID, nil
 }
 
 func entryOf(r sqlc.IvEntriesRow) Entry {

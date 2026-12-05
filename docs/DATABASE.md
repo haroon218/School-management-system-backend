@@ -317,7 +317,9 @@ Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 **stock_entries** (D072) — `branch_id`, `entry_no` (STK-, UQ tenant), `type CHECK(receive|issue|transfer|adjust|return)`, `store_id`, `to_store_id?` (transfers only, ≠ store), `entry_date`, `issued_to_employee_id?`, `issued_to?`, `reference?`, `notes?`, `created_by?`
 **stock_movements** (D072) — `entry_id`, `store_id`, `item_id`, `moved_on`, `qty numeric(12,3)` (signed, ≠ 0), `unit_cost_minor`, `value_minor` (signed), `balance_qty` (after)
 **stock_balances** (D072) — `store_id`, `item_id` (UQ pair), `qty ≥ 0`, `value_minor ≥ 0`; updated with each movement under a row lock
-**purchase_orders** / **purchase_order_lines** / **goods_receipts** — standard purchasing
+**purchase_orders** (D073) — `branch_id` (the store's), `po_no` (PO-, UQ tenant), `vendor_id → vendors`, `store_id`, `order_date`, `expected_date?` (≥ order_date), `status CHECK(draft|ordered|partial|received|closed|cancelled)`, `notes?`, `created_by?`, `ordered_at?`, `closed_at?`
+**purchase_order_lines** (D073) — `po_id` (cascade), `line_no`, `item_id` (UQ per order), `qty numeric(12,3) > 0`, `unit_cost_minor`, `received_qty numeric(12,3)`
+**stock_entries** gains (D073) `purchase_order_id?` and `bill_id? → expense_bills` — a goods receipt is a `receive` entry tied to its order and the pending bill it raised
 **store_sales** / **store_sale_lines** — sale to student (`charge_to text CHECK(cash|fee_ledger)`)
 **assets** — `item_id?`, `asset_tag`, `name`, `purchase_date`, `cost_minor`, `depreciation_method`, `useful_life_months`, `location_room_id?`, `assigned_employee_id?`, `status`
 

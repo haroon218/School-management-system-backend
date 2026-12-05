@@ -2008,6 +2008,37 @@ type PostalLog struct {
 	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
+type PurchaseOrder struct {
+	ID           uuid.UUID   `json:"id"`
+	TenantID     uuid.UUID   `json:"tenant_id"`
+	BranchID     uuid.UUID   `json:"branch_id"`
+	PoNo         string      `json:"po_no"`
+	VendorID     uuid.UUID   `json:"vendor_id"`
+	StoreID      uuid.UUID   `json:"store_id"`
+	OrderDate    pgtype.Date `json:"order_date"`
+	ExpectedDate pgtype.Date `json:"expected_date"`
+	Status       string      `json:"status"`
+	Notes        *string     `json:"notes"`
+	CreatedBy    *uuid.UUID  `json:"created_by"`
+	OrderedAt    *time.Time  `json:"ordered_at"`
+	ClosedAt     *time.Time  `json:"closed_at"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+}
+
+type PurchaseOrderLine struct {
+	ID            uuid.UUID      `json:"id"`
+	TenantID      uuid.UUID      `json:"tenant_id"`
+	PoID          uuid.UUID      `json:"po_id"`
+	LineNo        int16          `json:"line_no"`
+	ItemID        uuid.UUID      `json:"item_id"`
+	Qty           pgtype.Numeric `json:"qty"`
+	UnitCostMinor int64          `json:"unit_cost_minor"`
+	ReceivedQty   pgtype.Numeric `json:"received_qty"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
+}
+
 type Quiz struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`
@@ -2289,6 +2320,8 @@ type StockEntry struct {
 	CreatedBy          *uuid.UUID  `json:"created_by"`
 	CreatedAt          time.Time   `json:"created_at"`
 	UpdatedAt          time.Time   `json:"updated_at"`
+	PurchaseOrderID    *uuid.UUID  `json:"purchase_order_id"`
+	BillID             *uuid.UUID  `json:"bill_id"`
 }
 
 type StockMovement struct {

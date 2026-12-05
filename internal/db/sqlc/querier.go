@@ -1146,6 +1146,21 @@ type Querier interface {
 	// An employee's payslips from paid or locked runs in [from, to], with the tax withheld on each.
 	PlTaxMonths(ctx context.Context, arg PlTaxMonthsParams) ([]PlTaxMonthsRow, error)
 	PlTaxSlabs(ctx context.Context, arg PlTaxSlabsParams) ([]TaxSlab, error)
+	PoAddReceived(ctx context.Context, arg PoAddReceivedParams) error
+	PoDelete(ctx context.Context, arg PoDeleteParams) error
+	PoDeleteLines(ctx context.Context, arg PoDeleteLinesParams) error
+	PoInsert(ctx context.Context, arg PoInsertParams) error
+	PoInsertLine(ctx context.Context, arg PoInsertLineParams) error
+	PoLines(ctx context.Context, arg PoLinesParams) ([]PoLinesRow, error)
+	PoLinkEntry(ctx context.Context, arg PoLinkEntryParams) error
+	PoList(ctx context.Context, arg PoListParams) ([]PoListRow, error)
+	PoLock(ctx context.Context, arg PoLockParams) (PoLockRow, error)
+	PoReceipts(ctx context.Context, arg PoReceiptsParams) ([]PoReceiptsRow, error)
+	PoSetStatus(ctx context.Context, arg PoSetStatusParams) error
+	PoUpdate(ctx context.Context, arg PoUpdateParams) error
+	PoVendor(ctx context.Context, arg PoVendorParams) (PoVendorRow, error)
+	// Purchase orders and goods receipts (M19, 4.12b, D073).
+	PoVendors(ctx context.Context, arg PoVendorsParams) ([]PoVendorsRow, error)
 	PrAbsences(ctx context.Context, arg PrAbsencesParams) ([]PrAbsencesRow, error)
 	// Payroll runs and payslips (3.4, D050).
 	PrAccount(ctx context.Context, arg PrAccountParams) (EmployeePayAccount, error)

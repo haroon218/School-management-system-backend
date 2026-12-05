@@ -14,9 +14,10 @@ type Module struct {
 	h       *handler
 }
 
-// New builds the module; numbers gives stock entries their STK- numbers.
-func New(d deps.Deps, numbers Numbers) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers}
+// New builds the module; numbers gives stock entries and orders their numbers, bills raises vendor bills
+// for goods received.
+func New(d deps.Deps, numbers Numbers, bills Bills) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, bills: bills}
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 
@@ -25,9 +26,10 @@ func (m *Module) PublicRoutes(chi.Router) {}
 
 // Routes mounts /inventory.
 func (m *Module) Routes(r chi.Router) {
-	view := auth.Require(httpx.Error, permView, permManage, permStock)
+	view := auth.Require(httpx.Error, permView, permManage, permStock, permPurchase)
 	manage := auth.Require(httpx.Error, permManage)
 	stock := auth.Require(httpx.Error, permStock)
+	purchase := auth.Require(httpx.Error, permPurchase)
 	r.Route("/inventory", func(r chi.Router) {
 		r.With(view).Get("/categories", m.h.categories)
 		r.With(manage).Post("/categories", m.h.createCategory)
@@ -52,5 +54,15 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(view).Get("/entries", m.h.entries)
 		r.With(stock).Post("/entries", m.h.createEntry)
 		r.With(view).Get("/entries/{id}", m.h.entry)
+		r.With(purchase).Get("/vendors", m.h.vendors)
+		r.With(view).Get("/purchase-orders", m.h.purchaseOrders)
+		r.With(purchase).Post("/purchase-orders", m.h.createPO)
+		r.With(view).Get("/purchase-orders/{id}", m.h.purchaseOrder)
+		r.With(purchase).Put("/purchase-orders/{id}", m.h.updatePO)
+		r.With(purchase).Delete("/purchase-orders/{id}", m.h.deletePO)
+		r.With(purchase).Post("/purchase-orders/{id}/place", m.h.poAction("place"))
+		r.With(purchase).Post("/purchase-orders/{id}/cancel", m.h.poAction("cancel"))
+		r.With(purchase).Post("/purchase-orders/{id}/close", m.h.poAction("close"))
+		r.With(stock).Post("/purchase-orders/{id}/receive", m.h.receivePO)
 	})
 }

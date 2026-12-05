@@ -177,7 +177,7 @@ func TestSchoolSetup(t *testing.T) {
 		Preview   string
 	}
 	expect(t, a.do("GET", "/number-sequences", tok, nil, &seqs), 200, "list sequences")
-	if len(seqs) != 28 { // 14 kinds × 2 branches
+	if len(seqs) != 30 { // 15 kinds × 2 branches
 		t.Fatalf("sequences: %d", len(seqs))
 	}
 	var inv uuid.UUID

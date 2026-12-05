@@ -321,3 +321,18 @@ var (
 	_ fees.GeneralLedger    = feesLedger{}
 	_ payroll.GeneralLedger = payrollLedger{}
 )
+
+// purchaseBills raises the vendor bill for goods received against a purchase order, booked to Inventory (D073).
+type purchaseBills struct{ *accounts.Service }
+
+var _ inventory.Bills = purchaseBills{}
+
+func (a purchaseBills) RaisePurchaseBill(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID,
+	b inventory.PurchaseBill) (uuid.UUID, string, error) {
+	lines := make([]accounts.RaisedLine, len(b.Lines))
+	for i, l := range b.Lines {
+		lines[i] = accounts.RaisedLine{Key: accounts.KeyInventory, Description: l.Description, AmountMinor: l.AmountMinor}
+	}
+	return a.RaiseBill(ctx, tx, tenantID, by, accounts.RaisedBill{BranchID: b.BranchID, VendorID: b.VendorID, On: b.On,
+		Reference: b.Reference, Memo: b.Memo, SourceType: "purchase_order", SourceID: b.OrderID, Lines: lines})
+}
