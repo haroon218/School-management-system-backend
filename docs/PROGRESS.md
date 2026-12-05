@@ -4,7 +4,7 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 2 done.** Pick up the pending follow-ups in this order: (1) ✅ promotion API done (D041); (2) fees default issue/overdue dates to the UTC date (use `clock.DateIn`); (3) comms follow-ups (fee-due reminders, messaging threads, push/WhatsApp, real SMS gateway); (4) admissions applicant notifications + document uploads. Then Phase 3 per `docs/product/PRODUCT_PLAN.md §5`. Frontend: the promotion wizard can build against `/promotions` (D041).
+**Phase 2 done.** Pick up the pending follow-ups in this order: (1) ✅ promotion API done (D041); (2) ✅ fees dates in school time zone; (3) comms follow-ups (fee-due reminders, messaging threads, push/WhatsApp, real SMS gateway); (4) admissions applicant notifications + document uploads. Then Phase 3 per `docs/product/PRODUCT_PLAN.md §5`. Frontend: promotion wizard shipped.
 
 ## Status by phase
 
@@ -85,6 +85,7 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/announcements` (+ `/lookups`, `/audience-count`, `/{id}`, publish/archive, `/receipts`), `/my/notices` (+ `/{id}`, `/acknowledge`, `/attachments/{fileId}`), `/my/notifications` (+ `/unread`, `/read-all`, `/{id}/read`), `/notification-templates`, `/notification-deliveries` (+ `/stats`) (comms)
 
 ## Session log (newest first, one line each)
+- 2026-12-05 — Fees "today" defaults (invoice issue date, overdue filter, late-fee as-of, defaulters) now use the school's time zone via `clock.DateIn` (was the UTC date). `clock` unit test.
 - 2026-12-05 — M04 year-end promotion: `GET /promotions` (overview), `GET /promotions/roster`, `POST /promotions` (promote/detain/graduate/leave, all-or-nothing, section capacity, student status alumni/left) under `students.promotion.manage`. D041. OpenAPI 0.19.0. Integration test green.
 - 2026-12-05 — 2.7 Documents & certificates (M22): migration 00024 (`document_templates`, `issued_documents`; 4 `documents.*` permissions, receptionist + branch admin view/issue), module `documents`: templates CRUD + starter templates + placeholder validation, preview, bulk issue (certificate serials, verification code + QR, stored snapshot), register, single/bulk PDF, revoke, public `GET /public/verify/{school}/{code}`. D040. OpenAPI 0.18.0. Unit + integration tests green.
 - 2026-12-04 — `GET /admissions/lookups` also returns the branch form's `fields` and `application_fee_minor` (office entry by staff without `admissions.setup.manage`). OpenAPI 0.17.1.

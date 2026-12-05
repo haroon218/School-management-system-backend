@@ -144,9 +144,11 @@ var (
 	errVoidPaid     = apperr.Rule("invoice_has_payments", "Only unpaid issued invoices can be voided; reverse the payments or issue a credit note.")
 )
 
-func (s *Service) parsePeriod(in periodRequest) (period, error) {
-	pd := period{kind: in.Kind, issue: s.clock.Now().UTC().Truncate(24 * time.Hour)}
-	if in.IssueDate != nil {
+func (s *Service) parsePeriod(ctx context.Context, tenantID uuid.UUID, in periodRequest) (period, error) {
+	pd := period{kind: in.Kind}
+	if in.IssueDate == nil {
+		pd.issue = s.today(ctx, tenantID)
+	} else {
 		pd.issue, _ = time.Parse(time.DateOnly, *in.IssueDate)
 	}
 	switch in.Kind {
@@ -188,7 +190,7 @@ func (s *Service) CreateBatch(ctx context.Context, p *auth.Principal, in batchRe
 	if !p.CanAccessBranch(branchID) {
 		return Batch{}, errBranchScope
 	}
-	pd, err := s.parsePeriod(in.periodRequest)
+	pd, err := s.parsePeriod(ctx, p.TenantID, in.periodRequest)
 	if err != nil {
 		return Batch{}, err
 	}
@@ -413,7 +415,7 @@ func nilIfEmpty(ids []uuid.UUID) []uuid.UUID {
 func (s *Service) PreviewInvoice(ctx context.Context, p *auth.Principal, in previewRequest) (Preview, error) {
 	studentID, _ := uuid.Parse(in.StudentID)
 	yearID, _ := uuid.Parse(in.AcademicYearID)
-	pd, err := s.parsePeriod(in.periodRequest)
+	pd, err := s.parsePeriod(ctx, p.TenantID, in.periodRequest)
 	if err != nil {
 		return Preview{}, err
 	}
@@ -492,7 +494,7 @@ func (s *Service) PreviewBatch(ctx context.Context, p *auth.Principal, in batchR
 	if !p.CanAccessBranch(branchID) {
 		return BatchPreview{}, errBranchScope
 	}
-	pd, err := s.parsePeriod(in.periodRequest)
+	pd, err := s.parsePeriod(ctx, p.TenantID, in.periodRequest)
 	if err != nil {
 		return BatchPreview{}, err
 	}
@@ -579,7 +581,7 @@ func (s *Service) ListInvoices(ctx context.Context, p *auth.Principal, f Invoice
 		Lim: int32(page.Limit + 1), //nolint:gosec // ≤ 101
 	}
 	if f.Overdue {
-		arg.OverdueOn = pgDate(s.clock.Now().UTC().Truncate(24 * time.Hour))
+		arg.OverdueOn = pgDate(s.today(ctx, p.TenantID))
 	}
 	if len(p.BranchIDs) > 0 {
 		arg.BranchIds = p.BranchIDs

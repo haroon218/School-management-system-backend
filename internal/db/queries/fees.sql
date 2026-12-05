@@ -347,3 +347,6 @@ WHERE tenant_id = @tenant_id AND id = @id AND status IN ('issued','overdue') AND
 -- name: BatchTotals :one
 SELECT count(*)::int AS invoices, COALESCE(sum(net_minor), 0)::bigint AS net_minor
 FROM invoices WHERE tenant_id = @tenant_id AND batch_id = @batch_id AND status <> 'void';
+
+-- name: FeesTenantTimezone :one
+SELECT timezone FROM tenants WHERE id = @tenant_id;

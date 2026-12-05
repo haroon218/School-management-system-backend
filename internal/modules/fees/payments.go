@@ -493,9 +493,11 @@ func (lp lateFeePolicy) lateFee(base int64, daysLate int) int64 {
 // ApplyLateFees brings every overdue invoice's late fee up to what the branch policy says it should be on as_of.
 // Running it again the same day adds nothing; waived amounts are never charged again.
 func (s *Service) ApplyLateFees(ctx context.Context, p *auth.Principal, in lateFeeRequest, m audit.Meta) (LateFeeResult, error) {
-	asOf := s.clock.Now().UTC().Truncate(24 * time.Hour)
+	var asOf time.Time
 	if in.AsOf != nil {
 		asOf, _ = time.Parse(time.DateOnly, *in.AsOf)
+	} else {
+		asOf = s.today(ctx, p.TenantID)
 	}
 	arg := sqlc.OverdueInvoicesForUpdateParams{TenantID: p.TenantID, Before: pgDate(asOf)}
 	if in.BranchID != nil {
@@ -678,7 +680,7 @@ type DefaulterFilter struct {
 // ListDefaulters returns students with overdue balances today, longest overdue first. meta.total counts all matches
 // on the first page.
 func (s *Service) ListDefaulters(ctx context.Context, p *auth.Principal, f DefaulterFilter, page httpx.PageParams) ([]Defaulter, httpx.ListMeta, error) {
-	today := s.clock.Now().UTC().Truncate(24 * time.Hour)
+	today := s.today(ctx, p.TenantID)
 	arg := sqlc.ListDefaultersParams{
 		TenantID: p.TenantID, BranchID: f.BranchID, AcademicYearID: f.AcademicYearID, ClassID: f.ClassID,
 		SectionID: f.SectionID, Today: pgDate(today), MinDays: int32(f.MinDays), //nolint:gosec // validated ≤ 3650

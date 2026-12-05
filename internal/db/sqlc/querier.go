@@ -304,6 +304,7 @@ type Querier interface {
 	// A setting's value for a branch (branch override first, then tenant-wide).
 	FeesSetting(ctx context.Context, arg FeesSettingParams) ([]byte, error)
 	FeesStudent(ctx context.Context, arg FeesStudentParams) (FeesStudentRow, error)
+	FeesTenantTimezone(ctx context.Context, tenantID uuid.UUID) (string, error)
 	FeesTermCount(ctx context.Context, arg FeesTermCountParams) (int32, error)
 	FeesTermStarts(ctx context.Context, arg FeesTermStartsParams) ([]pgtype.Date, error)
 	// M07 Fees & Billing.

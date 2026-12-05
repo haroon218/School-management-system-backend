@@ -399,6 +399,17 @@ func (q *Queries) FeesStudent(ctx context.Context, arg FeesStudentParams) (FeesS
 	return i, err
 }
 
+const feesTenantTimezone = `-- name: FeesTenantTimezone :one
+SELECT timezone FROM tenants WHERE id = $1
+`
+
+func (q *Queries) FeesTenantTimezone(ctx context.Context, tenantID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, feesTenantTimezone, tenantID)
+	var timezone string
+	err := row.Scan(&timezone)
+	return timezone, err
+}
+
 const feesTermCount = `-- name: FeesTermCount :one
 SELECT count(*)::int FROM terms WHERE tenant_id = $1 AND academic_year_id = $2
 `

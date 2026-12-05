@@ -3,6 +3,7 @@ package fees
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -223,4 +224,16 @@ func (s *Service) SeedDefaultHeads(ctx context.Context, p *auth.Principal, m aud
 		return s.audit(ctx, tx, p, "fees.head.seed", "fee_head", uuid.Nil, nil, nil, map[string]any{"codes": added}, m)
 	})
 	return out, err
+}
+
+// today is the current date in the school's time zone (UTC midnight, how dates are stored), so a school east of
+// UTC doesn't default to yesterday. Falls back to UTC if the lookup fails.
+func (s *Service) today(ctx context.Context, tenantID uuid.UUID) time.Time {
+	var tz string
+	_ = database.WithTenantTx(ctx, s.db, tenantID, func(ctx context.Context, tx pgx.Tx) error {
+		var err error
+		tz, err = sqlc.New(tx).FeesTenantTimezone(ctx, tenantID)
+		return err
+	})
+	return clock.DateIn(s.clock.Now(), tz)
 }
