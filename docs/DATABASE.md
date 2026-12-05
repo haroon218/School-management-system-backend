@@ -309,10 +309,11 @@ Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 **assets** — `item_id?`, `asset_tag`, `name`, `purchase_date`, `cost_minor`, `depreciation_method`, `useful_life_months`, `location_room_id?`, `assigned_employee_id?`, `status`
 
 ## M20 Front Office
-**visitors** — `branch_id`, `name`, `phone`, `purpose`, `to_meet_type?`, `to_meet_id?`, `in_at`, `out_at?`, `id_proof?`, `photo_file_id?`
-**gate_passes** — `student_id`, `guardian_id?`, `picked_by_name`, `reason`, `out_at`, `approved_by`
-**complaints** — `branch_id`, `raised_by_user_id?`, `category`, `subject`, `description`, `status text CHECK(open|in_progress|resolved|closed)`, `assigned_to?`, `resolution?`
-**postal_logs**, **call_logs** — simple logs
+**visitors** (D063) — `branch_id`, `name`, `phone?`, `purpose CHECK(meeting|parent|admission|delivery|vendor|interview|official|other)`, `purpose_note?`, `to_meet?`, `employee_id?`, `id_proof?`, `people 1–50`, `badge_no?`, `photo_file_id?`, `in_at`, `out_at?` (≥ in_at), `notes?`
+**gate_passes** (D063) — `branch_id`, `pass_no UQ(tenant)` (GP- per branch), `student_id`, `guardian_id?`, `picked_by_name`, `picked_by_relation`, `picked_by_phone?`, `picked_by_id_no?`, `authorised bool`, `override_reason?` (required when not authorised), `reason`, `out_at`, `returned_at?`, `issued_by`
+**postal_logs** (D063) — `branch_id`, `direction CHECK(in|out)`, `date`, `party`, `address?`, `kind CHECK(letter|parcel|document|cheque|other)`, `courier?`, `reference_no?`, `subject?`, `internal_party?`, `handed_over_at?`, `handed_over_to?`, `notes?`
+**call_logs** (D063) — `branch_id`, `direction CHECK(in|out)`, `called_at`, `name`, `phone?`, `purpose CHECK(enquiry|parent|complaint|vendor|official|other)`, `notes?`, `duration_minutes?`, `follow_up_on?`, `followed_up_at?`
+**complaints** (4.6) — `branch_id`, `raised_by_user_id?`, `category`, `subject`, `description`, `status text CHECK(open|in_progress|resolved|closed)`, `assigned_to?`, `resolution?`
 
 ## M21 Health & Discipline
 **medical_profiles** — `student_id UQ`, `allergies text[]`, `conditions text[]`, `medications text?`, `doctor_contact jsonb?`

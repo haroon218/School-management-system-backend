@@ -150,4 +150,9 @@ var Catalog = []Def{
 	// M17 Transport assignment and boarding (4.4)
 	{Code: "transport.assign", Module: "transport", Description: "Assign students to routes and stops"},
 	{Code: "transport.boarding.mark", Module: "transport", Description: "Mark who boarded the school transport"},
+	// M20 Front office (4.5)
+	{Code: "frontoffice.view", Module: "frontoffice", Description: "See the visitor, gate pass, postal and call logs"},
+	{Code: "frontoffice.manage", Module: "frontoffice", Description: "Record visitors, post and calls"},
+	{Code: "frontoffice.gatepass.issue", Module: "frontoffice", Description: "Let students leave early with a guardian allowed to pick them up"},
+	{Code: "frontoffice.gatepass.override", Module: "frontoffice", Description: "Let a student leave with someone not on their pick-up list (with a reason)"},
 }

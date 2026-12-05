@@ -411,6 +411,37 @@ type Querier interface {
 	FileReferenced(ctx context.Context, arg FileReferencedParams) (bool, error)
 	FinishImportStep(ctx context.Context, arg FinishImportStepParams) error
 	FinishInvoiceBatch(ctx context.Context, arg FinishInvoiceBatchParams) error
+	FoBranchOK(ctx context.Context, arg FoBranchOKParams) (bool, error)
+	FoCalls(ctx context.Context, arg FoCallsParams) ([]FoCallsRow, error)
+	FoCheckoutVisitor(ctx context.Context, arg FoCheckoutVisitorParams) error
+	FoDeleteCall(ctx context.Context, arg FoDeleteCallParams) error
+	FoDeletePostal(ctx context.Context, arg FoDeletePostalParams) error
+	FoDeleteVisitor(ctx context.Context, arg FoDeleteVisitorParams) error
+	FoEmployee(ctx context.Context, arg FoEmployeeParams) (FoEmployeeRow, error)
+	FoFollowedUp(ctx context.Context, arg FoFollowedUpParams) error
+	FoGatePasses(ctx context.Context, arg FoGatePassesParams) ([]FoGatePassesRow, error)
+	FoHandoverPostal(ctx context.Context, arg FoHandoverPostalParams) error
+	// ── Calls ──
+	FoInsertCall(ctx context.Context, arg FoInsertCallParams) error
+	FoInsertGatePass(ctx context.Context, arg FoInsertGatePassParams) error
+	// ── Post ──
+	FoInsertPostal(ctx context.Context, arg FoInsertPostalParams) error
+	// ── Visitors ──
+	FoInsertVisitor(ctx context.Context, arg FoInsertVisitorParams) error
+	// A student's guardians, those allowed to pick up first.
+	FoPickups(ctx context.Context, arg FoPickupsParams) ([]FoPickupsRow, error)
+	FoPostal(ctx context.Context, arg FoPostalParams) ([]FoPostalRow, error)
+	FoReturnGatePass(ctx context.Context, arg FoReturnGatePassParams) error
+	// ── Gate passes ──
+	FoStudent(ctx context.Context, arg FoStudentParams) (FoStudentRow, error)
+	// ── Summary ──
+	FoSummary(ctx context.Context, arg FoSummaryParams) (FoSummaryRow, error)
+	// Front office (M20, 4.5, D063).
+	FoTenantZone(ctx context.Context, id uuid.UUID) (string, error)
+	FoUpdateCall(ctx context.Context, arg FoUpdateCallParams) error
+	FoUpdatePostal(ctx context.Context, arg FoUpdatePostalParams) error
+	FoUpdateVisitor(ctx context.Context, arg FoUpdateVisitorParams) error
+	FoVisitors(ctx context.Context, arg FoVisitorsParams) ([]FoVisitorsRow, error)
 	GetAcademicYear(ctx context.Context, arg GetAcademicYearParams) (GetAcademicYearRow, error)
 	GetActiveAcademicYear(ctx context.Context, arg GetActiveAcademicYearParams) (GetActiveAcademicYearRow, error)
 	GetActiveMembership(ctx context.Context, arg GetActiveMembershipParams) (GetActiveMembershipRow, error)

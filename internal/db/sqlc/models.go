@@ -439,6 +439,24 @@ type CalendarEvent struct {
 	UpdatedAt      time.Time   `json:"updated_at"`
 }
 
+type CallLog struct {
+	ID              uuid.UUID   `json:"id"`
+	TenantID        uuid.UUID   `json:"tenant_id"`
+	BranchID        uuid.UUID   `json:"branch_id"`
+	Direction       string      `json:"direction"`
+	CalledAt        time.Time   `json:"called_at"`
+	Name            string      `json:"name"`
+	Phone           *string     `json:"phone"`
+	Purpose         string      `json:"purpose"`
+	Notes           *string     `json:"notes"`
+	DurationMinutes *int16      `json:"duration_minutes"`
+	FollowUpOn      pgtype.Date `json:"follow_up_on"`
+	FollowedUpAt    *time.Time  `json:"followed_up_at"`
+	CreatedBy       *uuid.UUID  `json:"created_by"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
 type Class struct {
 	ID           uuid.UUID  `json:"id"`
 	TenantID     uuid.UUID  `json:"tenant_id"`
@@ -917,6 +935,27 @@ type FiscalYear struct {
 	CreatedBy     *uuid.UUID  `json:"created_by"`
 	CreatedAt     time.Time   `json:"created_at"`
 	UpdatedAt     time.Time   `json:"updated_at"`
+}
+
+type GatePass struct {
+	ID               uuid.UUID  `json:"id"`
+	TenantID         uuid.UUID  `json:"tenant_id"`
+	BranchID         uuid.UUID  `json:"branch_id"`
+	PassNo           string     `json:"pass_no"`
+	StudentID        uuid.UUID  `json:"student_id"`
+	GuardianID       *uuid.UUID `json:"guardian_id"`
+	PickedByName     string     `json:"picked_by_name"`
+	PickedByRelation string     `json:"picked_by_relation"`
+	PickedByPhone    *string    `json:"picked_by_phone"`
+	PickedByIDNo     *string    `json:"picked_by_id_no"`
+	Authorised       bool       `json:"authorised"`
+	OverrideReason   *string    `json:"override_reason"`
+	Reason           string     `json:"reason"`
+	OutAt            time.Time  `json:"out_at"`
+	ReturnedAt       *time.Time `json:"returned_at"`
+	IssuedBy         *uuid.UUID `json:"issued_by"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
 type GradingScale struct {
@@ -1551,6 +1590,27 @@ type PlatformAdmin struct {
 	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type PostalLog struct {
+	ID            uuid.UUID   `json:"id"`
+	TenantID      uuid.UUID   `json:"tenant_id"`
+	BranchID      uuid.UUID   `json:"branch_id"`
+	Direction     string      `json:"direction"`
+	Date          pgtype.Date `json:"date"`
+	Party         string      `json:"party"`
+	Address       *string     `json:"address"`
+	Kind          string      `json:"kind"`
+	Courier       *string     `json:"courier"`
+	ReferenceNo   *string     `json:"reference_no"`
+	Subject       *string     `json:"subject"`
+	InternalParty *string     `json:"internal_party"`
+	HandedOverAt  *time.Time  `json:"handed_over_at"`
+	HandedOverTo  *string     `json:"handed_over_to"`
+	Notes         *string     `json:"notes"`
+	CreatedBy     *uuid.UUID  `json:"created_by"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
 type Quiz struct {
@@ -2247,6 +2307,28 @@ type Vendor struct {
 	IsActive  bool      `json:"is_active"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type Visitor struct {
+	ID          uuid.UUID  `json:"id"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
+	BranchID    uuid.UUID  `json:"branch_id"`
+	Name        string     `json:"name"`
+	Phone       *string    `json:"phone"`
+	Purpose     string     `json:"purpose"`
+	PurposeNote *string    `json:"purpose_note"`
+	ToMeet      *string    `json:"to_meet"`
+	EmployeeID  *uuid.UUID `json:"employee_id"`
+	IDProof     *string    `json:"id_proof"`
+	People      int16      `json:"people"`
+	BadgeNo     *string    `json:"badge_no"`
+	PhotoFileID *uuid.UUID `json:"photo_file_id"`
+	InAt        time.Time  `json:"in_at"`
+	OutAt       *time.Time `json:"out_at"`
+	Notes       *string    `json:"notes"`
+	CreatedBy   *uuid.UUID `json:"created_by"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 type WeeklyOff struct {
