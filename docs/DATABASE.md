@@ -283,11 +283,12 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 
 ## M17 Transport
-**vehicles** — `branch_id`, `reg_no`, `type`, `capacity`, `driver_employee_id?`, `conductor_employee_id?`, `insurance_expiry date?`, `fitness_expiry date?`, `gps_device_id?`
-**routes** — `branch_id`, `name`, `vehicle_id?`, `academic_year_id`
-**route_stops** — `route_id`, `name`, `lat numeric(9,6)?`, `lng numeric(9,6)?`, `pickup_time time?`, `drop_time time?`, `fee_minor bigint`, `sort`
-**student_transport** — `student_id`, `academic_year_id`, `route_stop_id`, `direction text CHECK(both|pickup|drop)`, `from_date`, `to_date?`
-**vehicle_trips** — `vehicle_id`, `route_id`, `date`, `direction`, `started_at?`, `ended_at?` (boarding logs in `trip_boardings`)
+**transport_crew** (D061) — `employee_id UQ(tenant)`, `role CHECK(driver|conductor)`, `license_no?`, `license_expiry?`, `phone?`, `notes?`
+**vehicles** (D061) — `branch_id`, `reg_no UQ(tenant, upper)`, `type CHECK(bus|van|coaster|car|other)`, `make_model?`, `capacity`, `driver_id? → transport_crew`, `conductor_id? → transport_crew`, `insurance_expiry?`, `fitness_expiry?`, `permit_expiry?`, `gps_device_id?`, `status CHECK(active|maintenance|retired)`, `notes?`
+**transport_routes** (D061) — `branch_id`, `academic_year_id`, `name UQ(tenant, year, lower)`, `code?`, `vehicle_id?`, `status CHECK(active|inactive)`, `notes?`
+**route_stops** (D061) — `route_id` (cascade), `name`, `landmark?`, `lat/lng numeric(9,6)?` (both or neither), `pickup_time time?`, `drop_time time?`, `fee_minor`, `sort`
+**student_transport** (4.4) — `student_id`, `academic_year_id`, `route_stop_id`, `direction text CHECK(both|pickup|drop)`, `from_date`, `to_date?`
+**vehicle_trips** (4.4) — `vehicle_id`, `route_id`, `date`, `direction`, `started_at?`, `ended_at?` (boarding logs in `trip_boardings`)
 
 ## M18 Hostel
 **hostels** — `branch_id`, `name`, `type text CHECK(boys|girls|staff|mixed)`, `warden_employee_id?`

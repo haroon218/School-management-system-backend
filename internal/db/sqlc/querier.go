@@ -1065,6 +1065,44 @@ type Querier interface {
 	StudentsSection(ctx context.Context, arg StudentsSectionParams) (StudentsSectionRow, error)
 	// Lookups into M02/M03 for placement checks.
 	StudentsYear(ctx context.Context, arg StudentsYearParams) (StudentsYearRow, error)
+	TrCrew(ctx context.Context, arg TrCrewParams) (TrCrewRow, error)
+	// Whether the crew member is already on another vehicle that isn't retired.
+	TrCrewBusy(ctx context.Context, arg TrCrewBusyParams) (bool, error)
+	// Crew with the employee's name and branch and the vehicle they're on (branch_ids NULL = all).
+	TrCrewList(ctx context.Context, arg TrCrewListParams) ([]TrCrewListRow, error)
+	TrCrewTaken(ctx context.Context, arg TrCrewTakenParams) (bool, error)
+	TrCrewUsed(ctx context.Context, arg TrCrewUsedParams) (bool, error)
+	TrDeleteCrew(ctx context.Context, arg TrDeleteCrewParams) error
+	TrDeleteRoute(ctx context.Context, arg TrDeleteRouteParams) error
+	TrDeleteStop(ctx context.Context, arg TrDeleteStopParams) error
+	TrDeleteVehicle(ctx context.Context, arg TrDeleteVehicleParams) error
+	// M17 Transport (4.3 setup, D061).
+	TrEmployee(ctx context.Context, arg TrEmployeeParams) (TrEmployeeRow, error)
+	// Vehicle documents and driver licences that have expired or expire on or before @until (branch_ids NULL = all).
+	TrExpiring(ctx context.Context, arg TrExpiringParams) ([]TrExpiringRow, error)
+	TrInsertCrew(ctx context.Context, arg TrInsertCrewParams) error
+	TrInsertRoute(ctx context.Context, arg TrInsertRouteParams) error
+	TrInsertStop(ctx context.Context, arg TrInsertStopParams) error
+	TrInsertVehicle(ctx context.Context, arg TrInsertVehicleParams) error
+	TrNextStopSort(ctx context.Context, arg TrNextStopSortParams) (int32, error)
+	TrPreviousYear(ctx context.Context, arg TrPreviousYearParams) (uuid.UUID, error)
+	TrRegTaken(ctx context.Context, arg TrRegTakenParams) (bool, error)
+	TrRouteIDs(ctx context.Context, arg TrRouteIDsParams) ([]uuid.UUID, error)
+	// Routes of a year with their vehicle and stop summary (branch_ids NULL = all).
+	TrRouteList(ctx context.Context, arg TrRouteListParams) ([]TrRouteListRow, error)
+	TrRouteNameTaken(ctx context.Context, arg TrRouteNameTakenParams) (bool, error)
+	TrSetStopSort(ctx context.Context, arg TrSetStopSortParams) error
+	TrStop(ctx context.Context, arg TrStopParams) (TrStopRow, error)
+	TrStops(ctx context.Context, arg TrStopsParams) ([]TrStopsRow, error)
+	TrTenantZone(ctx context.Context, id uuid.UUID) (string, error)
+	TrUpdateCrew(ctx context.Context, arg TrUpdateCrewParams) error
+	TrUpdateRoute(ctx context.Context, arg TrUpdateRouteParams) error
+	TrUpdateStop(ctx context.Context, arg TrUpdateStopParams) error
+	TrUpdateVehicle(ctx context.Context, arg TrUpdateVehicleParams) error
+	TrVehicleList(ctx context.Context, arg TrVehicleListParams) ([]TrVehicleListRow, error)
+	TrVehicleUsed(ctx context.Context, arg TrVehicleUsedParams) (bool, error)
+	TrYear(ctx context.Context, arg TrYearParams) (TrYearRow, error)
+	TrYearHasRoutes(ctx context.Context, arg TrYearHasRoutesParams) (bool, error)
 	TtAbsentStaff(ctx context.Context, arg TtAbsentStaffParams) ([]TtAbsentStaffRow, error)
 	TtActiveEmployees(ctx context.Context, arg TtActiveEmployeesParams) ([]TtActiveEmployeesRow, error)
 	TtArchivePublished(ctx context.Context, arg TtArchivePublishedParams) error

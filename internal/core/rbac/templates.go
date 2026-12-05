@@ -63,7 +63,7 @@ func RoleTemplates() []RoleTemplate {
 		{RolePrincipal, "Principal", "Runs the school; everything except subscription changes.",
 			tenantPermissions("school.subscription.manage")},
 		{RoleBranchAdmin, "Branch Admin", "Day-to-day administration of a branch.", append(
-			withPrefix("students.", "academics.", "attendance.", "timetable.", "learning.", "library.", "hr.employee.view", "school.branch.view", "school.academic_year.view", "school.calendar."),
+			withPrefix("students.", "academics.", "attendance.", "timetable.", "learning.", "library.", "transport.", "hr.employee.view", "school.branch.view", "school.academic_year.view", "school.calendar."),
 			"exams.exam.view", "exams.exam.manage", "exams.marks.enter", "exams.marks.approve",
 			"exams.results.view", "exams.results.manage", "exams.results.remark",
 			"comms.announcement.view", "comms.announcement.manage", "comms.delivery.view", "comms.message.send",

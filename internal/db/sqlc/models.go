@@ -1715,6 +1715,22 @@ type Room struct {
 	DeletedAt  *time.Time `json:"deleted_at"`
 }
 
+type RouteStop struct {
+	ID         uuid.UUID      `json:"id"`
+	TenantID   uuid.UUID      `json:"tenant_id"`
+	RouteID    uuid.UUID      `json:"route_id"`
+	Name       string         `json:"name"`
+	Landmark   *string        `json:"landmark"`
+	Lat        pgtype.Numeric `json:"lat"`
+	Lng        pgtype.Numeric `json:"lng"`
+	PickupTime pgtype.Time    `json:"pickup_time"`
+	DropTime   pgtype.Time    `json:"drop_time"`
+	FeeMinor   int64          `json:"fee_minor"`
+	Sort       int32          `json:"sort"`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
+}
+
 type SalaryComponent struct {
 	ID        uuid.UUID `json:"id"`
 	TenantID  uuid.UUID `json:"tenant_id"`
@@ -2099,6 +2115,34 @@ type TimetableSlot struct {
 	CreatedAt   time.Time  `json:"created_at"`
 }
 
+type TransportCrew struct {
+	ID            uuid.UUID   `json:"id"`
+	TenantID      uuid.UUID   `json:"tenant_id"`
+	EmployeeID    uuid.UUID   `json:"employee_id"`
+	Role          string      `json:"role"`
+	LicenseNo     *string     `json:"license_no"`
+	LicenseExpiry pgtype.Date `json:"license_expiry"`
+	Phone         *string     `json:"phone"`
+	Notes         *string     `json:"notes"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+}
+
+type TransportRoute struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	Name           string     `json:"name"`
+	Code           *string    `json:"code"`
+	VehicleID      *uuid.UUID `json:"vehicle_id"`
+	Status         string     `json:"status"`
+	Notes          *string    `json:"notes"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
 type User struct {
 	ID               uuid.UUID  `json:"id"`
 	Email            *string    `json:"email"`
@@ -2128,6 +2172,27 @@ type UserRole struct {
 	BranchID     *uuid.UUID `json:"branch_id"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
+type Vehicle struct {
+	ID              uuid.UUID   `json:"id"`
+	TenantID        uuid.UUID   `json:"tenant_id"`
+	BranchID        uuid.UUID   `json:"branch_id"`
+	RegNo           string      `json:"reg_no"`
+	Type            string      `json:"type"`
+	MakeModel       *string     `json:"make_model"`
+	Capacity        int32       `json:"capacity"`
+	DriverID        *uuid.UUID  `json:"driver_id"`
+	ConductorID     *uuid.UUID  `json:"conductor_id"`
+	InsuranceExpiry pgtype.Date `json:"insurance_expiry"`
+	FitnessExpiry   pgtype.Date `json:"fitness_expiry"`
+	PermitExpiry    pgtype.Date `json:"permit_expiry"`
+	GpsDeviceID     *string     `json:"gps_device_id"`
+	Status          string      `json:"status"`
+	Notes           *string     `json:"notes"`
+	CreatedBy       *uuid.UUID  `json:"created_by"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
 }
 
 type Vendor struct {

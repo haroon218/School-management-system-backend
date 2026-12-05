@@ -144,4 +144,7 @@ var Catalog = []Def{
 	{Code: "library.catalog.manage", Module: "library", Description: "Add and edit books and copies in the library catalog"},
 	// M16 Library circulation (4.2)
 	{Code: "library.circulation.manage", Module: "library", Description: "Issue, return and renew library books, take reservations and settle fines"},
+	// M17 Transport setup (4.3)
+	{Code: "transport.view", Module: "transport", Description: "See vehicles, crew, routes and stops"},
+	{Code: "transport.manage", Module: "transport", Description: "Set up vehicles, crew, routes and stops"},
 }

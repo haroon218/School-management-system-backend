@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.39.0
+  version: 0.40.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4525,6 +4525,37 @@ paths:
     get: { tags: [library], summary: Most borrowed titles (default the last 90 days), parameters: [{ name: from, in: query, schema: { type: string, format: date } }, { name: to, in: query, schema: { type: string, format: date } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { book_id: { type: string, format: uuid }, title: { type: string }, authors: { type: array, items: { type: string } }, issues: { type: integer } } } } } } } } } } }
   /api/v1/my/library:
     get: { tags: [library], summary: "A child's loans and reservations (guardians)", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { issues: { type: array, items: { $ref: "#/components/schemas/BookIssue" } }, history: { type: array, items: { $ref: "#/components/schemas/BookIssue" } }, reservations: { type: array, items: { $ref: "#/components/schemas/BookReservation" } } } } } } } } } } }
+  /api/v1/transport/crew:
+    get: { tags: [transport], summary: Drivers and conductors, parameters: [{ name: role, in: query, schema: { type: string, enum: [driver, conductor] } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/TransportCrew" } } } } } } } } }
+    post: { tags: [transport], summary: Put an employee on the transport crew (D061), requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/TransportCrewInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportCrew" } } } } } }, "409": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/transport/crew/{id}:
+    put: { tags: [transport], summary: Edit a crew member, parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/TransportCrewInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportCrew" } } } } } } } }
+    delete: { tags: [transport], summary: Take someone off the crew, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Removed }, "409": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/transport/vehicles:
+    get: { tags: [transport], summary: The fleet, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Vehicle" } } } } } } } } }
+    post: { tags: [transport], summary: Add a vehicle, requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Vehicle" } } } } } }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/transport/vehicles/{id}:
+    get: { tags: [transport], summary: A vehicle, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Vehicle" } } } } } } } }
+    put: { tags: [transport], summary: Edit a vehicle (retired frees its crew), parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/VehicleInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Vehicle" } } } } } } } }
+    delete: { tags: [transport], summary: Delete a vehicle no route uses, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted }, "409": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/transport/alerts:
+    get: { tags: [transport], summary: Vehicle documents and licences expired or expiring, parameters: [{ name: days, in: query, schema: { type: integer, minimum: 1, maximum: 365, default: 30 } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/TransportAlert" } } } } } } } } }
+  /api/v1/transport/routes:
+    get: { tags: [transport], summary: Routes, parameters: [{ name: academic_year_id, in: query, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/TransportRoute" } } } } } } } } }
+    post: { tags: [transport], summary: Add a route to an academic year, requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/TransportRouteInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportRoute" } } } } } }, "409": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/transport/routes/copy:
+    post: { tags: [transport], summary: "Copy the previous year's routes and stops into an empty year", requestBody: { required: true, content: { application/json: { schema: { type: object, required: [academic_year_id], properties: { academic_year_id: { type: string, format: uuid } } } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/TransportRoute" } } } } } } }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/transport/routes/{id}:
+    get: { tags: [transport], summary: A route with its stops, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportRoute" } } } } } } } }
+    put: { tags: [transport], summary: Edit a route, parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/TransportRouteInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportRoute" } } } } } } } }
+    delete: { tags: [transport], summary: Delete a route and its stops, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted } } }
+  /api/v1/transport/routes/{id}/stops:
+    post: { tags: [transport], summary: Add a stop (returns the route), parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RouteStopInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportRoute" } } } } } } } }
+  /api/v1/transport/routes/{id}/stop-order:
+    put: { tags: [transport], summary: Reorder all stops, parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [stop_ids], properties: { stop_ids: { type: array, items: { type: string, format: uuid } } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportRoute" } } } } } }, "422": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/transport/stops/{id}:
+    put: { tags: [transport], summary: Edit a stop (returns the route), parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RouteStopInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportRoute" } } } } } } } }
+    delete: { tags: [transport], summary: Delete a stop (returns the route), parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportRoute" } } } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4567,6 +4598,37 @@ components:
         - { $ref: "#/components/schemas/Borrower" }
         - type: object
           properties: { open: { type: integer }, overdue_count: { type: integer }, max_books: { type: integer }, can_borrow: { type: boolean }, blocked: { type: string, enum: [inactive, overdue, limit] }, issues: { type: array, items: { $ref: "#/components/schemas/BookIssue" } }, history: { type: array, items: { $ref: "#/components/schemas/BookIssue" } }, reservations: { type: array, items: { $ref: "#/components/schemas/BookReservation" } }, fines_due_minor: { type: integer, format: int64 } }
+    TransportCrew:
+      type: object
+      properties: { id: { type: string, format: uuid }, employee_id: { type: string, format: uuid }, name: { type: string }, employee_code: { type: string }, branch_id: { type: string, format: uuid }, role: { type: string, enum: [driver, conductor] }, license_no: { type: string, nullable: true }, license_expiry: { type: string, format: date, nullable: true }, license_state: { type: string, enum: [ok, due, expired] }, phone: { type: string, nullable: true }, notes: { type: string, nullable: true }, vehicles: { type: string, description: Registration numbers of the vehicles they serve }, active: { type: boolean } }
+    TransportCrewInput:
+      type: object
+      required: [employee_id, role]
+      properties: { employee_id: { type: string, format: uuid }, role: { type: string, enum: [driver, conductor] }, license_no: { type: string }, license_expiry: { type: string, format: date }, phone: { type: string }, notes: { type: string } }
+    TransportAlert:
+      type: object
+      properties: { kind: { type: string, enum: [vehicle, crew] }, id: { type: string, format: uuid }, name: { type: string }, document: { type: string, enum: [insurance, fitness, permit, license] }, expires_on: { type: string, format: date }, expired: { type: boolean }, days_left: { type: integer } }
+    Vehicle:
+      type: object
+      properties: { id: { type: string, format: uuid }, branch_id: { type: string, format: uuid }, branch_name: { type: string }, reg_no: { type: string }, type: { type: string, enum: [bus, van, coaster, car, other] }, make_model: { type: string, nullable: true }, capacity: { type: integer }, driver_id: { type: string, format: uuid, nullable: true }, driver_name: { type: string }, conductor_id: { type: string, format: uuid, nullable: true }, conductor_name: { type: string }, insurance_expiry: { type: string, format: date, nullable: true }, fitness_expiry: { type: string, format: date, nullable: true }, permit_expiry: { type: string, format: date, nullable: true }, gps_device_id: { type: string, nullable: true }, status: { type: string, enum: [active, maintenance, retired] }, notes: { type: string, nullable: true }, routes: { type: integer }, alerts: { type: array, items: { $ref: "#/components/schemas/TransportAlert" } } }
+    VehicleInput:
+      type: object
+      required: [branch_id, reg_no, type, capacity]
+      properties: { branch_id: { type: string, format: uuid }, reg_no: { type: string }, type: { type: string, enum: [bus, van, coaster, car, other] }, make_model: { type: string }, capacity: { type: integer, minimum: 1, maximum: 200 }, driver_id: { type: string, format: uuid }, conductor_id: { type: string, format: uuid }, insurance_expiry: { type: string, format: date }, fitness_expiry: { type: string, format: date }, permit_expiry: { type: string, format: date }, gps_device_id: { type: string }, status: { type: string, enum: [active, maintenance, retired] }, notes: { type: string } }
+    RouteStop:
+      type: object
+      properties: { id: { type: string, format: uuid }, name: { type: string }, landmark: { type: string, nullable: true }, lat: { type: number, nullable: true }, lng: { type: number, nullable: true }, pickup_time: { type: string, nullable: true, example: "07:10" }, drop_time: { type: string, nullable: true }, fee_minor: { type: integer, format: int64 }, sort: { type: integer } }
+    RouteStopInput:
+      type: object
+      required: [name]
+      properties: { name: { type: string }, landmark: { type: string }, lat: { type: number }, lng: { type: number }, pickup_time: { type: string, example: "07:10" }, drop_time: { type: string }, fee_minor: { type: integer, format: int64, minimum: 0 } }
+    TransportRoute:
+      type: object
+      properties: { id: { type: string, format: uuid }, branch_id: { type: string, format: uuid }, academic_year_id: { type: string, format: uuid }, year_name: { type: string }, name: { type: string }, code: { type: string, nullable: true }, vehicle_id: { type: string, format: uuid, nullable: true }, vehicle_reg: { type: string }, capacity: { type: integer }, driver_name: { type: string }, status: { type: string, enum: [active, inactive] }, notes: { type: string, nullable: true }, stop_count: { type: integer }, min_fee_minor: { type: integer, format: int64 }, max_fee_minor: { type: integer, format: int64 }, stops: { type: array, items: { $ref: "#/components/schemas/RouteStop" } } }
+    TransportRouteInput:
+      type: object
+      required: [academic_year_id, name]
+      properties: { academic_year_id: { type: string, format: uuid }, name: { type: string }, code: { type: string }, vehicle_id: { type: string, format: uuid }, status: { type: string, enum: [active, inactive] }, notes: { type: string } }
     BookSummary:
       type: object
       properties:
