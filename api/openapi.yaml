@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.30.0
+  version: 0.31.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -3917,6 +3917,174 @@ paths:
         - { name: class_id, in: query, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: OK }
+  /api/v1/accounts/chart:
+    get:
+      tags: [accounts]
+      summary: The chart of accounts in tree order with balances (seeded with a default chart and the current fiscal year on first use)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: as_of, in: query, description: Balances up to this day (default all time), schema: { type: string, format: date } }
+      responses:
+        "200": { description: Accounts, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Account" } } } } } } }
+    post:
+      tags: [accounts]
+      summary: Add an account (accounts.setup.manage); type comes from the parent; 409 account_code_taken
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AccountInput" } } } }
+      responses:
+        "201": { description: Account, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Account" } } } } } }
+  /api/v1/accounts/chart/{id}:
+    put:
+      tags: [accounts]
+      summary: Edit an account (accounts.setup.manage); built-in accounts can't be deactivated (409 system_account)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AccountInput" } } } }
+      responses:
+        "200": { description: Account, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Account" } } } } } }
+    delete:
+      tags: [accounts]
+      summary: Delete an unused leaf account; 409 system_account | account_in_use | account_has_children
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+  /api/v1/accounts/fiscal-years:
+    get:
+      tags: [accounts]
+      summary: Fiscal years, newest first
+      responses:
+        "200": { description: Years, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/FiscalYear" } } } } } } }
+    post:
+      tags: [accounts]
+      summary: Add a fiscal year (accounts.setup.manage); 1st of a month to a month end, 1–18 months; 409 fiscal_year_overlap
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, start_date, end_date]
+              properties:
+                name: { type: string, maxLength: 40 }
+                start_date: { type: string, format: date }
+                end_date: { type: string, format: date }
+      responses:
+        "201": { description: Year, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/FiscalYear" } } } } } }
+  /api/v1/accounts/fiscal-years/{id}/lock:
+    post:
+      tags: [accounts]
+      summary: Lock the books through a month end (or unlock with an earlier day or none); 409 open_vouchers
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { through: { type: string, format: date } } } } } }
+      responses:
+        "200": { description: Year, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/FiscalYear" } } } } } }
+  /api/v1/accounts/fiscal-years/{id}/close:
+    post:
+      tags: [accounts]
+      summary: Close an ended year; posts a closing entry per branch moving income and expenses to retained earnings; 422 year_not_over, 409 open_vouchers
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Year, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/FiscalYear" } } } } } }
+  /api/v1/accounts/journals:
+    get:
+      tags: [accounts]
+      summary: Journal entries, newest date first (keyset paginated)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: account_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [draft, pending, posted, rejected, reversed] } }
+        - { name: source_type, in: query, schema: { type: string, enum: [manual, fee_invoice, fee_payment, fee_reversal, fee_credit, payroll, expense, income, closing, reversal] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: q, in: query, description: Number or memo, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Entries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/JournalSummary" } }
+                  meta: { $ref: "#/components/schemas/ListMeta" }
+    post:
+      tags: [accounts]
+      summary: Draft a manual voucher (accounts.journal.create); submit=true sends it for approval
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/VoucherInput" } } } }
+      responses:
+        "201": { description: Journal, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Journal" } } } } } }
+        "422": { description: Unbalanced, bad account, no_fiscal_year or period_locked; year_closed }
+  /api/v1/accounts/journals/{id}:
+    get:
+      tags: [accounts]
+      summary: A journal entry with its lines
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Journal, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Journal" } } } } } }
+    put:
+      tags: [accounts]
+      summary: Edit a draft or rejected voucher (back to draft, or pending with submit=true)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/VoucherInput" } } } }
+      responses:
+        "200": { description: Journal, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Journal" } } } } } }
+    delete:
+      tags: [accounts]
+      summary: Delete a draft or rejected voucher
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+  /api/v1/accounts/journals/{id}/submit:
+    post:
+      tags: [accounts]
+      summary: Send a draft for approval (accounts.journal.create)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Journal, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Journal" } } } } } }
+  /api/v1/accounts/journals/{id}/approve:
+    post:
+      tags: [accounts]
+      summary: Approve and post a pending voucher (accounts.journal.approve); numbered VCH-
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Journal, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Journal" } } } } } }
+  /api/v1/accounts/journals/{id}/reject:
+    post:
+      tags: [accounts]
+      summary: Reject a pending voucher with a reason (accounts.journal.approve)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, maxLength: 500 } } } } } }
+      responses:
+        "200": { description: Journal, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Journal" } } } } } }
+  /api/v1/accounts/journals/{id}/reverse:
+    post:
+      tags: [accounts]
+      summary: Reverse a posted manual voucher with a mirrored posted entry (default dated today); 409 not_manual
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { date: { type: string, format: date }, memo: { type: string, maxLength: 500 } } } } } }
+      responses:
+        "201": { description: The reversing entry, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Journal" } } } } } }
+  /api/v1/accounts/ledger:
+    get:
+      tags: [accounts]
+      summary: General ledger of an account (and the accounts under it) with running balance; default the current fiscal year to date; at most 5000 lines
+      parameters:
+        - { name: account_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: Ledger, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Ledger" } } } } } }
+  /api/v1/accounts/trial-balance:
+    get:
+      tags: [accounts]
+      summary: Trial balance of posting accounts with activity (opening, movement, closing)
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: Trial balance, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TrialBalance" } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -3945,6 +4113,155 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    Account:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        parent_id: { type: string, format: uuid, nullable: true }
+        code: { type: string }
+        name: { type: string }
+        type: { type: string, enum: [asset, liability, equity, income, expense] }
+        is_group: { type: boolean }
+        system_key: { type: string, nullable: true }
+        is_active: { type: boolean }
+        description: { type: string, nullable: true }
+        depth: { type: integer }
+        used: { type: boolean }
+        debit_minor: { type: integer, format: int64 }
+        credit_minor: { type: integer, format: int64 }
+        balance_minor: { type: integer, format: int64, description: On the account's normal side; groups roll up }
+    AccountInput:
+      type: object
+      required: [code, name]
+      properties:
+        parent_id: { type: string, format: uuid, nullable: true }
+        code: { type: string, maxLength: 20 }
+        name: { type: string, maxLength: 120 }
+        type: { type: string, enum: [asset, liability, equity, income, expense], description: Only for top-level accounts }
+        is_group: { type: boolean }
+        is_active: { type: boolean }
+        description: { type: string, maxLength: 300 }
+    FiscalYear:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        status: { type: string, enum: [open, closed] }
+        locked_through: { type: string, format: date, nullable: true }
+        closed_at: { type: string, format: date-time, nullable: true }
+        is_current: { type: boolean }
+    JournalSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: string, nullable: true }
+        date: { type: string, format: date }
+        branch_id: { type: string, format: uuid }
+        branch_name: { type: string }
+        source_type: { type: string }
+        memo: { type: string, nullable: true }
+        status: { type: string, enum: [draft, pending, posted, rejected, reversed] }
+        total_minor: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        created_by_name: { type: string }
+    JournalLine:
+      type: object
+      properties:
+        line_no: { type: integer }
+        account_id: { type: string, format: uuid }
+        account_code: { type: string }
+        account_name: { type: string }
+        account_type: { type: string }
+        debit_minor: { type: integer, format: int64 }
+        credit_minor: { type: integer, format: int64 }
+        memo: { type: string, nullable: true }
+    Journal:
+      allOf:
+        - { $ref: "#/components/schemas/JournalSummary" }
+        - type: object
+          properties:
+            fiscal_year_id: { type: string, format: uuid }
+            source_id: { type: string, format: uuid, nullable: true }
+            lines: { type: array, items: { $ref: "#/components/schemas/JournalLine" } }
+            submitted_at: { type: string, format: date-time, nullable: true }
+            decided_by_name: { type: string }
+            decided_at: { type: string, format: date-time, nullable: true }
+            reject_reason: { type: string, nullable: true }
+            posted_at: { type: string, format: date-time, nullable: true }
+            reversal_of: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, number: { type: string, nullable: true } } }
+            reversed_by: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, number: { type: string, nullable: true } } }
+    VoucherInput:
+      type: object
+      required: [branch_id, date, lines]
+      properties:
+        branch_id: { type: string, format: uuid }
+        date: { type: string, format: date }
+        memo: { type: string, maxLength: 500 }
+        submit: { type: boolean }
+        lines:
+          type: array
+          minItems: 2
+          maxItems: 100
+          items:
+            type: object
+            required: [account_id]
+            properties:
+              account_id: { type: string, format: uuid }
+              debit_minor: { type: integer, format: int64, minimum: 0 }
+              credit_minor: { type: integer, format: int64, minimum: 0 }
+              memo: { type: string }
+    Ledger:
+      type: object
+      properties:
+        account: { $ref: "#/components/schemas/Account" }
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        opening_minor: { type: integer, format: int64 }
+        debit_minor: { type: integer, format: int64 }
+        credit_minor: { type: integer, format: int64 }
+        closing_minor: { type: integer, format: int64 }
+        truncated: { type: boolean }
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              entry_id: { type: string, format: uuid }
+              number: { type: string, nullable: true }
+              date: { type: string, format: date }
+              source_type: { type: string }
+              branch_name: { type: string }
+              memo: { type: string, nullable: true }
+              account_code: { type: string }
+              debit_minor: { type: integer, format: int64 }
+              credit_minor: { type: integer, format: int64 }
+              balance_minor: { type: integer, format: int64 }
+    TrialBalance:
+      type: object
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        debit_minor: { type: integer, format: int64 }
+        credit_minor: { type: integer, format: int64 }
+        closing_debit_minor: { type: integer, format: int64 }
+        closing_credit_minor: { type: integer, format: int64 }
+        balanced: { type: boolean }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              account_id: { type: string, format: uuid }
+              code: { type: string }
+              name: { type: string }
+              type: { type: string }
+              opening_minor: { type: integer, format: int64 }
+              debit_minor: { type: integer, format: int64 }
+              credit_minor: { type: integer, format: int64 }
+              closing_debit_minor: { type: integer, format: int64 }
+              closing_credit_minor: { type: integer, format: int64 }
     DocumentTemplateInput:
       type: object
       required: [type, name, title, body]

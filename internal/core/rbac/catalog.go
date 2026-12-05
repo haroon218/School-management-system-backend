@@ -119,4 +119,9 @@ var Catalog = []Def{
 	{Code: "payroll.payslip.own", Module: "payroll", Description: "See and download your own payslips"},
 	// M13 Loans & tax (3.5)
 	{Code: "payroll.loan.manage", Module: "payroll", Description: "Record and cancel staff loans and salary advances"},
+	// M14 Accounting core (3.6)
+	{Code: "accounts.ledger.view", Module: "accounts", Description: "View the chart of accounts, journals, ledgers and the trial balance"},
+	{Code: "accounts.setup.manage", Module: "accounts", Description: "Manage the chart of accounts and fiscal years; lock months and close years"},
+	{Code: "accounts.journal.create", Module: "accounts", Description: "Draft and submit manual journal vouchers"},
+	{Code: "accounts.journal.approve", Module: "accounts", Description: "Approve, reject and reverse journal vouchers"},
 }

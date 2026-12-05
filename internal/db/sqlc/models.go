@@ -26,6 +26,21 @@ type AcademicYear struct {
 	UpdatedAt time.Time   `json:"updated_at"`
 }
 
+type Account struct {
+	ID          uuid.UUID  `json:"id"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
+	ParentID    *uuid.UUID `json:"parent_id"`
+	Code        string     `json:"code"`
+	Name        string     `json:"name"`
+	Type        string     `json:"type"`
+	IsGroup     bool       `json:"is_group"`
+	SystemKey   *string    `json:"system_key"`
+	IsActive    bool       `json:"is_active"`
+	Description *string    `json:"description"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
 type AdmissionApplication struct {
 	ID                   uuid.UUID   `json:"id"`
 	TenantID             uuid.UUID   `json:"tenant_id"`
@@ -712,6 +727,21 @@ type File struct {
 	Status     string     `json:"status"`
 }
 
+type FiscalYear struct {
+	ID            uuid.UUID   `json:"id"`
+	TenantID      uuid.UUID   `json:"tenant_id"`
+	Name          string      `json:"name"`
+	StartDate     pgtype.Date `json:"start_date"`
+	EndDate       pgtype.Date `json:"end_date"`
+	Status        string      `json:"status"`
+	LockedThrough pgtype.Date `json:"locked_through"`
+	ClosedAt      *time.Time  `json:"closed_at"`
+	ClosedBy      *uuid.UUID  `json:"closed_by"`
+	CreatedBy     *uuid.UUID  `json:"created_by"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
+}
+
 type GradingScale struct {
 	ID        uuid.UUID  `json:"id"`
 	TenantID  uuid.UUID  `json:"tenant_id"`
@@ -910,6 +940,43 @@ type IssuedDocument struct {
 	RevokeReason     *string    `json:"revoke_reason"`
 	CreatedAt        time.Time  `json:"created_at"`
 	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+type JournalEntry struct {
+	ID           uuid.UUID   `json:"id"`
+	TenantID     uuid.UUID   `json:"tenant_id"`
+	BranchID     uuid.UUID   `json:"branch_id"`
+	FiscalYearID uuid.UUID   `json:"fiscal_year_id"`
+	Number       *string     `json:"number"`
+	Date         pgtype.Date `json:"date"`
+	SourceType   string      `json:"source_type"`
+	SourceID     *uuid.UUID  `json:"source_id"`
+	Memo         *string     `json:"memo"`
+	Status       string      `json:"status"`
+	TotalMinor   int64       `json:"total_minor"`
+	ReversalOf   *uuid.UUID  `json:"reversal_of"`
+	ReversedBy   *uuid.UUID  `json:"reversed_by"`
+	CreatedBy    *uuid.UUID  `json:"created_by"`
+	SubmittedAt  *time.Time  `json:"submitted_at"`
+	DecidedBy    *uuid.UUID  `json:"decided_by"`
+	DecidedAt    *time.Time  `json:"decided_at"`
+	RejectReason *string     `json:"reject_reason"`
+	PostedAt     *time.Time  `json:"posted_at"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+}
+
+type JournalLine struct {
+	ID             uuid.UUID `json:"id"`
+	TenantID       uuid.UUID `json:"tenant_id"`
+	JournalEntryID uuid.UUID `json:"journal_entry_id"`
+	LineNo         int16     `json:"line_no"`
+	AccountID      uuid.UUID `json:"account_id"`
+	DebitMinor     int64     `json:"debit_minor"`
+	CreditMinor    int64     `json:"credit_minor"`
+	Memo           *string   `json:"memo"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 type LeaveBalance struct {

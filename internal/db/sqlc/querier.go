@@ -12,6 +12,43 @@ import (
 )
 
 type Querier interface {
+	AcAccount(ctx context.Context, arg AcAccountParams) (AcAccountRow, error)
+	AcAccountByKey(ctx context.Context, arg AcAccountByKeyParams) (Account, error)
+	AcAccounts(ctx context.Context, tenantID uuid.UUID) ([]AcAccountsRow, error)
+	// Posted totals per account, optionally for a branch and a date range.
+	AcBalances(ctx context.Context, arg AcBalancesParams) ([]AcBalancesRow, error)
+	AcCloseYear(ctx context.Context, arg AcCloseYearParams) error
+	// Accounting core (3.6, D052).
+	AcCountAccounts(ctx context.Context, tenantID uuid.UUID) (int64, error)
+	AcDeleteAccount(ctx context.Context, arg AcDeleteAccountParams) error
+	AcDeleteEntry(ctx context.Context, arg AcDeleteEntryParams) error
+	AcDeleteLines(ctx context.Context, arg AcDeleteLinesParams) error
+	AcEntry(ctx context.Context, arg AcEntryParams) (AcEntryRow, error)
+	// The year a date falls in; FOR SHARE so a concurrent lock or close waits for the posting.
+	AcFiscalYearOn(ctx context.Context, arg AcFiscalYearOnParams) (FiscalYear, error)
+	AcFiscalYearOverlaps(ctx context.Context, arg AcFiscalYearOverlapsParams) (bool, error)
+	AcFiscalYears(ctx context.Context, tenantID uuid.UUID) ([]FiscalYear, error)
+	AcInsertAccount(ctx context.Context, arg AcInsertAccountParams) error
+	AcInsertEntry(ctx context.Context, arg AcInsertEntryParams) error
+	AcInsertFiscalYear(ctx context.Context, arg AcInsertFiscalYearParams) error
+	AcInsertLine(ctx context.Context, arg AcInsertLineParams) error
+	// Posted lines on some accounts in a date range, oldest first.
+	AcLedger(ctx context.Context, arg AcLedgerParams) ([]AcLedgerRow, error)
+	AcLines(ctx context.Context, arg AcLinesParams) ([]AcLinesRow, error)
+	AcListEntries(ctx context.Context, arg AcListEntriesParams) ([]AcListEntriesRow, error)
+	AcLockEntry(ctx context.Context, arg AcLockEntryParams) (JournalEntry, error)
+	AcLockFiscalYear(ctx context.Context, arg AcLockFiscalYearParams) (FiscalYear, error)
+	AcMarkReversed(ctx context.Context, arg AcMarkReversedParams) error
+	AcOpenVouchers(ctx context.Context, arg AcOpenVouchersParams) (int64, error)
+	AcPost(ctx context.Context, arg AcPostParams) error
+	AcPostedBranches(ctx context.Context, arg AcPostedBranchesParams) ([]uuid.UUID, error)
+	AcReject(ctx context.Context, arg AcRejectParams) error
+	AcSetLock(ctx context.Context, arg AcSetLockParams) error
+	AcSetting(ctx context.Context, arg AcSettingParams) ([]byte, error)
+	AcSubmit(ctx context.Context, arg AcSubmitParams) error
+	AcTenantZone(ctx context.Context, id uuid.UUID) (string, error)
+	AcUpdateAccount(ctx context.Context, arg AcUpdateAccountParams) error
+	AcUpdateDraft(ctx context.Context, arg AcUpdateDraftParams) error
 	AcademicsBranchExists(ctx context.Context, arg AcademicsBranchExistsParams) (bool, error)
 	// ── Teacher assignments ─────────────────────────────────────────────────
 	AcademicsEmployee(ctx context.Context, arg AcademicsEmployeeParams) (AcademicsEmployeeRow, error)

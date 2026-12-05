@@ -192,6 +192,7 @@ var settingsRegistry = []settingDef{
 		"stack_with_cap", false, oneOf("best_only", "stack_with_cap")},
 	{"fees.discount_cap_percent", "With stacking, total discounts can't exceed this % of a line's gross amount.", 100, false,
 		intRange(0, 100)},
+	{"accounts.fiscal_year_start_month", "Month (1–12) the accounting year starts; used for new fiscal years.", 7, false, intRange(1, 12)},
 	{"payroll.fiscal_year_start_month", "Month (1–12) the tax year starts; July in Pakistan.", 7, false, intRange(1, 12)},
 	{"school.week_start", "First day of the school week.", "monday", false,
 		oneOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")},
