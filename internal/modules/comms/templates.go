@@ -22,6 +22,11 @@ const (
 	EventFeeDue           = "fees.due"
 	EventFeeOverdue       = "fees.overdue"
 	EventMessage          = "comms.message"
+	EventAdmReceived      = "admissions.received"
+	EventAdmTest          = "admissions.test_scheduled"
+	EventAdmAccepted      = "admissions.accepted"
+	EventAdmWaitlisted    = "admissions.waitlisted"
+	EventAdmRejected      = "admissions.rejected"
 )
 
 // Channels a template can be written for. in_app goes to the inbox; the rest go through the outbox.
@@ -55,6 +60,16 @@ var Events = []EventDef{
 		[]string{"school.name", "guardian.name", "student.name", "fees.amount", "fees.due_date", "fees.days_overdue", "fees.invoices"}},
 	{EventMessage, "New message", "Sent in-app to the other people in a conversation when someone writes.",
 		[]string{"school.name", "recipient.name", "sender.name", "student.name", "message.excerpt"}},
+	{EventAdmReceived, "Application received", "Sent to the applicant's guardian when an admission application is entered or submitted online.",
+		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name"}},
+	{EventAdmTest, "Entrance test scheduled", "Sent to the applicant's guardian when the entrance test is scheduled or moved.",
+		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name", "test.date", "test.venue"}},
+	{EventAdmAccepted, "Admission offered", "Sent to the applicant's guardian when the application is accepted.",
+		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name", "offer.expires_on", "decision.note"}},
+	{EventAdmWaitlisted, "Application waitlisted", "Sent to the applicant's guardian when the application is waitlisted.",
+		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name", "decision.note"}},
+	{EventAdmRejected, "Application not successful", "Sent to the applicant's guardian when the application is rejected.",
+		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name", "decision.note"}},
 }
 
 // Template is one event × channel message, either built in or the school's own version.
@@ -108,6 +123,33 @@ var defaults = []Template{
 		Body: "{{school.name}}: {{fees.amount}} for {{student.name}} is overdue since {{fees.due_date}}. Please pay or contact the office."},
 
 	{EventKey: EventMessage, Channel: ChannelInApp, Subject: "{{sender.name}} · {{student.name}}", Body: "{{message.excerpt}}"},
+
+	{EventKey: EventAdmReceived, Channel: ChannelEmail, Subject: "{{school.name}}: application {{application.number}} received",
+		Body: "Dear {{guardian.name}},\n\nThank you for applying for {{applicant.name}} to {{class.name}} at {{branch.name}} " +
+			"({{year.name}}). Your application number is {{application.number}}; please quote it when you contact us. " +
+			"We'll be in touch about the next steps.\n\n— {{school.name}}"},
+	{EventKey: EventAdmReceived, Channel: ChannelSMS,
+		Body: "{{school.name}}: application {{application.number}} for {{applicant.name}} ({{class.name}}) received. We'll be in touch."},
+	{EventKey: EventAdmTest, Channel: ChannelEmail, Subject: "{{school.name}}: entrance test for {{applicant.name}}",
+		Body: "Dear {{guardian.name}},\n\n{{applicant.name}}'s entrance test for {{class.name}} is on {{test.date}} " +
+			"at {{test.venue}}. Please arrive 15 minutes early (application {{application.number}}).\n\n— {{school.name}}"},
+	{EventKey: EventAdmTest, Channel: ChannelSMS,
+		Body: "{{school.name}}: {{applicant.name}}'s entrance test is on {{test.date}} at {{test.venue}}."},
+	{EventKey: EventAdmAccepted, Channel: ChannelEmail, Subject: "{{school.name}}: admission offered to {{applicant.name}}",
+		Body: "Dear {{guardian.name}},\n\nWe're pleased to offer {{applicant.name}} a place in {{class.name}} at {{branch.name}} " +
+			"for {{year.name}}. Please confirm by {{offer.expires_on}} to secure the seat.\n\n{{decision.note}}\n\n— {{school.name}}"},
+	{EventKey: EventAdmAccepted, Channel: ChannelSMS,
+		Body: "{{school.name}}: {{applicant.name}} has been offered a place in {{class.name}}. Please confirm by {{offer.expires_on}}."},
+	{EventKey: EventAdmWaitlisted, Channel: ChannelEmail, Subject: "{{school.name}}: application {{application.number}} waitlisted",
+		Body: "Dear {{guardian.name}},\n\n{{applicant.name}}'s application for {{class.name}} is on our waiting list. " +
+			"We'll contact you as soon as a seat opens.\n\n{{decision.note}}\n\n— {{school.name}}"},
+	{EventKey: EventAdmWaitlisted, Channel: ChannelSMS,
+		Body: "{{school.name}}: {{applicant.name}}'s application ({{class.name}}) is waitlisted. We'll contact you when a seat opens."},
+	{EventKey: EventAdmRejected, Channel: ChannelEmail, Subject: "{{school.name}}: application {{application.number}}",
+		Body: "Dear {{guardian.name}},\n\nThank you for your interest in {{school.name}}. We're sorry that we can't offer " +
+			"{{applicant.name}} a place in {{class.name}} this time.\n\n{{decision.note}}\n\n— {{school.name}}"},
+	{EventKey: EventAdmRejected, Channel: ChannelSMS,
+		Body: "{{school.name}}: we're sorry, we can't offer {{applicant.name}} a place in {{class.name}} this time."},
 }
 
 func init() {

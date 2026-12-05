@@ -98,7 +98,7 @@ func TestAdmissions(t *testing.T) {
 	app := map[string]any{
 		"branch_id": branch, "class_id": g1.ID, "enquiry_id": enq.ID, "first_name": "Hamza", "last_name": "Khan",
 		"dob": "2019-02-03", "gender": "male", "guardian_name": "Imran Khan", "guardian_phone": "03001234567",
-		"fee_minor": 150000,
+		"guardian_email": "imran@adm.test", "fee_minor": 150000,
 	}
 	var hamza applicationDTO
 	expect(t, a.do("POST", "/admissions/applications", recTok, app, &hamza), 201, "application")
@@ -137,6 +137,22 @@ func TestAdmissions(t *testing.T) {
 	expect(t, a.do("POST", id+"/decision", tok, map[string]any{"status": "accepted", "offer_expires_on": "2099-03-01"}, &hamza), 200, "accept")
 	if hamza.Status != "accepted" || hamza.OfferExpires == nil {
 		t.Fatalf("accepted: %+v", hamza)
+	}
+	// The family was emailed at each step: received, test scheduled, offer (the same test time isn't re-sent).
+	expect(t, a.do("POST", id+"/test", recTok, map[string]any{"test_at": "2099-02-01T09:00:00Z", "venue": "Room 4"}, nil), 409, "closed after accept")
+	a.deliveries(tok, "&channel=email")
+	// Deliveries go out in any order; look each one up by subject.
+	byKind := map[string]string{}
+	mails := a.mail.sentTo("imran@adm.test")
+	for _, m := range mails {
+		for _, k := range []string{"APP-00001 received", "entrance test for Hamza Khan", "admission offered to Hamza Khan"} {
+			if strings.Contains(m.Subject, k) {
+				byKind[k] = m.Text
+			}
+		}
+	}
+	if len(mails) != 3 || len(byKind) != 3 || !strings.Contains(byKind["admission offered to Hamza Khan"], "confirm by 1 Mar 2099") {
+		t.Fatalf("applicant emails: %+v", mails)
 	}
 	var seats []struct {
 		ClassID   uuid.UUID `json:"class_id"`

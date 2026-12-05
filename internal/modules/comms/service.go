@@ -288,3 +288,30 @@ func (s *Service) NotifyGuardians(ctx context.Context, tx pgx.Tx, tenantID uuid.
 	_, err = s.send(ctx, tx, q, tenantID, tpls, msgs)
 	return err
 }
+
+// ContactAlert is a message for someone who may have no portal account (e.g. an admission applicant's guardian):
+// email and SMS only.
+type ContactAlert struct {
+	Name, Email, Phone string
+	Ref                string // de-duplicates per address
+	Vars               map[string]string
+}
+
+// NotifyContacts sends event to each contact by email / SMS, inside the caller's transaction.
+func (s *Service) NotifyContacts(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, event string, alerts []ContactAlert) error {
+	if len(alerts) == 0 {
+		return nil
+	}
+	q := sqlc.New(tx)
+	tpls, err := s.templates(ctx, q, tenantID)
+	if err != nil {
+		return err
+	}
+	msgs := make([]message, 0, len(alerts))
+	for _, a := range alerts {
+		msgs = append(msgs, message{Event: event, Ref: a.Ref, Vars: a.Vars,
+			Contacts: []contact{{Name: a.Name, Email: a.Email, Phone: a.Phone, NameVar: "guardian.name"}}})
+	}
+	_, err = s.send(ctx, tx, q, tenantID, tpls, msgs)
+	return err
+}

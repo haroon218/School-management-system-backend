@@ -37,6 +37,7 @@ type Service struct {
 	clock    clock.Clock
 	numbers  Numbers
 	students Students
+	notify   Notifier
 }
 
 var (

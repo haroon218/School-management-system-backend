@@ -111,7 +111,14 @@ func (a notifyAdapter) FeeReminders(ctx context.Context, tx pgx.Tx, tenantID uui
 	return a.NotifyGuardians(ctx, tx, tenantID, event, alerts)
 }
 
+func (a notifyAdapter) NotifyApplicant(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, n admissions.ApplicantNotice) error {
+	return a.NotifyContacts(ctx, tx, tenantID, "admissions."+n.Kind, []comms.ContactAlert{{
+		Name: n.Name, Email: n.Email, Phone: n.Phone, Ref: n.Ref, Vars: n.Vars,
+	}})
+}
+
 var (
+	_ admissions.Notifier = notifyAdapter{}
 	_ attendance.Notifier = notifyAdapter{}
 	_ exams.Notifier      = notifyAdapter{}
 	_ fees.Notifier       = notifyAdapter{}

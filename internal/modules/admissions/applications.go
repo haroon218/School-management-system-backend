@@ -262,6 +262,9 @@ func (s *Service) insertApplication(ctx context.Context, tx pgx.Tx, q *sqlc.Quer
 	if err != nil {
 		return uuid.Nil, "", err
 	}
+	if err := s.notifyApplicant(ctx, tx, q, p.TenantID, NoticeReceived, a, ""); err != nil {
+		return uuid.Nil, "", err
+	}
 	return id, no, s.audit(ctx, tx, p, "admissions.application.create", "admission_application", id, branchID, nil, a, m)
 }
 
@@ -411,6 +414,9 @@ func (s *Service) change(ctx context.Context, p *auth.Principal, id uuid.UUID, a
 			return err
 		}
 		if out, err = s.getApplication(ctx, q, p, id); err != nil {
+			return err
+		}
+		if err := s.notifyChange(ctx, tx, q, p.TenantID, before, out); err != nil {
 			return err
 		}
 		return s.audit(ctx, tx, p, action, "admission_application", id, before.BranchID, before, out, m)

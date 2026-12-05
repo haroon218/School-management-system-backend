@@ -28,8 +28,8 @@ type Module struct {
 }
 
 // New builds the module.
-func New(d deps.Deps, numbers Numbers, students Students) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, students: students}
+func New(d deps.Deps, numbers Numbers, students Students, notify Notifier) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, students: students, notify: notify}
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 
