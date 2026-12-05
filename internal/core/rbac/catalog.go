@@ -177,4 +177,8 @@ var Catalog = []Def{
 	// M15 Achievements and houses (4.10b)
 	{Code: "activities.achievements.manage", Module: "activities", Description: "Record student achievements and competition results"},
 	{Code: "activities.houses.award", Module: "activities", Description: "Give and take back house points"},
+	// M18 Hostel (4.11a)
+	{Code: "hostel.view", Module: "hostel", Description: "See hostels, rooms and who stays where"},
+	{Code: "hostel.manage", Module: "hostel", Description: "Set up hostels and rooms"},
+	{Code: "hostel.allocate", Module: "hostel", Description: "Place students in hostel rooms and beds"},
 }

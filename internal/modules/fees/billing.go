@@ -159,13 +159,19 @@ func (s *Service) build(ctx context.Context, q *sqlc.Queries, p *auth.Principal,
 			charges = append(charges, ChargeLine{FeeHeadID: l.FeeHeadID, GrossMinor: amt,
 				Description: fmt.Sprintf("%s — %s (%s%%)", l.FeeHeadName, inst.Label, percentNumber(inst.PercentBP))})
 		}
-		tl, err := s.installmentTransport(ctx, q, p.TenantID, bc, e.StudentID, pd.seq, shares,
-			fmt.Sprintf("%s (%s%%)", inst.Label, percentNumber(inst.PercentBP)))
+		label := fmt.Sprintf("%s (%s%%)", inst.Label, percentNumber(inst.PercentBP))
+		tl, err := s.installmentTransport(ctx, q, p.TenantID, bc, e.StudentID, pd.seq, shares, label)
 		if err != nil {
 			return nil, "", err
 		}
-		if tl != nil {
-			charges = append(charges, *tl)
+		hl, err := s.installmentHostel(ctx, q, p.TenantID, bc, e.StudentID, pd.seq, shares, label)
+		if err != nil {
+			return nil, "", err
+		}
+		for _, l := range []*ChargeLine{tl, hl} {
+			if l != nil {
+				charges = append(charges, *l)
+			}
 		}
 	default:
 		if charges, err = s.monthlyCharges(ctx, q, p, bc, e, st, pd); err != nil {
@@ -175,8 +181,14 @@ func (s *Service) build(ctx context.Context, q *sqlc.Queries, p *auth.Principal,
 		if err != nil {
 			return nil, "", err
 		}
-		if tl != nil {
-			charges = append(charges, *tl)
+		hl, err := s.monthlyHostel(ctx, q, p.TenantID, bc, e.StudentID, pd)
+		if err != nil {
+			return nil, "", err
+		}
+		for _, l := range []*ChargeLine{tl, hl} {
+			if l != nil {
+				charges = append(charges, *l)
+			}
 		}
 		d.due = time.Date(pd.month.Year(), pd.month.Month(), bc.dueDay, 0, 0, 0, 0, time.UTC)
 		if pd.due != nil {

@@ -298,10 +298,10 @@ Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 **vehicle_trips** (4.4) — `vehicle_id`, `route_id`, `date`, `direction`, `started_at?`, `ended_at?` (boarding logs in `trip_boardings`)
 
 ## M18 Hostel
-**hostels** — `branch_id`, `name`, `type text CHECK(boys|girls|staff|mixed)`, `warden_employee_id?`
-**hostel_rooms** — `hostel_id`, `floor`, `room_no`, `capacity`, `fee_minor`
-**hostel_allocations** — `room_id`, `student_id`, `academic_year_id`, `bed_no?`, `from_date`, `to_date?`
-**hostel_outpasses** — `student_id`, `out_at`, `expected_in_at`, `in_at?`, `approved_by`, `guardian_id?`
+**hostels** (D070) — `branch_id`, `name` UQ(branch, lower), `type CHECK(boys|girls|mixed|staff)`, `warden_employee_id → employees?`, `phone?`, `address?`, `notes?`, `archived_at?`, `created_by?`
+**hostel_rooms** (D070) — `hostel_id` (cascade), `floor`, `room_no` UQ(hostel, lower), `capacity 1..30` (beds 1..capacity), `fee_minor ≥ 0` (monthly), `notes?`, `archived_at?`
+**hostel_allocations** (D070) — `branch_id`, `academic_year_id`, `student_id`, `hostel_id`, `room_id`, `bed_no ≥ 1`, `from_date`, `to_date?` (≥ from), `notes?`, `created_by?`
+**hostel_outpasses** (4.11b, planned) — `student_id`, `out_at`, `expected_in_at`, `in_at?`, `approved_by`, `guardian_id?`
 
 ## M19 Inventory, Assets & Store
 **item_categories**, **units** — simple masters

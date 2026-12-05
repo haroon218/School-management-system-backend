@@ -372,3 +372,13 @@ JOIN transport_routes r ON r.id = a.route_id
 JOIN academic_years y ON y.id = a.academic_year_id
 WHERE a.tenant_id = @tenant_id AND a.student_id = @student_id AND a.academic_year_id = @academic_year_id
 ORDER BY a.from_date;
+
+-- name: FeesHostelSpans :many
+-- The student's hostel stays in the year with the room's monthly fee (D070), for the HOSTEL invoice line.
+SELECT a.from_date, COALESCE(a.to_date, y.end_date)::date AS to_date, r.fee_minor, h.name AS hostel_name, r.room_no
+FROM hostel_allocations a
+JOIN hostel_rooms r ON r.id = a.room_id
+JOIN hostels h ON h.id = a.hostel_id
+JOIN academic_years y ON y.id = a.academic_year_id
+WHERE a.tenant_id = @tenant_id AND a.student_id = @student_id AND a.academic_year_id = @academic_year_id
+ORDER BY a.from_date;

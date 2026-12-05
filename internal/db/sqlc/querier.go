@@ -500,6 +500,8 @@ type Querier interface {
 	// The student's active enrollment in an active (open) year, for one-off charges (D060).
 	FeesCurrentEnrollment(ctx context.Context, arg FeesCurrentEnrollmentParams) (FeesCurrentEnrollmentRow, error)
 	FeesHeadByCode(ctx context.Context, arg FeesHeadByCodeParams) (uuid.UUID, error)
+	// The student's hostel stays in the year with the room's monthly fee (D070), for the HOSTEL invoice line.
+	FeesHostelSpans(ctx context.Context, arg FeesHostelSpansParams) ([]FeesHostelSpansRow, error)
 	// Students with an open balance on invoices due in [@due_from, @due_to], one row each (at most 5000).
 	FeesReminderTargets(ctx context.Context, arg FeesReminderTargetsParams) ([]FeesReminderTargetsRow, error)
 	// ── Invoicing inputs ───────────────────────────────────────────────────
@@ -644,6 +646,48 @@ type Querier interface {
 	HrTenantZone(ctx context.Context, tenantID uuid.UUID) (string, error)
 	HrUpdateContract(ctx context.Context, arg HrUpdateContractParams) error
 	HrVerifyDocument(ctx context.Context, arg HrVerifyDocumentParams) error
+	HsAllocations(ctx context.Context, arg HsAllocationsParams) ([]HsAllocationsRow, error)
+	// Beds of a room taken on any day of [from, to] (to NULL = open-ended), except one allocation.
+	HsBedsBusy(ctx context.Context, arg HsBedsBusyParams) ([]int16, error)
+	HsDeleteAllocation(ctx context.Context, arg HsDeleteAllocationParams) error
+	HsDeleteHostel(ctx context.Context, arg HsDeleteHostelParams) error
+	HsDeleteRoom(ctx context.Context, arg HsDeleteRoomParams) error
+	HsEndAllocation(ctx context.Context, arg HsEndAllocationParams) error
+	// The student's active enrollment in the year, with their gender.
+	HsEnrollment(ctx context.Context, arg HsEnrollmentParams) (HsEnrollmentRow, error)
+	HsEnsureHostelHead(ctx context.Context, arg HsEnsureHostelHeadParams) error
+	HsGuardianOf(ctx context.Context, arg HsGuardianOfParams) (bool, error)
+	// Genders of students placed (now or later) in a hostel, to check a type change.
+	HsHostelGenders(ctx context.Context, arg HsHostelGendersParams) ([]string, error)
+	// Whether any allocation is current or still to come.
+	HsHostelHasStudents(ctx context.Context, arg HsHostelHasStudentsParams) (bool, error)
+	HsHostelUsed(ctx context.Context, arg HsHostelUsedParams) (bool, error)
+	// Hostels with their rooms, beds and beds taken on a day.
+	HsHostels(ctx context.Context, arg HsHostelsParams) ([]HsHostelsRow, error)
+	HsInsertAllocation(ctx context.Context, arg HsInsertAllocationParams) error
+	HsInsertHostel(ctx context.Context, arg HsInsertHostelParams) error
+	HsInsertRoom(ctx context.Context, arg HsInsertRoomParams) error
+	HsLockRoom(ctx context.Context, arg HsLockRoomParams) error
+	// A child's hostel stays that are current or upcoming, with the warden to contact.
+	HsMyHostel(ctx context.Context, arg HsMyHostelParams) ([]HsMyHostelRow, error)
+	HsNameTaken(ctx context.Context, arg HsNameTakenParams) (bool, error)
+	// Whether the student already has a bed (in the year) on any day of [from, to].
+	HsOverlapping(ctx context.Context, arg HsOverlappingParams) (bool, error)
+	// A room with its hostel, for checks.
+	HsRoom(ctx context.Context, arg HsRoomParams) (HsRoomRow, error)
+	HsRoomTaken(ctx context.Context, arg HsRoomTakenParams) (bool, error)
+	// The highest bed number in use now or later (0 = none), so capacity can't drop below it.
+	HsRoomTopBed(ctx context.Context, arg HsRoomTopBedParams) (int32, error)
+	HsRoomUsed(ctx context.Context, arg HsRoomUsedParams) (bool, error)
+	// A hostel's rooms (or one room) with the beds taken on a day.
+	HsRooms(ctx context.Context, arg HsRoomsParams) ([]HsRoomsRow, error)
+	// Hostel (M18, 4.11a, D070).
+	HsTenantZone(ctx context.Context, id uuid.UUID) (string, error)
+	HsUpdateHostel(ctx context.Context, arg HsUpdateHostelParams) error
+	HsUpdateRoom(ctx context.Context, arg HsUpdateRoomParams) error
+	// A current employee of the branch.
+	HsWarden(ctx context.Context, arg HsWardenParams) (uuid.UUID, error)
+	HsYear(ctx context.Context, arg HsYearParams) (HsYearRow, error)
 	IamSystemRoleID(ctx context.Context, arg IamSystemRoleIDParams) (uuid.UUID, error)
 	ImportClasses(ctx context.Context, arg ImportClassesParams) ([]ImportClassesRow, error)
 	ImportGuardiansByPhone(ctx context.Context, arg ImportGuardiansByPhoneParams) ([]ImportGuardiansByPhoneRow, error)

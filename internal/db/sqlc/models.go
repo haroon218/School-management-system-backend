@@ -1246,6 +1246,53 @@ type HomeworkSubmission struct {
 	UpdatedAt   time.Time   `json:"updated_at"`
 }
 
+type Hostel struct {
+	ID               uuid.UUID  `json:"id"`
+	TenantID         uuid.UUID  `json:"tenant_id"`
+	BranchID         uuid.UUID  `json:"branch_id"`
+	Name             string     `json:"name"`
+	Type             string     `json:"type"`
+	WardenEmployeeID *uuid.UUID `json:"warden_employee_id"`
+	Phone            *string    `json:"phone"`
+	Address          *string    `json:"address"`
+	Notes            *string    `json:"notes"`
+	ArchivedAt       *time.Time `json:"archived_at"`
+	CreatedBy        *uuid.UUID `json:"created_by"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+type HostelAllocation struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	HostelID       uuid.UUID   `json:"hostel_id"`
+	RoomID         uuid.UUID   `json:"room_id"`
+	BedNo          int16       `json:"bed_no"`
+	FromDate       pgtype.Date `json:"from_date"`
+	ToDate         pgtype.Date `json:"to_date"`
+	Notes          *string     `json:"notes"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
+type HostelRoom struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	HostelID   uuid.UUID  `json:"hostel_id"`
+	Floor      string     `json:"floor"`
+	RoomNo     string     `json:"room_no"`
+	Capacity   int16      `json:"capacity"`
+	FeeMinor   int64      `json:"fee_minor"`
+	Notes      *string    `json:"notes"`
+	ArchivedAt *time.Time `json:"archived_at"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
 type House struct {
 	ID               uuid.UUID  `json:"id"`
 	TenantID         uuid.UUID  `json:"tenant_id"`

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.48.0
+  version: 0.49.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4747,6 +4747,31 @@ paths:
     post: { tags: [achievements], summary: "Award (or deduct) house points (activities.houses.award); a student's points go to their own house", requestBody: { required: true, content: { application/json: { schema: { type: object, required: [academic_year_id, house_id, points, reason], properties: { academic_year_id: { type: string, format: uuid }, house_id: { type: string, format: uuid }, points: { type: integer, minimum: -1000, maximum: 1000, description: "Not zero" }, reason: { type: string, maxLength: 200 }, awarded_on: { type: string, format: date }, student_id: { type: string, format: uuid }, event_id: { type: string, format: uuid } } } } } }, responses: { "201": { description: Created } } }
   /api/v1/house-points/{id}:
     delete: { tags: [achievements], summary: "Take back points (the giver or activities.manage; open years only)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/hostels:
+    get: { tags: [hostel], summary: "Hostels with rooms, beds and beds taken today", parameters: [{ name: branch_id, in: query, schema: { type: string, format: uuid } }, { name: archived, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Hostel" } } } } } } } } }
+    post: { tags: [hostel], summary: "Add a hostel (hostel.manage)", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/HostelInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Hostel" } } } } } } } }
+  /api/v1/hostels/{id}:
+    get: { tags: [hostel], summary: "A hostel with its rooms", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Hostel" } } } } } } } }
+    put: { tags: [hostel], summary: "Edit, archive (active=false, needs it empty from today) or restore a hostel", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/HostelInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Hostel" } } } } } } } }
+    delete: { tags: [hostel], summary: "Delete a hostel nobody has stayed in (409 hostel_in_use)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/hostels/{id}/rooms:
+    post: { tags: [hostel], summary: "Add a room", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/HostelRoomInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelRoom" } } } } } } } }
+  /api/v1/hostels/rooms/{id}:
+    put: { tags: [hostel], summary: "Edit or archive a room (capacity can't drop below a bed in use)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/HostelRoomInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelRoom" } } } } } } } }
+    delete: { tags: [hostel], summary: "Delete a room nobody has stayed in (409 room_in_use)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/hostels/rooms/{id}/beds:
+    get: { tags: [hostel], summary: "A room's beds on a day (default today) and who has each", parameters: [{ $ref: "#/components/parameters/ID" }, { name: on, in: query, schema: { type: string, format: date } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/HostelBed" } } } } } } } } }
+  /api/v1/hostels/allocations:
+    get: { tags: [hostel], summary: "Who stays where", parameters: [{ name: academic_year_id, in: query, schema: { type: string, format: uuid } }, { name: hostel_id, in: query, schema: { type: string, format: uuid } }, { name: room_id, in: query, schema: { type: string, format: uuid } }, { name: student_id, in: query, schema: { type: string, format: uuid } }, { name: active_on, in: query, schema: { type: string, format: date } }, { name: q, in: query, schema: { type: string } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/HostelAllocation" } } } } } } } } }
+    post: { tags: [hostel], summary: "Place a student in a bed (hostel.allocate); the lowest free bed when bed_no is left out", requestBody: { required: true, content: { application/json: { schema: { type: object, required: [student_id, academic_year_id, room_id, from_date], properties: { student_id: { type: string, format: uuid }, academic_year_id: { type: string, format: uuid }, room_id: { type: string, format: uuid }, bed_no: { type: integer, minimum: 1 }, from_date: { type: string, format: date }, to_date: { type: string, format: date }, notes: { type: string } } } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelAllocation" } } } } } } } }
+  /api/v1/hostels/allocations/{id}/end:
+    post: { tags: [hostel], summary: "Set a stay's last night", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [to_date], properties: { to_date: { type: string, format: date } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelAllocation" } } } } } } } }
+  /api/v1/hostels/allocations/{id}/move:
+    post: { tags: [hostel], summary: "Move to another room or bed from a day (the old stay ends the day before)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [room_id, from_date], properties: { room_id: { type: string, format: uuid }, bed_no: { type: integer, minimum: 1 }, from_date: { type: string, format: date } } } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelAllocation" } } } } } } } }
+  /api/v1/hostels/allocations/{id}:
+    delete: { tags: [hostel], summary: "Delete a stay that hasn't started (422 already_started)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/my/hostel:
+    get: { tags: [hostel], summary: "A guardian's child's current and upcoming hostel stays, with the warden", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -5013,6 +5038,80 @@ components:
         awarded_by_name: { type: string }
         can_remove: { type: boolean }
         created_at: { type: string, format: date-time }
+    HostelInput:
+      type: object
+      required: [branch_id, name, type]
+      properties:
+        branch_id: { type: string, format: uuid, description: Fixed after creation }
+        name: { type: string, maxLength: 100 }
+        type: { type: string, enum: [boys, girls, mixed, staff], description: "boys/girls take only male/female students; staff takes none" }
+        warden_employee_id: { type: string, format: uuid }
+        phone: { type: string }
+        address: { type: string }
+        notes: { type: string }
+        active: { type: boolean, default: true }
+    Hostel:
+      allOf:
+        - { $ref: "#/components/schemas/HostelInput" }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            branch_name: { type: string }
+            warden_name: { type: string }
+            warden_phone: { type: string }
+            rooms: { type: integer }
+            beds: { type: integer }
+            occupied: { type: integer, description: Beds taken today }
+            room_list: { type: array, items: { $ref: "#/components/schemas/HostelRoom" } }
+    HostelRoomInput:
+      type: object
+      required: [floor, room_no, capacity]
+      properties:
+        floor: { type: string }
+        room_no: { type: string }
+        capacity: { type: integer, minimum: 1, maximum: 30, description: Beds are numbered 1..capacity }
+        fee_minor: { type: integer, format: int64, description: Monthly, billed under HOSTEL }
+        notes: { type: string }
+        active: { type: boolean, default: true }
+    HostelRoom:
+      allOf:
+        - { $ref: "#/components/schemas/HostelRoomInput" }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            hostel_id: { type: string, format: uuid }
+            occupied: { type: integer }
+    HostelBed:
+      type: object
+      properties:
+        bed_no: { type: integer }
+        allocation_id: { type: string, format: uuid, nullable: true }
+        student_id: { type: string, format: uuid, nullable: true }
+        student_name: { type: string }
+        admission_no: { type: string }
+        class_name: { type: string }
+        to_date: { type: string, format: date, nullable: true }
+    HostelAllocation:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid }
+        student_id: { type: string, format: uuid }
+        student_name: { type: string }
+        admission_no: { type: string }
+        gender: { type: string }
+        class_name: { type: string }
+        hostel_id: { type: string, format: uuid }
+        hostel_name: { type: string }
+        room_id: { type: string, format: uuid }
+        room_no: { type: string }
+        floor: { type: string }
+        bed_no: { type: integer }
+        fee_minor: { type: integer, format: int64 }
+        from_date: { type: string, format: date }
+        to_date: { type: string, format: date, nullable: true }
+        notes: { type: string }
+        active: { type: boolean }
     TransportAssignInput:
       type: object
       required: [student_id, stop_id, from_date]

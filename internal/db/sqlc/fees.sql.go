@@ -393,6 +393,57 @@ func (q *Queries) FeesHeadByCode(ctx context.Context, arg FeesHeadByCodeParams) 
 	return id, err
 }
 
+const feesHostelSpans = `-- name: FeesHostelSpans :many
+SELECT a.from_date, COALESCE(a.to_date, y.end_date)::date AS to_date, r.fee_minor, h.name AS hostel_name, r.room_no
+FROM hostel_allocations a
+JOIN hostel_rooms r ON r.id = a.room_id
+JOIN hostels h ON h.id = a.hostel_id
+JOIN academic_years y ON y.id = a.academic_year_id
+WHERE a.tenant_id = $1 AND a.student_id = $2 AND a.academic_year_id = $3
+ORDER BY a.from_date
+`
+
+type FeesHostelSpansParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	StudentID      uuid.UUID `json:"student_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+}
+
+type FeesHostelSpansRow struct {
+	FromDate   pgtype.Date `json:"from_date"`
+	ToDate     pgtype.Date `json:"to_date"`
+	FeeMinor   int64       `json:"fee_minor"`
+	HostelName string      `json:"hostel_name"`
+	RoomNo     string      `json:"room_no"`
+}
+
+// The student's hostel stays in the year with the room's monthly fee (D070), for the HOSTEL invoice line.
+func (q *Queries) FeesHostelSpans(ctx context.Context, arg FeesHostelSpansParams) ([]FeesHostelSpansRow, error) {
+	rows, err := q.db.Query(ctx, feesHostelSpans, arg.TenantID, arg.StudentID, arg.AcademicYearID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FeesHostelSpansRow{}
+	for rows.Next() {
+		var i FeesHostelSpansRow
+		if err := rows.Scan(
+			&i.FromDate,
+			&i.ToDate,
+			&i.FeeMinor,
+			&i.HostelName,
+			&i.RoomNo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const feesSetting = `-- name: FeesSetting :one
 
 SELECT value FROM settings
