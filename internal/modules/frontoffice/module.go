@@ -51,5 +51,21 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(manage).Put("/calls/{id}", m.h.updateCall)
 		r.With(manage).Post("/calls/{id}/follow-up", m.h.followUp)
 		r.With(manage).Delete("/calls/{id}", m.h.deleteCall)
+		// Complaints and grievances (4.6, D064).
+		seeComplaints := auth.Require(httpx.Error, permComplaintView, permComplaintManage)
+		logComplaint := auth.Require(httpx.Error, permComplaintLog, permComplaintManage)
+		workComplaint := auth.Require(httpx.Error, permComplaintManage)
+		r.With(seeComplaints).Get("/complaints/summary", m.h.complaintSummary)
+		r.With(seeComplaints).Get("/complaints", m.h.complaints)
+		r.With(logComplaint).Post("/complaints", m.h.logComplaint)
+		r.With(seeComplaints).Get("/complaints/{id}", m.h.complaintByID)
+		r.With(workComplaint).Put("/complaints/{id}", m.h.triageComplaint)
+		r.With(workComplaint).Post("/complaints/{id}/status", m.h.complaintStatus)
+		r.With(workComplaint).Post("/complaints/{id}/comments", m.h.complaintComment)
 	})
+	// Family portal: a guardian's own complaints.
+	r.Get("/my/complaints", m.h.myComplaints)
+	r.Post("/my/complaints", m.h.raiseComplaint)
+	r.Get("/my/complaints/{id}", m.h.myComplaint)
+	r.Post("/my/complaints/{id}/replies", m.h.replyToComplaint)
 }

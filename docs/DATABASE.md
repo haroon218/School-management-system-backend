@@ -313,7 +313,8 @@ Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 **gate_passes** (D063) — `branch_id`, `pass_no UQ(tenant)` (GP- per branch), `student_id`, `guardian_id?`, `picked_by_name`, `picked_by_relation`, `picked_by_phone?`, `picked_by_id_no?`, `authorised bool`, `override_reason?` (required when not authorised), `reason`, `out_at`, `returned_at?`, `issued_by`
 **postal_logs** (D063) — `branch_id`, `direction CHECK(in|out)`, `date`, `party`, `address?`, `kind CHECK(letter|parcel|document|cheque|other)`, `courier?`, `reference_no?`, `subject?`, `internal_party?`, `handed_over_at?`, `handed_over_to?`, `notes?`
 **call_logs** (D063) — `branch_id`, `direction CHECK(in|out)`, `called_at`, `name`, `phone?`, `purpose CHECK(enquiry|parent|complaint|vendor|official|other)`, `notes?`, `duration_minutes?`, `follow_up_on?`, `followed_up_at?`
-**complaints** (4.6) — `branch_id`, `raised_by_user_id?`, `category`, `subject`, `description`, `status text CHECK(open|in_progress|resolved|closed)`, `assigned_to?`, `resolution?`
+**complaints** (D064) — `branch_id`, `complaint_no` (unique per tenant, `CMP-`), `source CHECK(walk_in|phone|email|letter|portal|staff)`, `raised_by_user_id?` (portal guardian), `raised_by_name`, `raised_by_phone?`, `student_id?`, `category CHECK(academic|fees|transport|facilities|staff|safety|other)`, `subject`, `description`, `priority CHECK(low|normal|high|urgent)`, `status CHECK(open|in_progress|resolved|closed)`, `assigned_to → employees?`, `resolution?`, `resolved_at?`, `closed_at?`
+**complaint_updates** (D064) — `complaint_id` (cascade), `author_user_id?`, `author_name`, `from_status?`, `to_status?`, `note?`, `internal bool` (staff-only)
 
 ## M21 Health & Discipline
 **medical_profiles** — `student_id UQ`, `allergies text[]`, `conditions text[]`, `medications text?`, `doctor_contact jsonb?`

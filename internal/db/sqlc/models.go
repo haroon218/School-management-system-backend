@@ -509,6 +509,44 @@ type CoScholasticGrade struct {
 	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
+type Complaint struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	ComplaintNo    string     `json:"complaint_no"`
+	Source         string     `json:"source"`
+	RaisedByUserID *uuid.UUID `json:"raised_by_user_id"`
+	RaisedByName   string     `json:"raised_by_name"`
+	RaisedByPhone  *string    `json:"raised_by_phone"`
+	StudentID      *uuid.UUID `json:"student_id"`
+	Category       string     `json:"category"`
+	Subject        string     `json:"subject"`
+	Description    string     `json:"description"`
+	Priority       string     `json:"priority"`
+	Status         string     `json:"status"`
+	AssignedTo     *uuid.UUID `json:"assigned_to"`
+	Resolution     *string    `json:"resolution"`
+	ResolvedAt     *time.Time `json:"resolved_at"`
+	ClosedAt       *time.Time `json:"closed_at"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type ComplaintUpdate struct {
+	ID           uuid.UUID  `json:"id"`
+	TenantID     uuid.UUID  `json:"tenant_id"`
+	ComplaintID  uuid.UUID  `json:"complaint_id"`
+	AuthorUserID *uuid.UUID `json:"author_user_id"`
+	AuthorName   string     `json:"author_name"`
+	FromStatus   *string    `json:"from_status"`
+	ToStatus     *string    `json:"to_status"`
+	Note         *string    `json:"note"`
+	Internal     bool       `json:"internal"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
 type CreditApplication struct {
 	ID          uuid.UUID `json:"id"`
 	TenantID    uuid.UUID `json:"tenant_id"`

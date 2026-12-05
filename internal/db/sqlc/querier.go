@@ -217,6 +217,19 @@ type Querier interface {
 	ClassSubjectExists(ctx context.Context, arg ClassSubjectExistsParams) (bool, error)
 	ClearDefaultInstallmentPlan(ctx context.Context, arg ClearDefaultInstallmentPlanParams) error
 	ClearPrimaryContact(ctx context.Context, arg ClearPrimaryContactParams) error
+	CmEmployeeOfUser(ctx context.Context, arg CmEmployeeOfUserParams) (uuid.UUID, error)
+	CmGet(ctx context.Context, arg CmGetParams) (CmGetRow, error)
+	// The guardian record of a portal user who is linked to the student (empty when they aren't).
+	CmGuardianName(ctx context.Context, arg CmGuardianNameParams) (CmGuardianNameRow, error)
+	// Complaints and grievances (M20, 4.6, D064).
+	CmInsert(ctx context.Context, arg CmInsertParams) error
+	CmInsertUpdate(ctx context.Context, arg CmInsertUpdateParams) error
+	CmList(ctx context.Context, arg CmListParams) ([]CmListRow, error)
+	CmSetStatus(ctx context.Context, arg CmSetStatusParams) error
+	CmSummary(ctx context.Context, arg CmSummaryParams) (CmSummaryRow, error)
+	CmTriage(ctx context.Context, arg CmTriageParams) error
+	CmUpdates(ctx context.Context, arg CmUpdatesParams) ([]CmUpdatesRow, error)
+	CmUserName(ctx context.Context, id uuid.UUID) (string, error)
 	// Everyone a notice reaches: staff (by "all staff" or role) and guardians of students currently enrolled
 	// in the chosen classes / sections (or all), plus named users. user_id is NULL for guardians without a
 	// portal account (user_id = uuid.Nil); they are still reached by email / SMS.

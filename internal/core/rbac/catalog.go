@@ -155,4 +155,8 @@ var Catalog = []Def{
 	{Code: "frontoffice.manage", Module: "frontoffice", Description: "Record visitors, post and calls"},
 	{Code: "frontoffice.gatepass.issue", Module: "frontoffice", Description: "Let students leave early with a guardian allowed to pick them up"},
 	{Code: "frontoffice.gatepass.override", Module: "frontoffice", Description: "Let a student leave with someone not on their pick-up list (with a reason)"},
+	// M20 Complaints (4.6)
+	{Code: "frontoffice.complaint.view", Module: "frontoffice", Description: "See complaints and grievances"},
+	{Code: "frontoffice.complaint.log", Module: "frontoffice", Description: "Record a complaint on someone's behalf"},
+	{Code: "frontoffice.complaint.manage", Module: "frontoffice", Description: "Assign, work on and resolve complaints"},
 }
