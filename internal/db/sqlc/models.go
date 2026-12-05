@@ -870,6 +870,69 @@ type Enrollment struct {
 	UpdatedAt      time.Time   `json:"updated_at"`
 }
 
+type Event struct {
+	ID                  uuid.UUID   `json:"id"`
+	TenantID            uuid.UUID   `json:"tenant_id"`
+	BranchID            uuid.UUID   `json:"branch_id"`
+	AcademicYearID      uuid.UUID   `json:"academic_year_id"`
+	Title               string      `json:"title"`
+	Type                string      `json:"type"`
+	Description         *string     `json:"description"`
+	Venue               *string     `json:"venue"`
+	StartsAt            time.Time   `json:"starts_at"`
+	EndsAt              time.Time   `json:"ends_at"`
+	OrganiserEmployeeID *uuid.UUID  `json:"organiser_employee_id"`
+	BudgetMinor         *int64      `json:"budget_minor"`
+	RequiresConsent     bool        `json:"requires_consent"`
+	ConsentNote         *string     `json:"consent_note"`
+	ConsentDue          pgtype.Date `json:"consent_due"`
+	ConsentRequestedAt  *time.Time  `json:"consent_requested_at"`
+	Status              string      `json:"status"`
+	CreatedBy           *uuid.UUID  `json:"created_by"`
+	CreatedAt           time.Time   `json:"created_at"`
+	UpdatedAt           time.Time   `json:"updated_at"`
+}
+
+type EventExpense struct {
+	ID          uuid.UUID   `json:"id"`
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	EventID     uuid.UUID   `json:"event_id"`
+	Description string      `json:"description"`
+	AmountMinor int64       `json:"amount_minor"`
+	SpentOn     pgtype.Date `json:"spent_on"`
+	CreatedBy   *uuid.UUID  `json:"created_by"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
+type EventParticipant struct {
+	ID            uuid.UUID  `json:"id"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	EventID       uuid.UUID  `json:"event_id"`
+	StudentID     *uuid.UUID `json:"student_id"`
+	EmployeeID    *uuid.UUID `json:"employee_id"`
+	Role          *string    `json:"role"`
+	ConsentStatus *string    `json:"consent_status"`
+	ConsentBy     *uuid.UUID `json:"consent_by"`
+	ConsentAt     *time.Time `json:"consent_at"`
+	ConsentNote   *string    `json:"consent_note"`
+	AddedBy       *uuid.UUID `json:"added_by"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
+type EventPhoto struct {
+	ID        uuid.UUID  `json:"id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	EventID   uuid.UUID  `json:"event_id"`
+	FileID    uuid.UUID  `json:"file_id"`
+	Caption   *string    `json:"caption"`
+	Shared    bool       `json:"shared"`
+	CreatedBy *uuid.UUID `json:"created_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
 type Exam struct {
 	ID               uuid.UUID   `json:"id"`
 	TenantID         uuid.UUID   `json:"tenant_id"`

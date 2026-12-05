@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.46.0
+  version: 0.47.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4694,6 +4694,44 @@ paths:
     get: { tags: [activities], summary: "A student's current activities", parameters: [{ name: studentID, in: path, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ActivityMembership" } } } } } } } } }
   /api/v1/my/activities:
     get: { tags: [activities], summary: "A child's activities for their guardian", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ActivityMembership" } } } } } } } } }
+  /api/v1/events:
+    get: { tags: [events], summary: "List events", parameters: [{ name: academic_year_id, in: query, schema: { type: string, format: uuid } }, { name: type, in: query, schema: { type: string } }, { name: status, in: query, schema: { type: string, enum: [planned, completed, cancelled] } }, { name: q, in: query, schema: { type: string } }, { name: from, in: query, schema: { type: string } }, { name: to, in: query, schema: { type: string } }, { name: mine, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Event" } } } } } } } } }
+    post: { tags: [events], summary: "Plan an event (activities.events.manage)", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EventInput" } } } }, responses: { "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Event" } } } } } } } }
+  /api/v1/events/{id}:
+    get: { tags: [events], summary: "An event", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Event" } } } } } } } }
+    put: { tags: [events], summary: "Edit an event (managers or its organiser); turning consent on asks every student, off forgets answers", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EventInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Event" } } } } } } } }
+    delete: { tags: [events], summary: "Delete an event with no participants, spending or photos (422 event_has_records)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/events/{id}/status:
+    post: { tags: [events], summary: "Mark planned, completed or cancelled", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [planned, completed, cancelled] } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Event" } } } } } } } }
+  /api/v1/events/{id}/participants:
+    get: { tags: [events], summary: "Students, then staff", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/EventParticipant" } } } } } } } } }
+    post: { tags: [events], summary: "Add students (named or whole sections) and staff; those already in are skipped", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EventParticipantsInput" } } } }, responses: { "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { added: { type: integer }, skipped: { type: integer } } } } } } } } } }
+  /api/v1/events/participants/{id}:
+    put: { tags: [events], summary: "Set a participant's role", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { role: { type: string, nullable: true } } } } } }, responses: { "204": { description: No content } } }
+    delete: { tags: [events], summary: "Take someone off the event", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/events/participants/{id}/consent:
+    post: { tags: [events], summary: "Record a guardian's answer given on paper (or reset to pending)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [pending, given, declined] }, note: { type: string } } } } } }, responses: { "204": { description: No content } } }
+  /api/v1/events/{id}/consent/request:
+    post: { tags: [events], summary: "Ask the guardians of every student still pending (can be resent as a reminder)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { requested: { type: integer } } } } } } } } } }
+  /api/v1/events/{id}/expenses:
+    get: { tags: [events], summary: "Spending lines", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/EventExpense" } } } } } } } } }
+    post: { tags: [events], summary: "Record spending (returns the event with its new total)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [description, amount_minor, spent_on], properties: { description: { type: string }, amount_minor: { type: integer, format: int64 }, spent_on: { type: string, format: date } } } } } }, responses: { "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Event" } } } } } } } }
+  /api/v1/events/expenses/{id}:
+    delete: { tags: [events], summary: "Remove a spending line", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/events/{id}/photos:
+    get: { tags: [events], summary: "The gallery, with short-lived links", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/EventPhoto" } } } } } } } } }
+    post: { tags: [events], summary: "Attach an uploaded photo (shared with families unless shared is false)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [file_id], properties: { file_id: { type: string, format: uuid }, caption: { type: string }, shared: { type: boolean } } } } } }, responses: { "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/EventPhoto" } } } } } } } }
+  /api/v1/events/{id}/photos/upload:
+    post: { tags: [events], summary: "Sign an upload for a photo (JPEG, PNG or WebP, up to 5 MB)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [file_name, mime, size_bytes], properties: { file_name: { type: string }, mime: { type: string, enum: [image/jpeg, image/png, image/webp] }, size_bytes: { type: integer } } } } } }, responses: { "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { type: object } } } } } } } }
+  /api/v1/events/photos/{id}:
+    put: { tags: [events], summary: "Change a caption or whether families see it", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { caption: { type: string }, shared: { type: boolean } } } } } }, responses: { "204": { description: No content } } }
+    delete: { tags: [events], summary: "Take a photo out of the gallery", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
+  /api/v1/my/events:
+    get: { tags: [events], summary: "Events a guardian's child takes part in (not cancelled)", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/MyEvent" } } } } } } } } }
+  /api/v1/my/events/{id}/consent:
+    post: { tags: [events], summary: "Give or decline consent for a child (until the event starts)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [student_id, decision], properties: { student_id: { type: string, format: uuid }, decision: { type: string, enum: [given, declined] }, note: { type: string } } } } } }, responses: { "204": { description: No content } } }
+  /api/v1/my/events/{id}/photos:
+    get: { tags: [events], summary: "Shared photos of an event the child took part in", parameters: [{ $ref: "#/components/parameters/ID" }, { name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/EventPhoto" } } } } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4804,6 +4842,111 @@ components:
     ActivityInput: { type: object, required: [academic_year_id, name, type], properties: { academic_year_id: { type: string, format: uuid }, name: { type: string, maxLength: 100 }, type: { type: string, enum: [club, sport, art, music, academic, other] }, description: { type: string }, incharge_employee_id: { type: string, format: uuid }, venue: { type: string }, schedule: { type: array, maxItems: 14, items: { $ref: "#/components/schemas/ActivitySlot" } }, capacity: { type: integer, minimum: 1 }, fee_minor: { type: integer, format: int64, minimum: 0 } } }
     ActivityMember: { type: object, properties: { id: { type: string, format: uuid }, student_id: { type: string, format: uuid }, student_name: { type: string }, admission_no: { type: string }, class_name: { type: string }, role: { type: string }, joined_on: { type: string, format: date }, left_on: { type: string, format: date, nullable: true }, invoice_id: { type: string, format: uuid, nullable: true }, invoice_no: { type: string } } }
     ActivityMembership: { type: object, properties: { activity_id: { type: string, format: uuid }, member_id: { type: string, format: uuid }, name: { type: string }, type: { type: string }, venue: { type: string }, schedule: { type: array, items: { $ref: "#/components/schemas/ActivitySlot" } }, incharge_name: { type: string }, year_name: { type: string }, role: { type: string }, joined_on: { type: string, format: date } } }
+    Event:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        academic_year_id: { type: string, format: uuid }
+        year_name: { type: string }
+        title: { type: string }
+        type: { type: string, enum: [sports_day, cultural, trip, competition, ceremony, meeting, other] }
+        description: { type: string }
+        venue: { type: string }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        organiser_employee_id: { type: string, format: uuid, nullable: true }
+        organiser_name: { type: string }
+        budget_minor: { type: integer, format: int64, nullable: true }
+        spent_minor: { type: integer, format: int64 }
+        over_budget: { type: boolean }
+        requires_consent: { type: boolean }
+        consent_note: { type: string }
+        consent_due: { type: string, format: date, nullable: true }
+        consent_requested_at: { type: string, format: date-time, nullable: true }
+        consent: { type: object, properties: { given: { type: integer }, declined: { type: integer }, pending: { type: integer } } }
+        status: { type: string, enum: [planned, completed, cancelled] }
+        student_count: { type: integer }
+        staff_count: { type: integer }
+        photo_count: { type: integer }
+        can_manage: { type: boolean }
+        created_at: { type: string, format: date-time }
+    EventInput:
+      type: object
+      required: [academic_year_id, title, type, starts_at, ends_at]
+      properties:
+        academic_year_id: { type: string, format: uuid }
+        title: { type: string, maxLength: 150 }
+        type: { type: string, enum: [sports_day, cultural, trip, competition, ceremony, meeting, other] }
+        description: { type: string, nullable: true }
+        venue: { type: string, nullable: true }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time, description: "At most 31 days after the start" }
+        organiser_employee_id: { type: string, format: uuid, nullable: true }
+        budget_minor: { type: integer, format: int64, nullable: true }
+        requires_consent: { type: boolean }
+        consent_note: { type: string, nullable: true }
+        consent_due: { type: string, format: date, nullable: true, description: "Not after the start" }
+    EventParticipantsInput:
+      type: object
+      properties:
+        student_ids: { type: array, maxItems: 500, items: { type: string, format: uuid } }
+        section_ids: { type: array, maxItems: 50, items: { type: string, format: uuid } }
+        employee_ids: { type: array, maxItems: 100, items: { type: string, format: uuid } }
+        role: { type: string, nullable: true }
+    EventParticipant:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [student, staff] }
+        student_id: { type: string, format: uuid, nullable: true }
+        employee_id: { type: string, format: uuid, nullable: true }
+        name: { type: string }
+        code: { type: string }
+        detail: { type: string, description: "Class for students, designation for staff" }
+        role: { type: string }
+        consent_status: { type: string, enum: [pending, given, declined], nullable: true }
+        consent_at: { type: string, format: date-time, nullable: true }
+        consent_note: { type: string }
+        consent_by_name: { type: string }
+    EventExpense:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        description: { type: string }
+        amount_minor: { type: integer, format: int64 }
+        spent_on: { type: string, format: date }
+        created_by_name: { type: string }
+        created_at: { type: string, format: date-time }
+    EventPhoto:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        file_id: { type: string, format: uuid }
+        caption: { type: string }
+        shared: { type: boolean }
+        url: { type: string }
+        expires_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    MyEvent:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        type: { type: string }
+        description: { type: string }
+        venue: { type: string }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        status: { type: string }
+        role: { type: string }
+        requires_consent: { type: boolean }
+        consent_note: { type: string }
+        consent_due: { type: string, format: date, nullable: true }
+        consent_status: { type: string, enum: [pending, given, declined], nullable: true }
+        my_note: { type: string }
+        can_answer: { type: boolean }
+        photo_count: { type: integer }
     TransportAssignInput:
       type: object
       required: [student_id, stop_id, from_date]

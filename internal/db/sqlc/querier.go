@@ -380,6 +380,46 @@ type Querier interface {
 	DocUpdateTemplate(ctx context.Context, arg DocUpdateTemplateParams) (DocumentTemplate, error)
 	DocVerify(ctx context.Context, arg DocVerifyParams) (DocVerifyRow, error)
 	EmailExists(ctx context.Context, email *string) (bool, error)
+	// The event no longer needs consent.
+	EvClearConsent(ctx context.Context, arg EvClearConsentParams) error
+	EvDelete(ctx context.Context, arg EvDeleteParams) error
+	EvDeleteExpense(ctx context.Context, arg EvDeleteExpenseParams) error
+	EvDeleteParticipant(ctx context.Context, arg EvDeleteParticipantParams) error
+	EvDeletePhoto(ctx context.Context, arg EvDeletePhotoParams) error
+	EvEmployeeInEvent(ctx context.Context, arg EvEmployeeInEventParams) (bool, error)
+	EvExpense(ctx context.Context, arg EvExpenseParams) (EvExpenseRow, error)
+	EvExpenses(ctx context.Context, arg EvExpensesParams) ([]EvExpensesRow, error)
+	// Participants, spending or photos: the event can then only be cancelled, not deleted.
+	EvHasRecords(ctx context.Context, arg EvHasRecordsParams) (bool, error)
+	// School events (M15, 4.10a, D068). Prefix Ev.
+	EvInsert(ctx context.Context, arg EvInsertParams) error
+	// ── Budget ──
+	EvInsertExpense(ctx context.Context, arg EvInsertExpenseParams) error
+	EvInsertParticipant(ctx context.Context, arg EvInsertParticipantParams) error
+	// ── Photos ──
+	EvInsertPhoto(ctx context.Context, arg EvInsertPhotoParams) error
+	EvList(ctx context.Context, arg EvListParams) ([]EvListRow, error)
+	EvMarkConsentRequested(ctx context.Context, arg EvMarkConsentRequestedParams) error
+	EvParticipant(ctx context.Context, arg EvParticipantParams) (EvParticipantRow, error)
+	EvParticipants(ctx context.Context, arg EvParticipantsParams) ([]EvParticipantsRow, error)
+	EvPendingStudents(ctx context.Context, arg EvPendingStudentsParams) ([]uuid.UUID, error)
+	EvPhoto(ctx context.Context, arg EvPhotoParams) (EvPhotoRow, error)
+	EvPhotos(ctx context.Context, arg EvPhotosParams) ([]EvPhotosRow, error)
+	// ── Participants ──
+	// Students actively enrolled in the sections (in the year, at the branch).
+	EvSectionStudents(ctx context.Context, arg EvSectionStudentsParams) ([]uuid.UUID, error)
+	EvSetConsent(ctx context.Context, arg EvSetConsentParams) error
+	EvSetParticipantRole(ctx context.Context, arg EvSetParticipantRoleParams) error
+	EvSetStatus(ctx context.Context, arg EvSetStatusParams) error
+	// Students without a consent answer are now waiting for one.
+	EvStartConsent(ctx context.Context, arg EvStartConsentParams) error
+	// ── Families ──
+	// Events a student takes part in (not cancelled), newest first.
+	EvStudentEvents(ctx context.Context, arg EvStudentEventsParams) ([]EvStudentEventsRow, error)
+	EvStudentInEvent(ctx context.Context, arg EvStudentInEventParams) (bool, error)
+	EvStudentParticipant(ctx context.Context, arg EvStudentParticipantParams) (EvStudentParticipantRow, error)
+	EvUpdate(ctx context.Context, arg EvUpdateParams) error
+	EvUpdatePhoto(ctx context.Context, arg EvUpdatePhotoParams) error
 	ExApproveSheets(ctx context.Context, arg ExApproveSheetsParams) error
 	ExAssessmentTypes(ctx context.Context, tenantID uuid.UUID) ([]ExAssessmentTypesRow, error)
 	ExBands(ctx context.Context, arg ExBandsParams) ([]ExBandsRow, error)
@@ -467,7 +507,7 @@ type Querier interface {
 	// M07 Fees & Billing.
 	// ── Lookups in other modules' tables (read-only, D022) ─────────────────
 	FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow, error)
-	// A file attached to a student, applicant or employee document, a contract, a notice, homework or a study material, or used as the school logo, can't be deleted from here.
+	// A file attached to a student, applicant or employee document, a contract, a notice, homework, a study material or an event photo, or used as the school logo, can't be deleted from here.
 	FileReferenced(ctx context.Context, arg FileReferencedParams) (bool, error)
 	FinishImportStep(ctx context.Context, arg FinishImportStepParams) error
 	FinishInvoiceBatch(ctx context.Context, arg FinishInvoiceBatchParams) error

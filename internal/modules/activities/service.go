@@ -21,9 +21,11 @@ import (
 
 // Service is clubs and activities.
 type Service struct {
-	db    *pgxpool.Pool
-	clock clock.Clock
-	fees  Fees
+	db     *pgxpool.Pool
+	clock  clock.Clock
+	fees   Fees
+	notify Notifier
+	files  Files
 }
 
 func (s *Service) tx(ctx context.Context, p *auth.Principal, fn func(context.Context, pgx.Tx, *sqlc.Queries) error) error {

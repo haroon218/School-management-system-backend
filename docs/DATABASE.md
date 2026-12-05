@@ -270,8 +270,10 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 ## M15 Activities & Events
 **activities** (D067) — `branch_id`, `academic_year_id`, `name` (UQ per branch+year, case-insensitive), `type CHECK(club|sport|art|music|academic|other)`, `description?`, `incharge_employee_id → employees?`, `venue?`, `schedule jsonb` ([{weekday, start, end}]), `capacity? > 0`, `fee_minor ≥ 0` (one-time, billed on joining), `status CHECK(active|archived)`, `created_by?`
 **activity_members** (D067) — `activity_id`, `student_id`, `role?`, `joined_on`, `left_on? ≥ joined_on`, `invoice_id → invoices?` (the fee, once per student and activity), `added_by?`; UQ(activity_id, student_id) WHERE left_on IS NULL
-**events** — `branch_id?`, `title`, `type`, `start_at`, `end_at`, `venue?`, `budget_minor?`, `requires_consent bool`, `calendar_event_id?`
-**event_participants** — `event_id`, `participant_type text CHECK(student|employee|guardian)`, `participant_id`, `role?`, `consent_status text?`
+**events** (D068) — `branch_id`, `academic_year_id`, `title`, `type CHECK(sports_day|cultural|trip|competition|ceremony|meeting|other)`, `description?`, `venue?`, `starts_at`, `ends_at ≥ starts_at`, `organiser_employee_id → employees?`, `budget_minor? ≥ 0`, `requires_consent`, `consent_note?`, `consent_due?`, `consent_requested_at?`, `status CHECK(planned|completed|cancelled)`, `created_by?`
+**event_participants** (D068) — `event_id`, exactly one of `student_id`/`employee_id`, `role?`, `consent_status? CHECK(pending|given|declined)` (students only), `consent_by?`, `consent_at?`, `consent_note?`, `added_by?`; UQ(event, student), UQ(event, employee)
+**event_expenses** (D068) — `event_id`, `description`, `amount_minor > 0`, `spent_on`, `created_by?`
+**event_photos** (D068) — `event_id`, `file_id → files` UQ, `caption?`, `shared` (families see it), `created_by?`
 **achievements** — `student_id`, `title`, `category`, `level text CHECK(school|district|provincial|national|international)`, `position text?`, `date`, `certificate_file_id?`
 **house_points** — `house_id`, `points int`, `reason`, `date`, `awarded_by`
 

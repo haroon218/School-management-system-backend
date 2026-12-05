@@ -21,6 +21,7 @@ SELECT (EXISTS (SELECT 1 FROM student_documents sd WHERE sd.tenant_id = $1::uuid
     OR EXISTS (SELECT 1 FROM homework hw WHERE hw.tenant_id = $1::uuid AND $2::uuid = ANY(hw.attachments))
     OR EXISTS (SELECT 1 FROM homework_submissions hs WHERE hs.tenant_id = $1::uuid AND $2::uuid = ANY(hs.attachments))
     OR EXISTS (SELECT 1 FROM study_materials sm WHERE sm.tenant_id = $1::uuid AND sm.file_id = $2::uuid)
+    OR EXISTS (SELECT 1 FROM event_photos ep WHERE ep.tenant_id = $1::uuid AND ep.file_id = $2::uuid)
     OR EXISTS (SELECT 1 FROM tenants t WHERE t.id = $1::uuid AND t.logo_file_id = $2::uuid))::boolean AS used
 `
 
@@ -29,7 +30,7 @@ type FileReferencedParams struct {
 	ID       uuid.UUID `json:"id"`
 }
 
-// A file attached to a student, applicant or employee document, a contract, a notice, homework or a study material, or used as the school logo, can't be deleted from here.
+// A file attached to a student, applicant or employee document, a contract, a notice, homework, a study material or an event photo, or used as the school logo, can't be deleted from here.
 func (q *Queries) FileReferenced(ctx context.Context, arg FileReferencedParams) (bool, error) {
 	row := q.db.QueryRow(ctx, fileReferenced, arg.TenantID, arg.ID)
 	var used bool

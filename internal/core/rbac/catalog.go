@@ -172,4 +172,6 @@ var Catalog = []Def{
 	{Code: "activities.view", Module: "activities", Description: "See clubs and activities and their members"},
 	{Code: "activities.manage", Module: "activities", Description: "Set up clubs and activities and manage any activity's members"},
 	{Code: "activities.members.manage", Module: "activities", Description: "Manage the members of the activities you are in charge of"},
+	// M15 Events (4.10a)
+	{Code: "activities.events.manage", Module: "activities", Description: "Plan school events: participants, consent, budget and photos"},
 }

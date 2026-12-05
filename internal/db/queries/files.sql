@@ -13,7 +13,7 @@ UPDATE files SET status = 'ready' WHERE tenant_id = @tenant_id AND id = @id AND 
 UPDATE files SET deleted_at = now() WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
 
 -- name: FileReferenced :one
--- A file attached to a student, applicant or employee document, a contract, a notice, homework or a study material, or used as the school logo, can't be deleted from here.
+-- A file attached to a student, applicant or employee document, a contract, a notice, homework, a study material or an event photo, or used as the school logo, can't be deleted from here.
 SELECT (EXISTS (SELECT 1 FROM student_documents sd WHERE sd.tenant_id = @tenant_id::uuid AND sd.file_id = @id::uuid)
     OR EXISTS (SELECT 1 FROM application_documents ad WHERE ad.tenant_id = @tenant_id::uuid AND ad.file_id = @id::uuid)
     OR EXISTS (SELECT 1 FROM employee_documents ed WHERE ed.tenant_id = @tenant_id::uuid AND ed.file_id = @id::uuid)
@@ -22,6 +22,7 @@ SELECT (EXISTS (SELECT 1 FROM student_documents sd WHERE sd.tenant_id = @tenant_
     OR EXISTS (SELECT 1 FROM homework hw WHERE hw.tenant_id = @tenant_id::uuid AND @id::uuid = ANY(hw.attachments))
     OR EXISTS (SELECT 1 FROM homework_submissions hs WHERE hs.tenant_id = @tenant_id::uuid AND @id::uuid = ANY(hs.attachments))
     OR EXISTS (SELECT 1 FROM study_materials sm WHERE sm.tenant_id = @tenant_id::uuid AND sm.file_id = @id::uuid)
+    OR EXISTS (SELECT 1 FROM event_photos ep WHERE ep.tenant_id = @tenant_id::uuid AND ep.file_id = @id::uuid)
     OR EXISTS (SELECT 1 FROM tenants t WHERE t.id = @tenant_id::uuid AND t.logo_file_id = @id::uuid))::boolean AS used;
 
 -- name: RetagFiles :execrows

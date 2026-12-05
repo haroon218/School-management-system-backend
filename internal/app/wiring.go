@@ -138,6 +138,20 @@ func (a notifyAdapter) IncidentReported(ctx context.Context, tx pgx.Tx, tenantID
 			"incident.category": n.Category, "incident.severity": n.Severity, "incident.summary": n.Summary}}})
 }
 
+// ConsentRequested asks the guardians of an event's students for consent (D068).
+func (a notifyAdapter) ConsentRequested(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, n activities.ConsentNotice) error {
+	due := "as soon as you can"
+	if n.Due != "" {
+		due = "by " + n.Due
+	}
+	alerts := make([]comms.GuardianAlert, len(n.StudentIDs))
+	for i, sid := range n.StudentIDs {
+		alerts[i] = comms.GuardianAlert{StudentID: sid, Ref: n.Ref, Link: "/events/my", Vars: map[string]string{
+			"event.title": n.Title, "event.when": n.When, "event.venue": n.Venue, "consent.due": due, "consent.note": n.Note}}
+	}
+	return a.NotifyGuardians(ctx, tx, tenantID, comms.EventConsent, alerts)
+}
+
 func (a notifyAdapter) StudentsAbsent(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, absences []attendance.AbsenceAlert) error {
 	alerts := make([]comms.GuardianAlert, len(absences))
 	for i, ab := range absences {
@@ -236,6 +250,28 @@ func (a learningFiles) Link(ctx context.Context, tenantID, id uuid.UUID, ownerTy
 }
 
 var _ learning.Files = learningFiles{}
+
+// eventFiles lets Activities keep event gallery photos (D068).
+type eventFiles struct{ *files.Service }
+
+func (a eventFiles) UploadFor(ctx context.Context, tenantID, uploader uuid.UUID, ownerType, fileName, mime string, size int64) (activities.Upload, error) {
+	up, err := a.CreateUploadFor(ctx, tenantID, uploader, ownerType, fileName, mime, size, audit.Meta{})
+	if err != nil {
+		return activities.Upload{}, err
+	}
+	return activities.Upload{FileID: up.File.ID, FileName: up.File.FileName, Method: up.Upload.Method, URL: up.Upload.URL,
+		Headers: up.Upload.Headers, ExpiresAt: up.Upload.ExpiresAt}, nil
+}
+
+func (a eventFiles) Link(ctx context.Context, tenantID, id uuid.UUID, ownerType string) (activities.Link, error) {
+	d, err := a.Service.Link(ctx, tenantID, id, ownerType)
+	if err != nil {
+		return activities.Link{}, err
+	}
+	return activities.Link{URL: d.Download.URL, ExpiresAt: d.Download.ExpiresAt}, nil
+}
+
+var _ activities.Files = eventFiles{}
 
 // feesLedger and payrollLedger post fee and payroll events to the general ledger (D053).
 type feesLedger struct{ *accounts.Service }
