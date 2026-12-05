@@ -402,6 +402,8 @@ type Querier interface {
 	FeesTenantTimezone(ctx context.Context, tenantID uuid.UUID) (string, error)
 	FeesTermCount(ctx context.Context, arg FeesTermCountParams) (int32, error)
 	FeesTermStarts(ctx context.Context, arg FeesTermStartsParams) ([]pgtype.Date, error)
+	// The student's transport rides in the year with the stop's monthly fee (D062), for the TRANSPORT invoice line.
+	FeesTransportSpans(ctx context.Context, arg FeesTransportSpansParams) ([]FeesTransportSpansRow, error)
 	// M07 Fees & Billing.
 	// ── Lookups in other modules' tables (read-only, D022) ─────────────────
 	FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow, error)
@@ -1065,6 +1067,9 @@ type Querier interface {
 	StudentsSection(ctx context.Context, arg StudentsSectionParams) (StudentsSectionRow, error)
 	// Lookups into M02/M03 for placement checks.
 	StudentsYear(ctx context.Context, arg StudentsYearParams) (StudentsYearRow, error)
+	// Assignments with student, route and stop (branch_ids NULL = all). active_on keeps those riding that day.
+	TrAssignmentList(ctx context.Context, arg TrAssignmentListParams) ([]TrAssignmentListRow, error)
+	TrBoardings(ctx context.Context, arg TrBoardingsParams) ([]TrBoardingsRow, error)
 	TrCrew(ctx context.Context, arg TrCrewParams) (TrCrewRow, error)
 	// Whether the crew member is already on another vehicle that isn't retired.
 	TrCrewBusy(ctx context.Context, arg TrCrewBusyParams) (bool, error)
@@ -1072,33 +1077,57 @@ type Querier interface {
 	TrCrewList(ctx context.Context, arg TrCrewListParams) ([]TrCrewListRow, error)
 	TrCrewTaken(ctx context.Context, arg TrCrewTakenParams) (bool, error)
 	TrCrewUsed(ctx context.Context, arg TrCrewUsedParams) (bool, error)
+	TrDeleteAssignment(ctx context.Context, arg TrDeleteAssignmentParams) error
 	TrDeleteCrew(ctx context.Context, arg TrDeleteCrewParams) error
 	TrDeleteRoute(ctx context.Context, arg TrDeleteRouteParams) error
 	TrDeleteStop(ctx context.Context, arg TrDeleteStopParams) error
 	TrDeleteVehicle(ctx context.Context, arg TrDeleteVehicleParams) error
 	// M17 Transport (4.3 setup, D061).
 	TrEmployee(ctx context.Context, arg TrEmployeeParams) (TrEmployeeRow, error)
+	TrEndAssignment(ctx context.Context, arg TrEndAssignmentParams) error
+	// The student's active enrollment in the year.
+	TrEnrollment(ctx context.Context, arg TrEnrollmentParams) (TrEnrollmentRow, error)
+	// ── 4.4 assignment and boarding (D062) ──
+	TrEnsureTransportHead(ctx context.Context, arg TrEnsureTransportHeadParams) error
 	// Vehicle documents and driver licences that have expired or expire on or before @until (branch_ids NULL = all).
 	TrExpiring(ctx context.Context, arg TrExpiringParams) ([]TrExpiringRow, error)
+	TrGuardianOf(ctx context.Context, arg TrGuardianOfParams) (bool, error)
+	TrInsertAssignment(ctx context.Context, arg TrInsertAssignmentParams) error
 	TrInsertCrew(ctx context.Context, arg TrInsertCrewParams) error
 	TrInsertRoute(ctx context.Context, arg TrInsertRouteParams) error
 	TrInsertStop(ctx context.Context, arg TrInsertStopParams) error
 	TrInsertVehicle(ctx context.Context, arg TrInsertVehicleParams) error
+	// A student's current (or next) ride with vehicle and driver contact, for the family portal.
+	TrMyRide(ctx context.Context, arg TrMyRideParams) ([]TrMyRideRow, error)
 	TrNextStopSort(ctx context.Context, arg TrNextStopSortParams) (int32, error)
+	// Whether the student already rides (in the year) on any day of [from, to] (to NULL = open-ended).
+	TrOverlapping(ctx context.Context, arg TrOverlappingParams) (bool, error)
 	TrPreviousYear(ctx context.Context, arg TrPreviousYearParams) (uuid.UUID, error)
 	TrRegTaken(ctx context.Context, arg TrRegTakenParams) (bool, error)
+	// Students riding the route on a day.
+	TrRiders(ctx context.Context, arg TrRidersParams) (int32, error)
 	TrRouteIDs(ctx context.Context, arg TrRouteIDsParams) ([]uuid.UUID, error)
 	// Routes of a year with their vehicle and stop summary (branch_ids NULL = all).
 	TrRouteList(ctx context.Context, arg TrRouteListParams) ([]TrRouteListRow, error)
 	TrRouteNameTaken(ctx context.Context, arg TrRouteNameTakenParams) (bool, error)
+	// Per-route rider counts on a day (for capacity in the route list).
+	TrRouteRiders(ctx context.Context, arg TrRouteRidersParams) ([]TrRouteRidersRow, error)
+	TrRouteUsed(ctx context.Context, arg TrRouteUsedParams) (bool, error)
 	TrSetStopSort(ctx context.Context, arg TrSetStopSortParams) error
 	TrStop(ctx context.Context, arg TrStopParams) (TrStopRow, error)
+	TrStopRoute(ctx context.Context, arg TrStopRouteParams) (TrStopRouteRow, error)
+	TrStopUsed(ctx context.Context, arg TrStopUsedParams) (bool, error)
 	TrStops(ctx context.Context, arg TrStopsParams) ([]TrStopsRow, error)
+	// A student's boarding marks between two days, newest first.
+	TrStudentBoardings(ctx context.Context, arg TrStudentBoardingsParams) ([]TrStudentBoardingsRow, error)
 	TrTenantZone(ctx context.Context, id uuid.UUID) (string, error)
+	TrTrip(ctx context.Context, arg TrTripParams) (TrTripRow, error)
 	TrUpdateCrew(ctx context.Context, arg TrUpdateCrewParams) error
 	TrUpdateRoute(ctx context.Context, arg TrUpdateRouteParams) error
 	TrUpdateStop(ctx context.Context, arg TrUpdateStopParams) error
 	TrUpdateVehicle(ctx context.Context, arg TrUpdateVehicleParams) error
+	TrUpsertBoarding(ctx context.Context, arg TrUpsertBoardingParams) error
+	TrUpsertTrip(ctx context.Context, arg TrUpsertTripParams) (uuid.UUID, error)
 	TrVehicleList(ctx context.Context, arg TrVehicleListParams) ([]TrVehicleListRow, error)
 	TrVehicleUsed(ctx context.Context, arg TrVehicleUsedParams) (bool, error)
 	TrYear(ctx context.Context, arg TrYearParams) (TrYearRow, error)

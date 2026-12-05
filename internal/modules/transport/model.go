@@ -162,6 +162,7 @@ type Route struct {
 	StopCount      int        `json:"stop_count"`
 	MinFeeMinor    int64      `json:"min_fee_minor"`
 	MaxFeeMinor    int64      `json:"max_fee_minor"`
+	Riders         int        `json:"riders"` // assigned and riding today
 	Stops          []Stop     `json:"stops,omitempty"`
 }
 

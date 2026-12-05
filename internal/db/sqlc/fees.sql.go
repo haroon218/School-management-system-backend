@@ -499,6 +499,57 @@ func (q *Queries) FeesTermStarts(ctx context.Context, arg FeesTermStartsParams) 
 	return items, nil
 }
 
+const feesTransportSpans = `-- name: FeesTransportSpans :many
+SELECT a.from_date, COALESCE(a.to_date, y.end_date)::date AS to_date, st.fee_minor, r.name AS route_name, st.name AS stop_name
+FROM student_transport a
+JOIN route_stops st ON st.id = a.route_stop_id
+JOIN transport_routes r ON r.id = a.route_id
+JOIN academic_years y ON y.id = a.academic_year_id
+WHERE a.tenant_id = $1 AND a.student_id = $2 AND a.academic_year_id = $3
+ORDER BY a.from_date
+`
+
+type FeesTransportSpansParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	StudentID      uuid.UUID `json:"student_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+}
+
+type FeesTransportSpansRow struct {
+	FromDate  pgtype.Date `json:"from_date"`
+	ToDate    pgtype.Date `json:"to_date"`
+	FeeMinor  int64       `json:"fee_minor"`
+	RouteName string      `json:"route_name"`
+	StopName  string      `json:"stop_name"`
+}
+
+// The student's transport rides in the year with the stop's monthly fee (D062), for the TRANSPORT invoice line.
+func (q *Queries) FeesTransportSpans(ctx context.Context, arg FeesTransportSpansParams) ([]FeesTransportSpansRow, error) {
+	rows, err := q.db.Query(ctx, feesTransportSpans, arg.TenantID, arg.StudentID, arg.AcademicYearID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FeesTransportSpansRow{}
+	for rows.Next() {
+		var i FeesTransportSpansRow
+		if err := rows.Scan(
+			&i.FromDate,
+			&i.ToDate,
+			&i.FeeMinor,
+			&i.RouteName,
+			&i.StopName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const feesYear = `-- name: FeesYear :one
 
 

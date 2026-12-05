@@ -362,3 +362,13 @@ ORDER BY y.start_date DESC LIMIT 1;
 
 -- name: FeesHeadByCode :one
 SELECT id FROM fee_heads WHERE tenant_id = @tenant_id AND code = @code AND deleted_at IS NULL;
+
+-- name: FeesTransportSpans :many
+-- The student's transport rides in the year with the stop's monthly fee (D062), for the TRANSPORT invoice line.
+SELECT a.from_date, COALESCE(a.to_date, y.end_date)::date AS to_date, st.fee_minor, r.name AS route_name, st.name AS stop_name
+FROM student_transport a
+JOIN route_stops st ON st.id = a.route_stop_id
+JOIN transport_routes r ON r.id = a.route_id
+JOIN academic_years y ON y.id = a.academic_year_id
+WHERE a.tenant_id = @tenant_id AND a.student_id = @student_id AND a.academic_year_id = @academic_year_id
+ORDER BY a.from_date;

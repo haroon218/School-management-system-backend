@@ -187,3 +187,142 @@ SELECT id FROM transport_routes WHERE tenant_id = @tenant_id AND academic_year_i
 
 -- name: TrYearHasRoutes :one
 SELECT EXISTS (SELECT 1 FROM transport_routes WHERE tenant_id = @tenant_id AND academic_year_id = @academic_year_id)::bool;
+
+-- ── 4.4 assignment and boarding (D062) ──
+
+-- name: TrEnsureTransportHead :exec
+INSERT INTO fee_heads (id, tenant_id, name, code, frequency, sort, created_by)
+VALUES (@id, @tenant_id, 'Transport', 'TRANSPORT', 'monthly', 800, @created_by)
+ON CONFLICT (tenant_id, code) WHERE deleted_at IS NULL DO NOTHING;
+
+-- name: TrEnrollment :one
+-- The student's active enrollment in the year.
+SELECT s.id AS student_id, s.full_name, s.admission_no, s.status AS student_status,
+       c.branch_id, (c.name || COALESCE(' ' || sec.name, ''))::text AS class_name
+FROM enrollments e
+JOIN students s ON s.id = e.student_id AND s.deleted_at IS NULL
+JOIN classes c ON c.id = e.class_id
+LEFT JOIN sections sec ON sec.id = e.section_id
+WHERE e.tenant_id = @tenant_id AND e.student_id = @student_id AND e.academic_year_id = @academic_year_id AND e.status = 'active';
+
+-- name: TrStopRoute :one
+SELECT s.id AS stop_id, s.name AS stop_name, s.fee_minor, r.id AS route_id, r.name AS route_name, r.branch_id,
+       r.academic_year_id, r.status AS route_status, COALESCE(v.capacity, 0)::int AS capacity, y.status AS year_status,
+       y.start_date AS year_start, y.end_date AS year_end
+FROM route_stops s
+JOIN transport_routes r ON r.id = s.route_id
+JOIN academic_years y ON y.id = r.academic_year_id
+LEFT JOIN vehicles v ON v.id = r.vehicle_id AND v.status <> 'retired'
+WHERE s.tenant_id = @tenant_id AND s.id = @id;
+
+-- name: TrOverlapping :one
+-- Whether the student already rides (in the year) on any day of [from, to] (to NULL = open-ended).
+SELECT EXISTS (SELECT 1 FROM student_transport
+               WHERE tenant_id = @tenant_id AND student_id = @student_id AND academic_year_id = @academic_year_id
+                 AND id <> sqlc.narg(except_id)::uuid IS NOT FALSE
+                 AND from_date <= COALESCE(sqlc.narg(to_date)::date, 'infinity'::date)
+                 AND COALESCE(to_date, 'infinity'::date) >= @from_date)::bool;
+
+-- name: TrRiders :one
+-- Students riding the route on a day.
+SELECT count(*)::int FROM student_transport
+WHERE tenant_id = @tenant_id AND route_id = @route_id AND from_date <= @day AND (to_date IS NULL OR to_date >= @day);
+
+-- name: TrInsertAssignment :exec
+INSERT INTO student_transport (id, tenant_id, branch_id, academic_year_id, student_id, route_id, route_stop_id, direction,
+                               from_date, to_date, created_by)
+VALUES (@id, @tenant_id, @branch_id, @academic_year_id, @student_id, @route_id, @route_stop_id, @direction, @from_date,
+        sqlc.narg(to_date), @created_by);
+
+-- name: TrEndAssignment :exec
+UPDATE student_transport SET to_date = @to_date WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: TrDeleteAssignment :exec
+DELETE FROM student_transport WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: TrAssignmentList :many
+-- Assignments with student, route and stop (branch_ids NULL = all). active_on keeps those riding that day.
+SELECT a.id, a.branch_id, a.academic_year_id, a.student_id, a.route_id, a.route_stop_id, a.direction, a.from_date, a.to_date,
+       a.created_at, s.full_name, s.admission_no,
+       COALESCE((SELECT c.name || COALESCE(' ' || sec.name, '') FROM enrollments e JOIN classes c ON c.id = e.class_id
+                 LEFT JOIN sections sec ON sec.id = e.section_id
+                 WHERE e.student_id = a.student_id AND e.academic_year_id = a.academic_year_id AND e.status = 'active'
+                 LIMIT 1), '')::text AS class_name,
+       r.name AS route_name, st.name AS stop_name, st.fee_minor,
+       COALESCE(to_char(st.pickup_time, 'HH24:MI'), '')::text AS pickup_time,
+       COALESCE(to_char(st.drop_time, 'HH24:MI'), '')::text AS drop_time
+FROM student_transport a
+JOIN students s ON s.id = a.student_id
+JOIN transport_routes r ON r.id = a.route_id
+JOIN route_stops st ON st.id = a.route_stop_id
+WHERE a.tenant_id = @tenant_id
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR a.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+  AND (sqlc.narg(academic_year_id)::uuid IS NULL OR a.academic_year_id = sqlc.narg(academic_year_id)::uuid)
+  AND (sqlc.narg(route_id)::uuid IS NULL OR a.route_id = sqlc.narg(route_id)::uuid)
+  AND (sqlc.narg(student_id)::uuid IS NULL OR a.student_id = sqlc.narg(student_id)::uuid)
+  AND (sqlc.narg(id)::uuid IS NULL OR a.id = sqlc.narg(id)::uuid)
+  AND (sqlc.narg(active_on)::date IS NULL OR (a.from_date <= sqlc.narg(active_on)::date
+       AND (a.to_date IS NULL OR a.to_date >= sqlc.narg(active_on)::date)))
+ORDER BY r.name, st.sort, s.full_name, a.from_date;
+
+-- name: TrStopUsed :one
+SELECT EXISTS (SELECT 1 FROM student_transport WHERE tenant_id = @tenant_id AND route_stop_id = @id)::bool;
+
+-- name: TrRouteUsed :one
+SELECT (EXISTS (SELECT 1 FROM student_transport a WHERE a.tenant_id = @tenant_id AND a.route_id = @id)
+    OR EXISTS (SELECT 1 FROM vehicle_trips t WHERE t.tenant_id = @tenant_id AND t.route_id = @id))::bool;
+
+-- name: TrRouteRiders :many
+-- Per-route rider counts on a day (for capacity in the route list).
+SELECT route_id, count(*)::int AS riders FROM student_transport
+WHERE tenant_id = @tenant_id AND from_date <= @day AND (to_date IS NULL OR to_date >= @day)
+GROUP BY route_id;
+
+-- name: TrTrip :one
+SELECT id, marked_at, COALESCE((SELECT u.full_name FROM users u WHERE u.id = t.marked_by), '')::text AS marked_by_name
+FROM vehicle_trips t WHERE t.tenant_id = @tenant_id AND t.route_id = @route_id AND t.date = @date AND t.direction = @direction;
+
+-- name: TrUpsertTrip :one
+INSERT INTO vehicle_trips (id, tenant_id, branch_id, route_id, vehicle_id, date, direction, marked_by, marked_at)
+VALUES (@id, @tenant_id, @branch_id, @route_id, sqlc.narg(vehicle_id), @date, @direction, @marked_by, @marked_at)
+ON CONFLICT (tenant_id, route_id, date, direction) DO UPDATE SET marked_by = EXCLUDED.marked_by, marked_at = EXCLUDED.marked_at,
+    vehicle_id = EXCLUDED.vehicle_id
+RETURNING id;
+
+-- name: TrBoardings :many
+SELECT student_id, status FROM trip_boardings WHERE tenant_id = @tenant_id AND trip_id = @trip_id;
+
+-- name: TrUpsertBoarding :exec
+INSERT INTO trip_boardings (id, tenant_id, trip_id, student_id, status)
+VALUES (@id, @tenant_id, @trip_id, @student_id, @status)
+ON CONFLICT (trip_id, student_id) DO UPDATE SET status = EXCLUDED.status;
+
+-- name: TrStudentBoardings :many
+-- A student's boarding marks between two days, newest first.
+SELECT t.date, t.direction, b.status, r.name AS route_name
+FROM trip_boardings b JOIN vehicle_trips t ON t.id = b.trip_id JOIN transport_routes r ON r.id = t.route_id
+WHERE b.tenant_id = @tenant_id AND b.student_id = @student_id AND t.date BETWEEN @from_date AND @to_date
+ORDER BY t.date DESC, t.direction DESC;
+
+-- name: TrMyRide :many
+-- A student's current (or next) ride with vehicle and driver contact, for the family portal.
+SELECT a.id, a.direction, a.from_date, a.to_date, r.name AS route_name, st.name AS stop_name, st.landmark,
+       COALESCE(to_char(st.pickup_time, 'HH24:MI'), '')::text AS pickup_time,
+       COALESCE(to_char(st.drop_time, 'HH24:MI'), '')::text AS drop_time, st.fee_minor,
+       COALESCE(v.reg_no, '')::text AS vehicle_reg, COALESCE(v.type, '')::text AS vehicle_type,
+       COALESCE(d.full_name, '')::text AS driver_name, COALESCE(dc.phone, d.phone, '')::text AS driver_phone,
+       COALESCE(cd.full_name, '')::text AS conductor_name, COALESCE(cc.phone, cd.phone, '')::text AS conductor_phone
+FROM student_transport a
+JOIN transport_routes r ON r.id = a.route_id
+JOIN route_stops st ON st.id = a.route_stop_id
+LEFT JOIN vehicles v ON v.id = r.vehicle_id AND v.status <> 'retired'
+LEFT JOIN transport_crew dc ON dc.id = v.driver_id LEFT JOIN employees d ON d.id = dc.employee_id
+LEFT JOIN transport_crew cc ON cc.id = v.conductor_id LEFT JOIN employees cd ON cd.id = cc.employee_id
+WHERE a.tenant_id = @tenant_id AND a.student_id = @student_id AND (a.to_date IS NULL OR a.to_date >= @today)
+ORDER BY a.from_date
+LIMIT 2;
+
+-- name: TrGuardianOf :one
+SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+               JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+               WHERE sg.tenant_id = @tenant_id AND sg.student_id = @student_id AND g.user_id = @user_id)::bool;

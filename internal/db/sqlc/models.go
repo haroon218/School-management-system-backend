@@ -1918,6 +1918,22 @@ type StudentTransfer struct {
 	UpdatedAt    time.Time   `json:"updated_at"`
 }
 
+type StudentTransport struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	RouteID        uuid.UUID   `json:"route_id"`
+	RouteStopID    uuid.UUID   `json:"route_stop_id"`
+	Direction      string      `json:"direction"`
+	FromDate       pgtype.Date `json:"from_date"`
+	ToDate         pgtype.Date `json:"to_date"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
 type StudyMaterial struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`
@@ -2143,6 +2159,16 @@ type TransportRoute struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
+type TripBoarding struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	TripID    uuid.UUID `json:"trip_id"`
+	StudentID uuid.UUID `json:"student_id"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 type User struct {
 	ID               uuid.UUID  `json:"id"`
 	Email            *string    `json:"email"`
@@ -2193,6 +2219,20 @@ type Vehicle struct {
 	CreatedBy       *uuid.UUID  `json:"created_by"`
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
+type VehicleTrip struct {
+	ID        uuid.UUID   `json:"id"`
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	BranchID  uuid.UUID   `json:"branch_id"`
+	RouteID   uuid.UUID   `json:"route_id"`
+	VehicleID *uuid.UUID  `json:"vehicle_id"`
+	Date      pgtype.Date `json:"date"`
+	Direction string      `json:"direction"`
+	MarkedBy  *uuid.UUID  `json:"marked_by"`
+	MarkedAt  time.Time   `json:"marked_at"`
+	CreatedAt time.Time   `json:"created_at"`
+	UpdatedAt time.Time   `json:"updated_at"`
 }
 
 type Vendor struct {

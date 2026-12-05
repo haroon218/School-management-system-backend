@@ -13,6 +13,144 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const trAssignmentList = `-- name: TrAssignmentList :many
+SELECT a.id, a.branch_id, a.academic_year_id, a.student_id, a.route_id, a.route_stop_id, a.direction, a.from_date, a.to_date,
+       a.created_at, s.full_name, s.admission_no,
+       COALESCE((SELECT c.name || COALESCE(' ' || sec.name, '') FROM enrollments e JOIN classes c ON c.id = e.class_id
+                 LEFT JOIN sections sec ON sec.id = e.section_id
+                 WHERE e.student_id = a.student_id AND e.academic_year_id = a.academic_year_id AND e.status = 'active'
+                 LIMIT 1), '')::text AS class_name,
+       r.name AS route_name, st.name AS stop_name, st.fee_minor,
+       COALESCE(to_char(st.pickup_time, 'HH24:MI'), '')::text AS pickup_time,
+       COALESCE(to_char(st.drop_time, 'HH24:MI'), '')::text AS drop_time
+FROM student_transport a
+JOIN students s ON s.id = a.student_id
+JOIN transport_routes r ON r.id = a.route_id
+JOIN route_stops st ON st.id = a.route_stop_id
+WHERE a.tenant_id = $1
+  AND ($2::uuid[] IS NULL OR a.branch_id = ANY($2::uuid[]))
+  AND ($3::uuid IS NULL OR a.academic_year_id = $3::uuid)
+  AND ($4::uuid IS NULL OR a.route_id = $4::uuid)
+  AND ($5::uuid IS NULL OR a.student_id = $5::uuid)
+  AND ($6::uuid IS NULL OR a.id = $6::uuid)
+  AND ($7::date IS NULL OR (a.from_date <= $7::date
+       AND (a.to_date IS NULL OR a.to_date >= $7::date)))
+ORDER BY r.name, st.sort, s.full_name, a.from_date
+`
+
+type TrAssignmentListParams struct {
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchIds      []uuid.UUID `json:"branch_ids"`
+	AcademicYearID *uuid.UUID  `json:"academic_year_id"`
+	RouteID        *uuid.UUID  `json:"route_id"`
+	StudentID      *uuid.UUID  `json:"student_id"`
+	ID             *uuid.UUID  `json:"id"`
+	ActiveOn       pgtype.Date `json:"active_on"`
+}
+
+type TrAssignmentListRow struct {
+	ID             uuid.UUID   `json:"id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	RouteID        uuid.UUID   `json:"route_id"`
+	RouteStopID    uuid.UUID   `json:"route_stop_id"`
+	Direction      string      `json:"direction"`
+	FromDate       pgtype.Date `json:"from_date"`
+	ToDate         pgtype.Date `json:"to_date"`
+	CreatedAt      time.Time   `json:"created_at"`
+	FullName       string      `json:"full_name"`
+	AdmissionNo    string      `json:"admission_no"`
+	ClassName      string      `json:"class_name"`
+	RouteName      string      `json:"route_name"`
+	StopName       string      `json:"stop_name"`
+	FeeMinor       int64       `json:"fee_minor"`
+	PickupTime     string      `json:"pickup_time"`
+	DropTime       string      `json:"drop_time"`
+}
+
+// Assignments with student, route and stop (branch_ids NULL = all). active_on keeps those riding that day.
+func (q *Queries) TrAssignmentList(ctx context.Context, arg TrAssignmentListParams) ([]TrAssignmentListRow, error) {
+	rows, err := q.db.Query(ctx, trAssignmentList,
+		arg.TenantID,
+		arg.BranchIds,
+		arg.AcademicYearID,
+		arg.RouteID,
+		arg.StudentID,
+		arg.ID,
+		arg.ActiveOn,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TrAssignmentListRow{}
+	for rows.Next() {
+		var i TrAssignmentListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.AcademicYearID,
+			&i.StudentID,
+			&i.RouteID,
+			&i.RouteStopID,
+			&i.Direction,
+			&i.FromDate,
+			&i.ToDate,
+			&i.CreatedAt,
+			&i.FullName,
+			&i.AdmissionNo,
+			&i.ClassName,
+			&i.RouteName,
+			&i.StopName,
+			&i.FeeMinor,
+			&i.PickupTime,
+			&i.DropTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const trBoardings = `-- name: TrBoardings :many
+SELECT student_id, status FROM trip_boardings WHERE tenant_id = $1 AND trip_id = $2
+`
+
+type TrBoardingsParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	TripID   uuid.UUID `json:"trip_id"`
+}
+
+type TrBoardingsRow struct {
+	StudentID uuid.UUID `json:"student_id"`
+	Status    string    `json:"status"`
+}
+
+func (q *Queries) TrBoardings(ctx context.Context, arg TrBoardingsParams) ([]TrBoardingsRow, error) {
+	rows, err := q.db.Query(ctx, trBoardings, arg.TenantID, arg.TripID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TrBoardingsRow{}
+	for rows.Next() {
+		var i TrBoardingsRow
+		if err := rows.Scan(&i.StudentID, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const trCrew = `-- name: TrCrew :one
 SELECT c.id, c.tenant_id, c.employee_id, c.role, c.license_no, c.license_expiry, c.phone, c.notes, c.created_at, c.updated_at, e.full_name, e.employee_code, e.branch_id, e.status AS employee_status
 FROM transport_crew c JOIN employees e ON e.id = c.employee_id
@@ -184,6 +322,20 @@ func (q *Queries) TrCrewUsed(ctx context.Context, arg TrCrewUsedParams) (bool, e
 	return column_1, err
 }
 
+const trDeleteAssignment = `-- name: TrDeleteAssignment :exec
+DELETE FROM student_transport WHERE tenant_id = $1 AND id = $2
+`
+
+type TrDeleteAssignmentParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) TrDeleteAssignment(ctx context.Context, arg TrDeleteAssignmentParams) error {
+	_, err := q.db.Exec(ctx, trDeleteAssignment, arg.TenantID, arg.ID)
+	return err
+}
+
 const trDeleteCrew = `-- name: TrDeleteCrew :exec
 DELETE FROM transport_crew WHERE tenant_id = $1 AND id = $2
 `
@@ -275,6 +427,80 @@ func (q *Queries) TrEmployee(ctx context.Context, arg TrEmployeeParams) (TrEmplo
 	return i, err
 }
 
+const trEndAssignment = `-- name: TrEndAssignment :exec
+UPDATE student_transport SET to_date = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type TrEndAssignmentParams struct {
+	ToDate   pgtype.Date `json:"to_date"`
+	TenantID uuid.UUID   `json:"tenant_id"`
+	ID       uuid.UUID   `json:"id"`
+}
+
+func (q *Queries) TrEndAssignment(ctx context.Context, arg TrEndAssignmentParams) error {
+	_, err := q.db.Exec(ctx, trEndAssignment, arg.ToDate, arg.TenantID, arg.ID)
+	return err
+}
+
+const trEnrollment = `-- name: TrEnrollment :one
+SELECT s.id AS student_id, s.full_name, s.admission_no, s.status AS student_status,
+       c.branch_id, (c.name || COALESCE(' ' || sec.name, ''))::text AS class_name
+FROM enrollments e
+JOIN students s ON s.id = e.student_id AND s.deleted_at IS NULL
+JOIN classes c ON c.id = e.class_id
+LEFT JOIN sections sec ON sec.id = e.section_id
+WHERE e.tenant_id = $1 AND e.student_id = $2 AND e.academic_year_id = $3 AND e.status = 'active'
+`
+
+type TrEnrollmentParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	StudentID      uuid.UUID `json:"student_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+}
+
+type TrEnrollmentRow struct {
+	StudentID     uuid.UUID `json:"student_id"`
+	FullName      string    `json:"full_name"`
+	AdmissionNo   string    `json:"admission_no"`
+	StudentStatus string    `json:"student_status"`
+	BranchID      uuid.UUID `json:"branch_id"`
+	ClassName     string    `json:"class_name"`
+}
+
+// The student's active enrollment in the year.
+func (q *Queries) TrEnrollment(ctx context.Context, arg TrEnrollmentParams) (TrEnrollmentRow, error) {
+	row := q.db.QueryRow(ctx, trEnrollment, arg.TenantID, arg.StudentID, arg.AcademicYearID)
+	var i TrEnrollmentRow
+	err := row.Scan(
+		&i.StudentID,
+		&i.FullName,
+		&i.AdmissionNo,
+		&i.StudentStatus,
+		&i.BranchID,
+		&i.ClassName,
+	)
+	return i, err
+}
+
+const trEnsureTransportHead = `-- name: TrEnsureTransportHead :exec
+
+INSERT INTO fee_heads (id, tenant_id, name, code, frequency, sort, created_by)
+VALUES ($1, $2, 'Transport', 'TRANSPORT', 'monthly', 800, $3)
+ON CONFLICT (tenant_id, code) WHERE deleted_at IS NULL DO NOTHING
+`
+
+type TrEnsureTransportHeadParams struct {
+	ID        uuid.UUID  `json:"id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	CreatedBy *uuid.UUID `json:"created_by"`
+}
+
+// ── 4.4 assignment and boarding (D062) ──
+func (q *Queries) TrEnsureTransportHead(ctx context.Context, arg TrEnsureTransportHeadParams) error {
+	_, err := q.db.Exec(ctx, trEnsureTransportHead, arg.ID, arg.TenantID, arg.CreatedBy)
+	return err
+}
+
 const trExpiring = `-- name: TrExpiring :many
 SELECT 'vehicle'::text AS kind, v.id, v.reg_no AS name, 'insurance'::text AS document, v.insurance_expiry AS expires_on, v.branch_id
 FROM vehicles v
@@ -339,6 +565,63 @@ func (q *Queries) TrExpiring(ctx context.Context, arg TrExpiringParams) ([]TrExp
 		return nil, err
 	}
 	return items, nil
+}
+
+const trGuardianOf = `-- name: TrGuardianOf :one
+SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+               JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+               WHERE sg.tenant_id = $1 AND sg.student_id = $2 AND g.user_id = $3)::bool
+`
+
+type TrGuardianOfParams struct {
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	StudentID uuid.UUID  `json:"student_id"`
+	UserID    *uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) TrGuardianOf(ctx context.Context, arg TrGuardianOfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, trGuardianOf, arg.TenantID, arg.StudentID, arg.UserID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const trInsertAssignment = `-- name: TrInsertAssignment :exec
+INSERT INTO student_transport (id, tenant_id, branch_id, academic_year_id, student_id, route_id, route_stop_id, direction,
+                               from_date, to_date, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+        $10, $11)
+`
+
+type TrInsertAssignmentParams struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	RouteID        uuid.UUID   `json:"route_id"`
+	RouteStopID    uuid.UUID   `json:"route_stop_id"`
+	Direction      string      `json:"direction"`
+	FromDate       pgtype.Date `json:"from_date"`
+	ToDate         pgtype.Date `json:"to_date"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+}
+
+func (q *Queries) TrInsertAssignment(ctx context.Context, arg TrInsertAssignmentParams) error {
+	_, err := q.db.Exec(ctx, trInsertAssignment,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.StudentID,
+		arg.RouteID,
+		arg.RouteStopID,
+		arg.Direction,
+		arg.FromDate,
+		arg.ToDate,
+		arg.CreatedBy,
+	)
+	return err
 }
 
 const trInsertCrew = `-- name: TrInsertCrew :exec
@@ -492,6 +775,87 @@ func (q *Queries) TrInsertVehicle(ctx context.Context, arg TrInsertVehicleParams
 	return err
 }
 
+const trMyRide = `-- name: TrMyRide :many
+SELECT a.id, a.direction, a.from_date, a.to_date, r.name AS route_name, st.name AS stop_name, st.landmark,
+       COALESCE(to_char(st.pickup_time, 'HH24:MI'), '')::text AS pickup_time,
+       COALESCE(to_char(st.drop_time, 'HH24:MI'), '')::text AS drop_time, st.fee_minor,
+       COALESCE(v.reg_no, '')::text AS vehicle_reg, COALESCE(v.type, '')::text AS vehicle_type,
+       COALESCE(d.full_name, '')::text AS driver_name, COALESCE(dc.phone, d.phone, '')::text AS driver_phone,
+       COALESCE(cd.full_name, '')::text AS conductor_name, COALESCE(cc.phone, cd.phone, '')::text AS conductor_phone
+FROM student_transport a
+JOIN transport_routes r ON r.id = a.route_id
+JOIN route_stops st ON st.id = a.route_stop_id
+LEFT JOIN vehicles v ON v.id = r.vehicle_id AND v.status <> 'retired'
+LEFT JOIN transport_crew dc ON dc.id = v.driver_id LEFT JOIN employees d ON d.id = dc.employee_id
+LEFT JOIN transport_crew cc ON cc.id = v.conductor_id LEFT JOIN employees cd ON cd.id = cc.employee_id
+WHERE a.tenant_id = $1 AND a.student_id = $2 AND (a.to_date IS NULL OR a.to_date >= $3)
+ORDER BY a.from_date
+LIMIT 2
+`
+
+type TrMyRideParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	StudentID uuid.UUID   `json:"student_id"`
+	Today     pgtype.Date `json:"today"`
+}
+
+type TrMyRideRow struct {
+	ID             uuid.UUID   `json:"id"`
+	Direction      string      `json:"direction"`
+	FromDate       pgtype.Date `json:"from_date"`
+	ToDate         pgtype.Date `json:"to_date"`
+	RouteName      string      `json:"route_name"`
+	StopName       string      `json:"stop_name"`
+	Landmark       *string     `json:"landmark"`
+	PickupTime     string      `json:"pickup_time"`
+	DropTime       string      `json:"drop_time"`
+	FeeMinor       int64       `json:"fee_minor"`
+	VehicleReg     string      `json:"vehicle_reg"`
+	VehicleType    string      `json:"vehicle_type"`
+	DriverName     string      `json:"driver_name"`
+	DriverPhone    string      `json:"driver_phone"`
+	ConductorName  string      `json:"conductor_name"`
+	ConductorPhone string      `json:"conductor_phone"`
+}
+
+// A student's current (or next) ride with vehicle and driver contact, for the family portal.
+func (q *Queries) TrMyRide(ctx context.Context, arg TrMyRideParams) ([]TrMyRideRow, error) {
+	rows, err := q.db.Query(ctx, trMyRide, arg.TenantID, arg.StudentID, arg.Today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TrMyRideRow{}
+	for rows.Next() {
+		var i TrMyRideRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Direction,
+			&i.FromDate,
+			&i.ToDate,
+			&i.RouteName,
+			&i.StopName,
+			&i.Landmark,
+			&i.PickupTime,
+			&i.DropTime,
+			&i.FeeMinor,
+			&i.VehicleReg,
+			&i.VehicleType,
+			&i.DriverName,
+			&i.DriverPhone,
+			&i.ConductorName,
+			&i.ConductorPhone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const trNextStopSort = `-- name: TrNextStopSort :one
 SELECT COALESCE(max(sort), 0)::int + 1 FROM route_stops WHERE tenant_id = $1 AND route_id = $2
 `
@@ -504,6 +868,38 @@ type TrNextStopSortParams struct {
 func (q *Queries) TrNextStopSort(ctx context.Context, arg TrNextStopSortParams) (int32, error) {
 	row := q.db.QueryRow(ctx, trNextStopSort, arg.TenantID, arg.RouteID)
 	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const trOverlapping = `-- name: TrOverlapping :one
+SELECT EXISTS (SELECT 1 FROM student_transport
+               WHERE tenant_id = $1 AND student_id = $2 AND academic_year_id = $3
+                 AND id <> $4::uuid IS NOT FALSE
+                 AND from_date <= COALESCE($5::date, 'infinity'::date)
+                 AND COALESCE(to_date, 'infinity'::date) >= $6)::bool
+`
+
+type TrOverlappingParams struct {
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	ExceptID       *uuid.UUID  `json:"except_id"`
+	ToDate         pgtype.Date `json:"to_date"`
+	FromDate       pgtype.Date `json:"from_date"`
+}
+
+// Whether the student already rides (in the year) on any day of [from, to] (to NULL = open-ended).
+func (q *Queries) TrOverlapping(ctx context.Context, arg TrOverlappingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, trOverlapping,
+		arg.TenantID,
+		arg.StudentID,
+		arg.AcademicYearID,
+		arg.ExceptID,
+		arg.ToDate,
+		arg.FromDate,
+	)
+	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
 }
@@ -541,6 +937,25 @@ type TrRegTakenParams struct {
 func (q *Queries) TrRegTaken(ctx context.Context, arg TrRegTakenParams) (bool, error) {
 	row := q.db.QueryRow(ctx, trRegTaken, arg.TenantID, arg.RegNo, arg.ExceptID)
 	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const trRiders = `-- name: TrRiders :one
+SELECT count(*)::int FROM student_transport
+WHERE tenant_id = $1 AND route_id = $2 AND from_date <= $3 AND (to_date IS NULL OR to_date >= $3)
+`
+
+type TrRidersParams struct {
+	TenantID uuid.UUID   `json:"tenant_id"`
+	RouteID  uuid.UUID   `json:"route_id"`
+	Day      pgtype.Date `json:"day"`
+}
+
+// Students riding the route on a day.
+func (q *Queries) TrRiders(ctx context.Context, arg TrRidersParams) (int32, error) {
+	row := q.db.QueryRow(ctx, trRiders, arg.TenantID, arg.RouteID, arg.Day)
+	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
 }
@@ -690,6 +1105,60 @@ func (q *Queries) TrRouteNameTaken(ctx context.Context, arg TrRouteNameTakenPara
 	return column_1, err
 }
 
+const trRouteRiders = `-- name: TrRouteRiders :many
+SELECT route_id, count(*)::int AS riders FROM student_transport
+WHERE tenant_id = $1 AND from_date <= $2 AND (to_date IS NULL OR to_date >= $2)
+GROUP BY route_id
+`
+
+type TrRouteRidersParams struct {
+	TenantID uuid.UUID   `json:"tenant_id"`
+	Day      pgtype.Date `json:"day"`
+}
+
+type TrRouteRidersRow struct {
+	RouteID uuid.UUID `json:"route_id"`
+	Riders  int32     `json:"riders"`
+}
+
+// Per-route rider counts on a day (for capacity in the route list).
+func (q *Queries) TrRouteRiders(ctx context.Context, arg TrRouteRidersParams) ([]TrRouteRidersRow, error) {
+	rows, err := q.db.Query(ctx, trRouteRiders, arg.TenantID, arg.Day)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TrRouteRidersRow{}
+	for rows.Next() {
+		var i TrRouteRidersRow
+		if err := rows.Scan(&i.RouteID, &i.Riders); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const trRouteUsed = `-- name: TrRouteUsed :one
+SELECT (EXISTS (SELECT 1 FROM student_transport a WHERE a.tenant_id = $1 AND a.route_id = $2)
+    OR EXISTS (SELECT 1 FROM vehicle_trips t WHERE t.tenant_id = $1 AND t.route_id = $2))::bool
+`
+
+type TrRouteUsedParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) TrRouteUsed(ctx context.Context, arg TrRouteUsedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, trRouteUsed, arg.TenantID, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const trSetStopSort = `-- name: TrSetStopSort :exec
 UPDATE route_stops SET sort = $1 WHERE tenant_id = $2 AND id = $3
 `
@@ -726,6 +1195,73 @@ func (q *Queries) TrStop(ctx context.Context, arg TrStopParams) (TrStopRow, erro
 	var i TrStopRow
 	err := row.Scan(&i.ID, &i.RouteID, &i.BranchID)
 	return i, err
+}
+
+const trStopRoute = `-- name: TrStopRoute :one
+SELECT s.id AS stop_id, s.name AS stop_name, s.fee_minor, r.id AS route_id, r.name AS route_name, r.branch_id,
+       r.academic_year_id, r.status AS route_status, COALESCE(v.capacity, 0)::int AS capacity, y.status AS year_status,
+       y.start_date AS year_start, y.end_date AS year_end
+FROM route_stops s
+JOIN transport_routes r ON r.id = s.route_id
+JOIN academic_years y ON y.id = r.academic_year_id
+LEFT JOIN vehicles v ON v.id = r.vehicle_id AND v.status <> 'retired'
+WHERE s.tenant_id = $1 AND s.id = $2
+`
+
+type TrStopRouteParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type TrStopRouteRow struct {
+	StopID         uuid.UUID   `json:"stop_id"`
+	StopName       string      `json:"stop_name"`
+	FeeMinor       int64       `json:"fee_minor"`
+	RouteID        uuid.UUID   `json:"route_id"`
+	RouteName      string      `json:"route_name"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	RouteStatus    string      `json:"route_status"`
+	Capacity       int32       `json:"capacity"`
+	YearStatus     string      `json:"year_status"`
+	YearStart      pgtype.Date `json:"year_start"`
+	YearEnd        pgtype.Date `json:"year_end"`
+}
+
+func (q *Queries) TrStopRoute(ctx context.Context, arg TrStopRouteParams) (TrStopRouteRow, error) {
+	row := q.db.QueryRow(ctx, trStopRoute, arg.TenantID, arg.ID)
+	var i TrStopRouteRow
+	err := row.Scan(
+		&i.StopID,
+		&i.StopName,
+		&i.FeeMinor,
+		&i.RouteID,
+		&i.RouteName,
+		&i.BranchID,
+		&i.AcademicYearID,
+		&i.RouteStatus,
+		&i.Capacity,
+		&i.YearStatus,
+		&i.YearStart,
+		&i.YearEnd,
+	)
+	return i, err
+}
+
+const trStopUsed = `-- name: TrStopUsed :one
+SELECT EXISTS (SELECT 1 FROM student_transport WHERE tenant_id = $1 AND route_stop_id = $2)::bool
+`
+
+type TrStopUsedParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) TrStopUsed(ctx context.Context, arg TrStopUsedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, trStopUsed, arg.TenantID, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const trStops = `-- name: TrStops :many
@@ -787,6 +1323,58 @@ func (q *Queries) TrStops(ctx context.Context, arg TrStopsParams) ([]TrStopsRow,
 	return items, nil
 }
 
+const trStudentBoardings = `-- name: TrStudentBoardings :many
+SELECT t.date, t.direction, b.status, r.name AS route_name
+FROM trip_boardings b JOIN vehicle_trips t ON t.id = b.trip_id JOIN transport_routes r ON r.id = t.route_id
+WHERE b.tenant_id = $1 AND b.student_id = $2 AND t.date BETWEEN $3 AND $4
+ORDER BY t.date DESC, t.direction DESC
+`
+
+type TrStudentBoardingsParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	StudentID uuid.UUID   `json:"student_id"`
+	FromDate  pgtype.Date `json:"from_date"`
+	ToDate    pgtype.Date `json:"to_date"`
+}
+
+type TrStudentBoardingsRow struct {
+	Date      pgtype.Date `json:"date"`
+	Direction string      `json:"direction"`
+	Status    string      `json:"status"`
+	RouteName string      `json:"route_name"`
+}
+
+// A student's boarding marks between two days, newest first.
+func (q *Queries) TrStudentBoardings(ctx context.Context, arg TrStudentBoardingsParams) ([]TrStudentBoardingsRow, error) {
+	rows, err := q.db.Query(ctx, trStudentBoardings,
+		arg.TenantID,
+		arg.StudentID,
+		arg.FromDate,
+		arg.ToDate,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TrStudentBoardingsRow{}
+	for rows.Next() {
+		var i TrStudentBoardingsRow
+		if err := rows.Scan(
+			&i.Date,
+			&i.Direction,
+			&i.Status,
+			&i.RouteName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const trTenantZone = `-- name: TrTenantZone :one
 SELECT timezone FROM tenants WHERE id = $1
 `
@@ -796,6 +1384,36 @@ func (q *Queries) TrTenantZone(ctx context.Context, id uuid.UUID) (string, error
 	var timezone string
 	err := row.Scan(&timezone)
 	return timezone, err
+}
+
+const trTrip = `-- name: TrTrip :one
+SELECT id, marked_at, COALESCE((SELECT u.full_name FROM users u WHERE u.id = t.marked_by), '')::text AS marked_by_name
+FROM vehicle_trips t WHERE t.tenant_id = $1 AND t.route_id = $2 AND t.date = $3 AND t.direction = $4
+`
+
+type TrTripParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	RouteID   uuid.UUID   `json:"route_id"`
+	Date      pgtype.Date `json:"date"`
+	Direction string      `json:"direction"`
+}
+
+type TrTripRow struct {
+	ID           uuid.UUID `json:"id"`
+	MarkedAt     time.Time `json:"marked_at"`
+	MarkedByName string    `json:"marked_by_name"`
+}
+
+func (q *Queries) TrTrip(ctx context.Context, arg TrTripParams) (TrTripRow, error) {
+	row := q.db.QueryRow(ctx, trTrip,
+		arg.TenantID,
+		arg.RouteID,
+		arg.Date,
+		arg.Direction,
+	)
+	var i TrTripRow
+	err := row.Scan(&i.ID, &i.MarkedAt, &i.MarkedByName)
+	return i, err
 }
 
 const trUpdateCrew = `-- name: TrUpdateCrew :exec
@@ -933,6 +1551,68 @@ func (q *Queries) TrUpdateVehicle(ctx context.Context, arg TrUpdateVehicleParams
 		arg.ID,
 	)
 	return err
+}
+
+const trUpsertBoarding = `-- name: TrUpsertBoarding :exec
+INSERT INTO trip_boardings (id, tenant_id, trip_id, student_id, status)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (trip_id, student_id) DO UPDATE SET status = EXCLUDED.status
+`
+
+type TrUpsertBoardingParams struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	TripID    uuid.UUID `json:"trip_id"`
+	StudentID uuid.UUID `json:"student_id"`
+	Status    string    `json:"status"`
+}
+
+func (q *Queries) TrUpsertBoarding(ctx context.Context, arg TrUpsertBoardingParams) error {
+	_, err := q.db.Exec(ctx, trUpsertBoarding,
+		arg.ID,
+		arg.TenantID,
+		arg.TripID,
+		arg.StudentID,
+		arg.Status,
+	)
+	return err
+}
+
+const trUpsertTrip = `-- name: TrUpsertTrip :one
+INSERT INTO vehicle_trips (id, tenant_id, branch_id, route_id, vehicle_id, date, direction, marked_by, marked_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+ON CONFLICT (tenant_id, route_id, date, direction) DO UPDATE SET marked_by = EXCLUDED.marked_by, marked_at = EXCLUDED.marked_at,
+    vehicle_id = EXCLUDED.vehicle_id
+RETURNING id
+`
+
+type TrUpsertTripParams struct {
+	ID        uuid.UUID   `json:"id"`
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	BranchID  uuid.UUID   `json:"branch_id"`
+	RouteID   uuid.UUID   `json:"route_id"`
+	VehicleID *uuid.UUID  `json:"vehicle_id"`
+	Date      pgtype.Date `json:"date"`
+	Direction string      `json:"direction"`
+	MarkedBy  *uuid.UUID  `json:"marked_by"`
+	MarkedAt  time.Time   `json:"marked_at"`
+}
+
+func (q *Queries) TrUpsertTrip(ctx context.Context, arg TrUpsertTripParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, trUpsertTrip,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.RouteID,
+		arg.VehicleID,
+		arg.Date,
+		arg.Direction,
+		arg.MarkedBy,
+		arg.MarkedAt,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const trVehicleList = `-- name: TrVehicleList :many

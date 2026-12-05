@@ -27,6 +27,9 @@ func (m *Module) PublicRoutes(chi.Router) {}
 func (m *Module) Routes(r chi.Router) {
 	view := auth.Require(httpx.Error, permView, permManage)
 	manage := auth.Require(httpx.Error, permManage)
+	assign := auth.Require(httpx.Error, permAssign)
+	board := auth.Require(httpx.Error, permBoard, permAssign)
+	seeRiders := auth.Require(httpx.Error, permView, permManage, permAssign)
 	r.Route("/transport", func(r chi.Router) {
 		r.With(view).Get("/crew", m.h.crew)
 		r.With(manage).Post("/crew", m.h.addCrew)
@@ -48,5 +51,13 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(manage).Put("/routes/{id}/stop-order", m.h.orderStops)
 		r.With(manage).Put("/stops/{id}", m.h.updateStop)
 		r.With(manage).Delete("/stops/{id}", m.h.deleteStop)
+		r.With(seeRiders).Get("/assignments", m.h.assignments)
+		r.With(assign).Post("/assignments", m.h.assign)
+		r.With(assign).Post("/assignments/{id}/end", m.h.endAssignment)
+		r.With(assign).Post("/assignments/{id}/change", m.h.changeAssignment)
+		r.With(assign).Delete("/assignments/{id}", m.h.unassign)
+		r.With(board).Get("/routes/{id}/boarding", m.h.boarding)
+		r.With(board).Put("/routes/{id}/boarding", m.h.markBoarding)
 	})
+	r.Get("/my/transport", m.h.myTransport)
 }

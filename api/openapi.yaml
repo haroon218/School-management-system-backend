@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.40.0
+  version: 0.41.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1170,7 +1170,21 @@ paths:
                 note: { type: string, maxLength: 1000 }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/EmployeeExit" } } } } } }
-  /api/v1/payroll/components:
+  /api/v1/payroll/  /api/v1/transport/assignments:
+    get: { tags: [transport], summary: Students on routes (D062), parameters: [{ name: academic_year_id, in: query, schema: { type: string, format: uuid } }, { name: route_id, in: query, schema: { type: string, format: uuid } }, { name: student_id, in: query, schema: { type: string, format: uuid } }, { name: active_on, in: query, schema: { type: string, format: date } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/TransportAssignment" } } } } } } } } }
+    post: { tags: [transport], summary: Assign a student to a stop, requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/TransportAssignInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportAssignment" } } } } } }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/transport/assignments/{id}:
+    delete: { tags: [transport], summary: Delete a ride that hasn't started, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted }, "409": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/transport/assignments/{id}/end:
+    post: { tags: [transport], summary: End a ride after its last day, parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [to_date], properties: { to_date: { type: string, format: date } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportAssignment" } } } } } } } }
+  /api/v1/transport/assignments/{id}/change:
+    post: { tags: [transport], summary: Move a rider to another stop from a day (returns the new ride), parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [stop_id, from_date], properties: { stop_id: { type: string, format: uuid }, direction: { type: string, enum: [both, pickup, drop] }, from_date: { type: string, format: date } } } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportAssignment" } } } } } } } }
+  /api/v1/transport/routes/{id}/boarding:
+    get: { tags: [transport], summary: A trip's roster and marks, parameters: [{ $ref: "#/components/parameters/ID" }, { name: date, in: query, schema: { type: string, format: date } }, { name: direction, in: query, schema: { type: string, enum: [pickup, drop] } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Boarding" } } } } } } } }
+    put: { tags: [transport], summary: Mark boarding (today or earlier), parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BoardingInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Boarding" } } } } } } } }
+  /api/v1/my/transport:
+    get: { tags: [transport], summary: A child's transport for their guardian, parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyTransport" } } } } } } } }
+components:
     get:
       tags: [payroll]
       summary: Salary components in display order; defaults are seeded on first use (any payroll permission)
@@ -4624,7 +4638,24 @@ components:
       properties: { name: { type: string }, landmark: { type: string }, lat: { type: number }, lng: { type: number }, pickup_time: { type: string, example: "07:10" }, drop_time: { type: string }, fee_minor: { type: integer, format: int64, minimum: 0 } }
     TransportRoute:
       type: object
-      properties: { id: { type: string, format: uuid }, branch_id: { type: string, format: uuid }, academic_year_id: { type: string, format: uuid }, year_name: { type: string }, name: { type: string }, code: { type: string, nullable: true }, vehicle_id: { type: string, format: uuid, nullable: true }, vehicle_reg: { type: string }, capacity: { type: integer }, driver_name: { type: string }, status: { type: string, enum: [active, inactive] }, notes: { type: string, nullable: true }, stop_count: { type: integer }, min_fee_minor: { type: integer, format: int64 }, max_fee_minor: { type: integer, format: int64 }, stops: { type: array, items: { $ref: "#/components/schemas/RouteStop" } } }
+      properties: { id: { type: string, format: uuid }, branch_id: { type: string, format: uuid }, academic_year_id: { type: string, format: uuid }, year_name: { type: string }, name: { type: string }, code: { type: string, nullable: true }, vehicle_id: { type: string, format: uuid, nullable: true }, vehicle_reg: { type: string }, capacity: { type: integer }, driver_name: { type: string }, status: { type: string, enum: [active, inactive] }, notes: { type: string, nullable: true }, stop_count: { type: integer }, min_fee_minor: { type: integer, format: int64 }, max_fee_minor: { type: integer, format: int64 }, riders: { type: integer, description: Riding today }, stops: { type: array, items: { $ref: "#/components/schemas/RouteStop" } } }
+    TransportAssignInput:
+      type: object
+      required: [student_id, stop_id, from_date]
+      properties: { student_id: { type: string, format: uuid }, stop_id: { type: string, format: uuid }, direction: { type: string, enum: [both, pickup, drop] }, from_date: { type: string, format: date }, to_date: { type: string, format: date, nullable: true } }
+    TransportAssignment:
+      type: object
+      properties: { id: { type: string, format: uuid }, branch_id: { type: string, format: uuid }, academic_year_id: { type: string, format: uuid }, student_id: { type: string, format: uuid }, student_name: { type: string }, admission_no: { type: string }, class_name: { type: string }, route_id: { type: string, format: uuid }, route_name: { type: string }, stop_id: { type: string, format: uuid }, stop_name: { type: string }, pickup_time: { type: string, nullable: true }, drop_time: { type: string, nullable: true }, fee_minor: { type: integer, format: int64 }, direction: { type: string, enum: [both, pickup, drop] }, from_date: { type: string, format: date }, to_date: { type: string, format: date, nullable: true }, active: { type: boolean } }
+    BoardingInput:
+      type: object
+      required: [date, direction, records]
+      properties: { date: { type: string, format: date }, direction: { type: string, enum: [pickup, drop] }, records: { type: array, maxItems: 300, items: { type: object, required: [student_id, status], properties: { student_id: { type: string, format: uuid }, status: { type: string, enum: [boarded, absent] } } } } }
+    Boarding:
+      type: object
+      properties: { route_id: { type: string, format: uuid }, route_name: { type: string }, date: { type: string, format: date }, direction: { type: string }, marked: { type: boolean }, marked_at: { type: string, format: date-time, nullable: true }, marked_by_name: { type: string }, boarded: { type: integer }, absent: { type: integer }, entries: { type: array, items: { type: object, properties: { student_id: { type: string, format: uuid }, student_name: { type: string }, admission_no: { type: string }, class_name: { type: string }, stop_name: { type: string }, stop_time: { type: string, nullable: true }, status: { type: string, enum: [boarded, absent], nullable: true } } } } }
+    MyTransport:
+      type: object
+      properties: { rides: { type: array, items: { type: object, properties: { route_name: { type: string }, stop_name: { type: string }, landmark: { type: string, nullable: true }, pickup_time: { type: string, nullable: true }, drop_time: { type: string, nullable: true }, direction: { type: string }, from_date: { type: string, format: date }, to_date: { type: string, format: date, nullable: true }, fee_minor: { type: integer, format: int64 }, vehicle_reg: { type: string }, vehicle_type: { type: string }, driver_name: { type: string }, driver_phone: { type: string }, conductor_name: { type: string }, conductor_phone: { type: string } } } }, boarding: { type: array, items: { type: object, properties: { date: { type: string, format: date }, direction: { type: string }, status: { type: string }, route_name: { type: string } } } } }
     TransportRouteInput:
       type: object
       required: [academic_year_id, name]

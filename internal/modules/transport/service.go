@@ -483,8 +483,14 @@ func (s *Service) Routes(ctx context.Context, p *auth.Principal, yearID *uuid.UU
 	out := []Route{}
 	err := s.tx(ctx, p, func(ctx context.Context, _ pgx.Tx, q *sqlc.Queries) error {
 		rows, err := q.TrRouteList(ctx, sqlc.TrRouteListParams{TenantID: p.TenantID, BranchIds: p.BranchIDs, AcademicYearID: yearID})
+		if err != nil {
+			return err
+		}
+		riders, err := s.riderCounts(ctx, q, p)
 		for _, r := range rows {
-			out = append(out, routeOf(r))
+			rt := routeOf(r)
+			rt.Riders = riders[rt.ID]
+			out = append(out, rt)
 		}
 		return err
 	})
@@ -500,6 +506,11 @@ func (s *Service) route(ctx context.Context, q *sqlc.Queries, p *auth.Principal,
 		return Route{}, errRoute
 	}
 	out := routeOf(rows[0])
+	riders, err := s.riderCounts(ctx, q, p)
+	if err != nil {
+		return out, err
+	}
+	out.Riders = riders[id]
 	stops, err := q.TrStops(ctx, sqlc.TrStopsParams{TenantID: p.TenantID, RouteID: id})
 	out.Stops = stopsOf(stops)
 	return out, err
@@ -618,12 +629,15 @@ func (s *Service) UpdateRoute(ctx context.Context, p *auth.Principal, id uuid.UU
 	return out, err
 }
 
-// DeleteRoute removes a route and its stops (4.4 refuses it once students ride it).
+// DeleteRoute removes a route and its stops; a route anyone was ever assigned to is kept (retire it instead).
 func (s *Service) DeleteRoute(ctx context.Context, p *auth.Principal, id uuid.UUID, m audit.Meta) error {
 	return s.tx(ctx, p, func(ctx context.Context, tx pgx.Tx, q *sqlc.Queries) error {
 		before, err := s.route(ctx, q, p, id)
 		if err != nil {
 			return err
+		}
+		if used, err := q.TrRouteUsed(ctx, sqlc.TrRouteUsedParams{TenantID: p.TenantID, ID: id}); err != nil || used {
+			return cmpErr(err, errRouteUsed)
 		}
 		if err := q.TrDeleteRoute(ctx, sqlc.TrDeleteRouteParams{TenantID: p.TenantID, ID: id}); err != nil {
 			return err
@@ -787,6 +801,9 @@ func (s *Service) DeleteStop(ctx context.Context, p *auth.Principal, id uuid.UUI
 		if err != nil {
 			return err
 		}
+		if used, err := q.TrStopUsed(ctx, sqlc.TrStopUsedParams{TenantID: p.TenantID, ID: id}); err != nil || used {
+			return cmpErr(err, errStopUsed)
+		}
 		if err := q.TrDeleteStop(ctx, sqlc.TrDeleteStopParams{TenantID: p.TenantID, ID: id}); err != nil {
 			return err
 		}
@@ -840,4 +857,12 @@ func sameIDs(a, b []uuid.UUID) bool {
 	slices.SortFunc(x, cmp)
 	slices.SortFunc(y, cmp)
 	return slices.Equal(x, y)
+}
+
+// cmpErr returns err if set, else the domain error.
+func cmpErr(err, domain error) error {
+	if err != nil {
+		return err
+	}
+	return domain
 }

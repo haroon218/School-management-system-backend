@@ -287,6 +287,9 @@ Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 **vehicles** (D061) — `branch_id`, `reg_no UQ(tenant, upper)`, `type CHECK(bus|van|coaster|car|other)`, `make_model?`, `capacity`, `driver_id? → transport_crew`, `conductor_id? → transport_crew`, `insurance_expiry?`, `fitness_expiry?`, `permit_expiry?`, `gps_device_id?`, `status CHECK(active|maintenance|retired)`, `notes?`
 **transport_routes** (D061) — `branch_id`, `academic_year_id`, `name UQ(tenant, year, lower)`, `code?`, `vehicle_id?`, `status CHECK(active|inactive)`, `notes?`
 **route_stops** (D061) — `route_id` (cascade), `name`, `landmark?`, `lat/lng numeric(9,6)?` (both or neither), `pickup_time time?`, `drop_time time?`, `fee_minor`, `sort`
+**student_transport** (D062) — `branch_id`, `academic_year_id`, `student_id`, `route_id`, `route_stop_id`, `direction CHECK(both|pickup|drop)`, `from_date`, `to_date?` (≥ from)
+**vehicle_trips** (D062) — `branch_id`, `route_id`, `vehicle_id?`, `date`, `direction CHECK(pickup|drop)`, `marked_by`, `marked_at`, UQ(tenant, route, date, direction)
+**trip_boardings** (D062) — `trip_id` (cascade), `student_id`, `status CHECK(boarded|absent)`, UQ(trip, student)
 **student_transport** (4.4) — `student_id`, `academic_year_id`, `route_stop_id`, `direction text CHECK(both|pickup|drop)`, `from_date`, `to_date?`
 **vehicle_trips** (4.4) — `vehicle_id`, `route_id`, `date`, `direction`, `started_at?`, `ended_at?` (boarding logs in `trip_boardings`)
 

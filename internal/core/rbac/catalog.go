@@ -147,4 +147,7 @@ var Catalog = []Def{
 	// M17 Transport setup (4.3)
 	{Code: "transport.view", Module: "transport", Description: "See vehicles, crew, routes and stops"},
 	{Code: "transport.manage", Module: "transport", Description: "Set up vehicles, crew, routes and stops"},
+	// M17 Transport assignment and boarding (4.4)
+	{Code: "transport.assign", Module: "transport", Description: "Assign students to routes and stops"},
+	{Code: "transport.boarding.mark", Module: "transport", Description: "Mark who boarded the school transport"},
 }

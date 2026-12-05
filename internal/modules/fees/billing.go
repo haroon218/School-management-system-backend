@@ -159,9 +159,24 @@ func (s *Service) build(ctx context.Context, q *sqlc.Queries, p *auth.Principal,
 			charges = append(charges, ChargeLine{FeeHeadID: l.FeeHeadID, GrossMinor: amt,
 				Description: fmt.Sprintf("%s — %s (%s%%)", l.FeeHeadName, inst.Label, percentNumber(inst.PercentBP))})
 		}
+		tl, err := s.installmentTransport(ctx, q, p.TenantID, bc, e.StudentID, pd.seq, shares,
+			fmt.Sprintf("%s (%s%%)", inst.Label, percentNumber(inst.PercentBP)))
+		if err != nil {
+			return nil, "", err
+		}
+		if tl != nil {
+			charges = append(charges, *tl)
+		}
 	default:
 		if charges, err = s.monthlyCharges(ctx, q, p, bc, e, st, pd); err != nil {
 			return nil, "", err
+		}
+		tl, err := s.monthlyTransport(ctx, q, p.TenantID, bc, e.StudentID, pd)
+		if err != nil {
+			return nil, "", err
+		}
+		if tl != nil {
+			charges = append(charges, *tl)
 		}
 		d.due = time.Date(pd.month.Year(), pd.month.Month(), bc.dueDay, 0, 0, 0, 0, time.UTC)
 		if pd.due != nil {
