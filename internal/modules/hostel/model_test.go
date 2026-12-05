@@ -1,6 +1,9 @@
 package hostel
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestFits(t *testing.T) {
 	for _, c := range []struct {
@@ -25,5 +28,23 @@ func TestFreeBed(t *testing.T) {
 	}
 	if got := freeBed(2, []int16{2, 1}); got != 0 {
 		t.Errorf("full: %d", got)
+	}
+}
+
+func TestPassNext(t *testing.T) {
+	cases := []struct{ from, action, want string }{
+		{"requested", "approve", "approved"}, {"requested", "reject", "rejected"}, {"approved", "out", "out"},
+		{"out", "in", "returned"}, {"requested", "cancel", "cancelled"}, {"approved", "cancel", "cancelled"},
+		{"out", "cancel", ""}, {"approved", "approve", ""}, {"returned", "in", ""}, {"rejected", "out", ""},
+	}
+	for _, c := range cases {
+		if got := passNext(c.from, c.action); got != c.want {
+			t.Errorf("passNext(%s, %s) = %q, want %q", c.from, c.action, got, c.want)
+		}
+	}
+	now := time.Date(2026, 5, 1, 18, 0, 0, 0, time.UTC)
+	if !overdue("out", now.Add(-time.Minute), now) || overdue("out", now.Add(time.Minute), now) ||
+		overdue("returned", now.Add(-time.Hour), now) {
+		t.Error("overdue is wrong")
 	}
 }

@@ -218,4 +218,127 @@ func TestHostel(t *testing.T) {
 	}
 	expect(t, a.do("POST", "/hostels/allocations/"+list[0].ID.String()+"/end", tok, map[string]any{"to_date": day(-1)}, nil), 200, "end")
 	expect(t, a.do("POST", "/hostels/allocations/"+list[0].ID.String()+"/end", tok, map[string]any{"to_date": day(0)}, nil), 422, "ended")
+
+	// ── Hostel life (4.11b) ──
+	// The weekly mess menu: one entry per day and meal; families see their child's hostel menu.
+	menu := []map[string]any{{"weekday": 1, "meal": "breakfast", "items": "Paratha,  omelette, tea"},
+		{"weekday": 1, "meal": "dinner", "items": "Daal chawal"}}
+	expect(t, a.do("PUT", hp+"/menu", teacherTok, map[string]any{"items": menu}, nil), 403, "teacher menu")
+	expect(t, a.do("PUT", hp+"/menu", tok, map[string]any{"items": append(menu, menu[0])}, nil), 422, "duplicate meal")
+	var items []struct {
+		Weekday     int
+		Meal, Items string
+	}
+	expect(t, a.do("PUT", hp+"/menu", tok, map[string]any{"items": menu}, &items), 200, "menu")
+	if len(items) != 2 || items[0].Items != "Paratha, omelette, tea" || items[1].Meal != "dinner" {
+		t.Fatalf("menu: %+v", items)
+	}
+	var myMenu struct {
+		HostelName string `json:"hostel_name"`
+		Items      []struct{ Meal string }
+	}
+	expect(t, a.do("GET", "/my/hostel/menu?student_id="+ali.ID.String(), sess.AccessToken, nil, &myMenu), 200, "family menu")
+	if myMenu.HostelName != "Iqbal House" || len(myMenu.Items) != 2 {
+		t.Fatalf("family menu: %+v", myMenu)
+	}
+
+	// The visitor log: a visitor for a resident comes in and goes out.
+	visit := map[string]any{"hostel_id": h.ID, "student_id": sara.ID, "visitor_name": "Raza", "relation": "Father"}
+	expect(t, a.do("POST", "/hostels/visitors", tok, visit, nil), 422, "not a resident")
+	visit["student_id"] = ali.ID
+	expect(t, a.do("POST", "/hostels/visitors", teacherTok, visit, nil), 403, "teacher visitor")
+	var v struct {
+		ID          uuid.UUID
+		StudentName string     `json:"student_name"`
+		OutAt       *time.Time `json:"out_at"`
+	}
+	expect(t, a.do("POST", "/hostels/visitors", tok, visit, &v), 201, "visitor in")
+	if v.StudentName != "Ali" || v.OutAt != nil {
+		t.Fatalf("visitor: %+v", v)
+	}
+	var inside []struct{ ID uuid.UUID }
+	expect(t, a.do("GET", "/hostels/visitors?inside=true&hostel_id="+h.ID.String(), tok, nil, &inside), 200, "inside")
+	if len(inside) != 1 {
+		t.Fatalf("inside: %+v", inside)
+	}
+	expect(t, a.do("POST", "/hostels/visitors/"+v.ID.String()+"/out", tok, nil, &v), 200, "visitor out")
+	expect(t, a.do("POST", "/hostels/visitors/"+v.ID.String()+"/out", tok, nil, nil), 422, "out twice")
+	expect(t, a.do("GET", "/hostels/visitors?inside=true", tok, nil, &inside), 200, "inside after")
+	expect(t, a.do("GET", "/hostels/visitors?date="+day(0), tok, nil, &inside), 200, "today")
+	if v.OutAt == nil || len(inside) != 1 {
+		t.Fatalf("visitor out: %+v %d", v, len(inside))
+	}
+
+	// Out-passes: staff issue an approved one; the student leaves and comes back; families are told.
+	type passDTO struct {
+		ID       uuid.UUID
+		Status   string
+		ByFamily bool `json:"by_family"`
+		Overdue  bool
+	}
+	at := func(h int) string { return time.Now().Add(time.Duration(h) * time.Hour).UTC().Format(time.RFC3339) }
+	passIn := map[string]any{"student_id": ali.ID, "reason": "Dentist", "out_at": at(-3), "expected_in_at": at(-1)}
+	var pass passDTO
+	expect(t, a.do("POST", "/hostels/outpasses", teacherTok, passIn, nil), 403, "teacher pass")
+	expect(t, a.do("POST", "/hostels/outpasses", tok, map[string]any{"student_id": omar.ID, "reason": "Home",
+		"out_at": at(1), "expected_in_at": at(2)}, nil), 422, "omar left the hostel")
+	expect(t, a.do("POST", "/hostels/outpasses", tok, map[string]any{"student_id": ali.ID, "reason": "x",
+		"out_at": at(2), "expected_in_at": at(1)}, nil), 422, "backwards")
+	expect(t, a.do("POST", "/hostels/outpasses", tok, passIn, &pass), 201, "issue")
+	if pass.Status != "approved" || pass.ByFamily {
+		t.Fatalf("pass: %+v", pass)
+	}
+	expect(t, a.do("POST", "/hostels/outpasses", tok, passIn, nil), 409, "overlap")
+	pp := "/hostels/outpasses/" + pass.ID.String()
+	expect(t, a.do("POST", pp+"/in", tok, nil, nil), 422, "in before out")
+	expect(t, a.do("POST", pp+"/out", tok, nil, &pass), 200, "out")
+	if pass.Status != "out" || !pass.Overdue {
+		t.Fatalf("out: %+v", pass)
+	}
+	var open []passDTO
+	expect(t, a.do("GET", "/hostels/outpasses?status=open", tok, nil, &open), 200, "open")
+	expect(t, a.do("POST", pp+"/cancel", tok, map[string]any{}, nil), 422, "cancel while out")
+	expect(t, a.do("POST", pp+"/in", tok, nil, &pass), 200, "in")
+	if len(open) != 1 || pass.Status != "returned" || pass.Overdue {
+		t.Fatalf("returned: %+v %+v", pass, open)
+	}
+
+	// A family asks for one (for the weekend, from room 102); staff approve it; the family can't ask twice.
+	var req passDTO
+	famIn := map[string]any{"student_id": ali.ID, "reason": "Cousin's wedding", "out_at": at(30), "expected_in_at": at(54),
+		"escort_name": "Raza"}
+	expect(t, a.do("POST", "/my/hostel/outpasses", sess.AccessToken, map[string]any{"student_id": omar.ID, "reason": "x",
+		"out_at": at(30), "expected_in_at": at(54)}, nil), 404, "not their child")
+	expect(t, a.do("POST", "/my/hostel/outpasses", sess.AccessToken, famIn, &req), 201, "family asks")
+	if req.Status != "requested" || !req.ByFamily {
+		t.Fatalf("request: %+v", req)
+	}
+	expect(t, a.do("POST", "/my/hostel/outpasses", sess.AccessToken, famIn, nil), 409, "asks twice")
+	expect(t, a.do("POST", "/hostels/outpasses/"+req.ID.String()+"/out", tok, nil, nil), 422, "out before approval")
+	expect(t, a.do("POST", "/hostels/outpasses/"+req.ID.String()+"/decide", tok, map[string]any{"approve": true,
+		"note": "Back by Sunday 6 pm"}, &req), 200, "approve")
+	if req.Status != "approved" {
+		t.Fatalf("approved: %+v", req)
+	}
+	expect(t, a.do("POST", "/my/hostel/outpasses/"+req.ID.String()+"/cancel", sess.AccessToken, map[string]any{"note": "Postponed"},
+		&req), 200, "family cancels")
+	var famPasses []passDTO
+	expect(t, a.do("GET", "/my/hostel/outpasses?student_id="+ali.ID.String(), sess.AccessToken, nil, &famPasses), 200, "family list")
+	if req.Status != "cancelled" || len(famPasses) != 2 {
+		t.Fatalf("family passes: %+v %+v", req, famPasses)
+	}
+	var inbox []struct {
+		EventKey string `json:"event_key"`
+		Link     string
+	}
+	expect(t, a.do("GET", "/my/notifications", sess.AccessToken, nil, &inbox), 200, "inbox")
+	n := 0
+	for _, i := range inbox {
+		if i.EventKey == "hostel.outpass" && i.Link == "/hostel/my" {
+			n++
+		}
+	}
+	if n != 4 { // issued, left, returned, approved
+		t.Fatalf("outpass notifications: %d %+v", n, inbox)
+	}
 }

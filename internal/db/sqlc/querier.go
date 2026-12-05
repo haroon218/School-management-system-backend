@@ -607,6 +607,21 @@ type Querier interface {
 	HRDesignation(ctx context.Context, arg HRDesignationParams) (bool, error)
 	// Lookups used to validate references (read-only into M01/M02).
 	HRMembershipExists(ctx context.Context, arg HRMembershipExistsParams) (bool, error)
+	HlClearMenu(ctx context.Context, arg HlClearMenuParams) error
+	// Where the student sleeps on a day (their hostel), if anywhere.
+	HlCurrentStay(ctx context.Context, arg HlCurrentStayParams) (HlCurrentStayRow, error)
+	HlHostelBranch(ctx context.Context, arg HlHostelBranchParams) (HlHostelBranchRow, error)
+	HlInsertMenu(ctx context.Context, arg HlInsertMenuParams) error
+	HlInsertPass(ctx context.Context, arg HlInsertPassParams) error
+	HlInsertVisitor(ctx context.Context, arg HlInsertVisitorParams) error
+	// Hostel life (M18, 4.11b, D071).
+	HlMenu(ctx context.Context, arg HlMenuParams) ([]HlMenuRow, error)
+	// Whether the student has a live pass (asked, approved or out) overlapping [out_at, expected_in_at].
+	HlOpenPass(ctx context.Context, arg HlOpenPassParams) (bool, error)
+	HlPasses(ctx context.Context, arg HlPassesParams) ([]HlPassesRow, error)
+	HlSetPass(ctx context.Context, arg HlSetPassParams) error
+	HlVisitorOut(ctx context.Context, arg HlVisitorOutParams) (int64, error)
+	HlVisitors(ctx context.Context, arg HlVisitorsParams) ([]HlVisitorsRow, error)
 	HpDelete(ctx context.Context, arg HpDeleteParams) error
 	HpGet(ctx context.Context, arg HpGetParams) (HpGetRow, error)
 	// ── House points ──

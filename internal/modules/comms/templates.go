@@ -30,6 +30,7 @@ const (
 	EventPayslip          = "payroll.payslip"
 	EventIncident         = "welfare.incident"
 	EventConsent          = "activities.consent"
+	EventOutpass          = "hostel.outpass"
 )
 
 // Channels a template can be written for. in_app goes to the inbox; the rest go through the outbox.
@@ -81,6 +82,9 @@ var Events = []EventDef{
 	{EventConsent, "Event consent", "Sent to guardians when an event asks for their consent (and as a reminder).",
 		[]string{"school.name", "guardian.name", "student.name", "event.title", "event.when", "event.venue", "consent.due",
 			"consent.note"}},
+	{EventOutpass, "Hostel out-pass", "Sent to guardians when a boarder's out-pass is given, decided, used or closed by their return.",
+		[]string{"school.name", "guardian.name", "student.name", "outpass.update", "outpass.when", "outpass.reason",
+			"hostel.name"}},
 }
 
 // Template is one event × channel message, either built in or the school's own version.
@@ -152,6 +156,13 @@ var defaults = []Template{
 	{EventKey: EventConsent, Channel: ChannelEmail, Subject: "{{school.name}}: consent for {{event.title}}",
 		Body: "Dear {{guardian.name}},\n\n{{student.name}} is taking part in {{event.title}} on {{event.when}} at {{event.venue}}.\n\n" +
 			"{{consent.note}}\n\nPlease sign in to the parent portal to give or decline consent {{consent.due}}.\n\n— {{school.name}}"},
+
+	{EventKey: EventOutpass, Channel: ChannelInApp, Subject: "Out-pass: {{student.name}}",
+		Body: "{{outpass.update}} ({{outpass.when}}): {{outpass.reason}}"},
+	{EventKey: EventOutpass, Channel: ChannelEmail, Subject: "{{school.name}}: {{student.name}}'s out-pass",
+		Body: "Dear {{guardian.name}},\n\n{{student.name}} ({{hostel.name}}): {{outpass.update}}, {{outpass.when}}.\n\n" +
+			"Reason: {{outpass.reason}}\n\nSign in to the parent portal to see the out-pass, or call the warden if this " +
+			"isn't what you expected.\n\n— {{school.name}}"},
 
 	{EventKey: EventAdmReceived, Channel: ChannelEmail, Subject: "{{school.name}}: application {{application.number}} received",
 		Body: "Dear {{guardian.name}},\n\nThank you for applying for {{applicant.name}} to {{class.name}} at {{branch.name}} " +

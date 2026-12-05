@@ -1279,6 +1279,39 @@ type HostelAllocation struct {
 	UpdatedAt      time.Time   `json:"updated_at"`
 }
 
+type HostelMenu struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	HostelID  uuid.UUID `json:"hostel_id"`
+	Weekday   int16     `json:"weekday"`
+	Meal      string    `json:"meal"`
+	Items     string    `json:"items"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type HostelOutpass struct {
+	ID           uuid.UUID  `json:"id"`
+	TenantID     uuid.UUID  `json:"tenant_id"`
+	BranchID     uuid.UUID  `json:"branch_id"`
+	HostelID     uuid.UUID  `json:"hostel_id"`
+	StudentID    uuid.UUID  `json:"student_id"`
+	Reason       string     `json:"reason"`
+	OutAt        time.Time  `json:"out_at"`
+	ExpectedInAt time.Time  `json:"expected_in_at"`
+	EscortName   *string    `json:"escort_name"`
+	Status       string     `json:"status"`
+	RequestedBy  *uuid.UUID `json:"requested_by"`
+	ByFamily     bool       `json:"by_family"`
+	DecidedBy    *uuid.UUID `json:"decided_by"`
+	DecidedAt    *time.Time `json:"decided_at"`
+	DecisionNote *string    `json:"decision_note"`
+	LeftAt       *time.Time `json:"left_at"`
+	ReturnedAt   *time.Time `json:"returned_at"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
 type HostelRoom struct {
 	ID         uuid.UUID  `json:"id"`
 	TenantID   uuid.UUID  `json:"tenant_id"`
@@ -1291,6 +1324,24 @@ type HostelRoom struct {
 	ArchivedAt *time.Time `json:"archived_at"`
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
+type HostelVisitor struct {
+	ID          uuid.UUID  `json:"id"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
+	BranchID    uuid.UUID  `json:"branch_id"`
+	HostelID    uuid.UUID  `json:"hostel_id"`
+	StudentID   *uuid.UUID `json:"student_id"`
+	VisitorName string     `json:"visitor_name"`
+	Relation    *string    `json:"relation"`
+	Phone       *string    `json:"phone"`
+	IDNo        *string    `json:"id_no"`
+	Purpose     *string    `json:"purpose"`
+	InAt        time.Time  `json:"in_at"`
+	OutAt       *time.Time `json:"out_at"`
+	LoggedBy    *uuid.UUID `json:"logged_by"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 type House struct {

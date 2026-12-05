@@ -20,6 +20,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/modules/fees"
 	"github.com/haroon218/school-management-system-backend/internal/modules/files"
 	"github.com/haroon218/school-management-system-backend/internal/modules/frontoffice"
+	"github.com/haroon218/school-management-system-backend/internal/modules/hostel"
 	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
 	"github.com/haroon218/school-management-system-backend/internal/modules/learning"
@@ -152,6 +153,13 @@ func (a notifyAdapter) ConsentRequested(ctx context.Context, tx pgx.Tx, tenantID
 	return a.NotifyGuardians(ctx, tx, tenantID, comms.EventConsent, alerts)
 }
 
+// OutpassUpdate tells a boarder's guardians how their out-pass is going (D071).
+func (a notifyAdapter) OutpassUpdate(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, n hostel.OutpassNotice) error {
+	return a.NotifyGuardians(ctx, tx, tenantID, comms.EventOutpass, []comms.GuardianAlert{{StudentID: n.StudentID, Ref: n.Ref,
+		Link: "/hostel/my", Vars: map[string]string{"outpass.update": n.Update, "outpass.when": n.When,
+			"outpass.reason": n.Reason, "hostel.name": n.Hostel}}})
+}
+
 func (a notifyAdapter) StudentsAbsent(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, absences []attendance.AbsenceAlert) error {
 	alerts := make([]comms.GuardianAlert, len(absences))
 	for i, ab := range absences {
@@ -199,6 +207,7 @@ var (
 	_ exams.Notifier      = notifyAdapter{}
 	_ fees.Notifier       = notifyAdapter{}
 	_ welfare.Notifier    = notifyAdapter{}
+	_ hostel.Notifier     = notifyAdapter{}
 )
 
 // portalAdapter lets Students give guardians parent-portal access through IAM.

@@ -20,8 +20,9 @@ import (
 
 // Service is the hostel module.
 type Service struct {
-	db    *pgxpool.Pool
-	clock clock.Clock
+	db     *pgxpool.Pool
+	clock  clock.Clock
+	notify Notifier
 }
 
 func (s *Service) tx(ctx context.Context, p *auth.Principal, fn func(context.Context, pgx.Tx, *sqlc.Queries) error) error {
@@ -38,13 +39,22 @@ func (s *Service) audit(ctx context.Context, tx pgx.Tx, p *auth.Principal, entit
 
 // today is the school's calendar date (at UTC midnight).
 func (s *Service) today(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) time.Time {
-	loc := time.UTC
+	return dateIn(s.clock.Now(), zone(ctx, q, tenantID))
+}
+
+// zone is the school's time zone.
+func zone(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) *time.Location {
 	if tz, err := q.HsTenantZone(ctx, tenantID); err == nil {
 		if l, err := time.LoadLocation(tz); err == nil {
-			loc = l
+			return l
 		}
 	}
-	n := s.clock.Now().In(loc)
+	return time.UTC
+}
+
+// dateIn is the calendar date of an instant in a zone (at UTC midnight).
+func dateIn(t time.Time, loc *time.Location) time.Time {
+	n := t.In(loc)
 	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, time.UTC)
 }
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.49.0
+  version: 0.50.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4772,6 +4772,32 @@ paths:
     delete: { tags: [hostel], summary: "Delete a stay that hasn't started (422 already_started)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: No content } } }
   /api/v1/my/hostel:
     get: { tags: [hostel], summary: "A guardian's child's current and upcoming hostel stays, with the warden", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK } } }
+  /api/v1/hostels/{id}/menu:
+    get: { tags: [hostel], summary: "A hostel's weekly mess menu (weekday 0 = Sunday)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/HostelMenuItem" } } } } } } } } }
+    put: { tags: [hostel], summary: "Replace the weekly menu (hostel.manage); one entry per day and meal", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/HostelMenuItem" } } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/HostelMenuItem" } } } } } } } } }
+  /api/v1/hostels/visitors:
+    get: { tags: [hostel], summary: "The visitor log, newest first", parameters: [{ name: hostel_id, in: query, schema: { type: string, format: uuid } }, { name: date, in: query, schema: { type: string, format: date } }, { name: inside, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/HostelVisitor" } } } } } } } } }
+    post: { tags: [hostel], summary: "Log a visitor coming in (hostel.visitor.log); a student must stay in that hostel (422 not_resident)", requestBody: { required: true, content: { application/json: { schema: { type: object, required: [hostel_id, visitor_name], properties: { hostel_id: { type: string, format: uuid }, student_id: { type: string, format: uuid }, visitor_name: { type: string }, relation: { type: string }, phone: { type: string }, id_no: { type: string }, purpose: { type: string }, in_at: { type: string, format: date-time } } } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelVisitor" } } } } } } } }
+  /api/v1/hostels/visitors/{id}/out:
+    post: { tags: [hostel], summary: "The visitor left now (422 already_out)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelVisitor" } } } } } } } }
+  /api/v1/hostels/outpasses:
+    get: { tags: [hostel], summary: "Out-passes, requests first", parameters: [{ name: hostel_id, in: query, schema: { type: string, format: uuid } }, { name: student_id, in: query, schema: { type: string, format: uuid } }, { name: status, in: query, schema: { type: string, enum: [open, requested, approved, rejected, out, returned, cancelled] } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/HostelOutpass" } } } } } } } } }
+    post: { tags: [hostel], summary: "Issue an approved out-pass (hostel.outpass.manage); 422 not_resident, 409 outpass_overlap", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/HostelOutpassInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelOutpass" } } } } } } } }
+  /api/v1/hostels/outpasses/{id}/decide:
+    post: { tags: [hostel], summary: "Approve or turn down a family's request", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { approve: { type: boolean }, note: { type: string } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelOutpass" } } } } } } } }
+  /api/v1/hostels/outpasses/{id}/out:
+    post: { tags: [hostel], summary: "The student left now (approved → out)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelOutpass" } } } } } } } }
+  /api/v1/hostels/outpasses/{id}/in:
+    post: { tags: [hostel], summary: "The student came back now (out → returned)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelOutpass" } } } } } } } }
+  /api/v1/hostels/outpasses/{id}/cancel:
+    post: { tags: [hostel], summary: "Cancel a pass that hasn't been used", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string, maxLength: 300 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelOutpass" } } } } } } } }
+  /api/v1/my/hostel/menu:
+    get: { tags: [hostel], summary: "The menu of the hostel a guardian's child stays in today (null when not boarding)", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK } } }
+  /api/v1/my/hostel/outpasses:
+    get: { tags: [hostel], summary: "A guardian's child's out-passes", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/HostelOutpass" } } } } } } } } }
+    post: { tags: [hostel], summary: "A guardian asks for an out-pass (status requested)", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/HostelOutpassInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelOutpass" } } } } } } } }
+  /api/v1/my/hostel/outpasses/{id}/cancel:
+    post: { tags: [hostel], summary: "A guardian withdraws an unused out-pass", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string, maxLength: 300 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/HostelOutpass" } } } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -5112,6 +5138,60 @@ components:
         to_date: { type: string, format: date, nullable: true }
         notes: { type: string }
         active: { type: boolean }
+    HostelMenuItem:
+      type: object
+      required: [weekday, meal, items]
+      properties:
+        weekday: { type: integer, minimum: 0, maximum: 6 }
+        meal: { type: string, enum: [breakfast, lunch, snack, dinner] }
+        items: { type: string, maxLength: 300 }
+    HostelVisitor:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        hostel_id: { type: string, format: uuid }
+        hostel_name: { type: string }
+        student_id: { type: string, format: uuid, nullable: true }
+        student_name: { type: string }
+        visitor_name: { type: string }
+        relation: { type: string }
+        phone: { type: string }
+        id_no: { type: string }
+        purpose: { type: string }
+        in_at: { type: string, format: date-time }
+        out_at: { type: string, format: date-time, nullable: true }
+        logged_by_name: { type: string }
+    HostelOutpassInput:
+      type: object
+      required: [student_id, reason, out_at, expected_in_at]
+      properties:
+        student_id: { type: string, format: uuid }
+        reason: { type: string, maxLength: 300 }
+        out_at: { type: string, format: date-time }
+        expected_in_at: { type: string, format: date-time }
+        escort_name: { type: string, maxLength: 100 }
+    HostelOutpass:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        hostel_id: { type: string, format: uuid }
+        hostel_name: { type: string }
+        student_id: { type: string, format: uuid }
+        student_name: { type: string }
+        admission_no: { type: string }
+        reason: { type: string }
+        out_at: { type: string, format: date-time }
+        expected_in_at: { type: string, format: date-time }
+        escort_name: { type: string }
+        status: { type: string, enum: [requested, approved, rejected, out, returned, cancelled] }
+        by_family: { type: boolean }
+        requested_by_name: { type: string }
+        decided_by_name: { type: string }
+        decided_at: { type: string, format: date-time, nullable: true }
+        decision_note: { type: string }
+        left_at: { type: string, format: date-time, nullable: true }
+        returned_at: { type: string, format: date-time, nullable: true }
+        overdue: { type: boolean, description: "Out and past the expected return" }
     TransportAssignInput:
       type: object
       required: [student_id, stop_id, from_date]

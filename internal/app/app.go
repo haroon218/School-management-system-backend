@@ -172,7 +172,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		documents.New(d, numbersAdapter{schoolMod.Service}),
 		library.New(d, numbersAdapter{schoolMod.Service}, libraryFees{feesMod.Service}),
 		transport.New(d),
-		hostel.New(d),
+		hostel.New(d, notifyAdapter{commsMod.Service}),
 		frontoffice.New(d, numbersAdapter{schoolMod.Service}),
 		welfare.New(d, notifyAdapter{commsMod.Service}),
 		activities.New(d, activityFees{feesMod.Service}, notifyAdapter{commsMod.Service}, eventFiles{filesMod.Service}),

@@ -301,6 +301,12 @@ Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 **hostels** (D070) — `branch_id`, `name` UQ(branch, lower), `type CHECK(boys|girls|mixed|staff)`, `warden_employee_id → employees?`, `phone?`, `address?`, `notes?`, `archived_at?`, `created_by?`
 **hostel_rooms** (D070) — `hostel_id` (cascade), `floor`, `room_no` UQ(hostel, lower), `capacity 1..30` (beds 1..capacity), `fee_minor ≥ 0` (monthly), `notes?`, `archived_at?`
 **hostel_allocations** (D070) — `branch_id`, `academic_year_id`, `student_id`, `hostel_id`, `room_id`, `bed_no ≥ 1`, `from_date`, `to_date?` (≥ from), `notes?`, `created_by?`
+
+**hostel_menu** (D071) — `hostel_id`, `weekday 0–6`, `meal` (breakfast|lunch|snack|dinner), `items`; unique (hostel, weekday, meal).
+
+**hostel_visitors** (D071) — `branch_id`, `hostel_id`, `student_id?`, `visitor_name`, `relation?`, `phone?`, `id_no?`, `purpose?`, `in_at`, `out_at?` (≥ in), `logged_by?`.
+
+**hostel_outpasses** (D071) — `branch_id`, `hostel_id`, `student_id`, `reason`, `out_at`, `expected_in_at` (> out), `escort_name?`, `status` (requested|approved|rejected|out|returned|cancelled), `requested_by?`, `by_family`, `decided_by?`, `decided_at?`, `decision_note?`, `left_at?`, `returned_at?`.
 **hostel_outpasses** (4.11b, planned) — `student_id`, `out_at`, `expected_in_at`, `in_at?`, `approved_by`, `guardian_id?`
 
 ## M19 Inventory, Assets & Store
