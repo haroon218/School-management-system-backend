@@ -211,6 +211,25 @@ type Querier interface {
 	DeleteTerms(ctx context.Context, arg DeleteTermsParams) error
 	DeleteWeeklyOffs(ctx context.Context, arg DeleteWeeklyOffsParams) error
 	DiscountTypeInUse(ctx context.Context, arg DiscountTypeInUseParams) (bool, error)
+	DocCreateTemplate(ctx context.Context, arg DocCreateTemplateParams) (DocumentTemplate, error)
+	DocDeleteTemplate(ctx context.Context, arg DocDeleteTemplateParams) (int64, error)
+	// School and branch details printed on a certificate.
+	DocHeader(ctx context.Context, arg DocHeaderParams) (DocHeaderRow, error)
+	DocInsertIssued(ctx context.Context, arg DocInsertIssuedParams) (IssuedDocument, error)
+	DocIssued(ctx context.Context, arg DocIssuedParams) (DocIssuedRow, error)
+	DocIssuedList(ctx context.Context, arg DocIssuedListParams) ([]DocIssuedListRow, error)
+	DocIssuedMany(ctx context.Context, arg DocIssuedManyParams) ([]IssuedDocument, error)
+	// Public verification: the school by slug (tenants has no RLS).
+	DocPublicTenant(ctx context.Context, slug string) (DocPublicTenantRow, error)
+	DocRevoke(ctx context.Context, arg DocRevokeParams) (IssuedDocument, error)
+	// Certificate details of students: the latest enrolment and the father or primary contact.
+	DocStudents(ctx context.Context, arg DocStudentsParams) ([]DocStudentsRow, error)
+	DocTemplate(ctx context.Context, arg DocTemplateParams) (DocumentTemplate, error)
+	DocTemplateNames(ctx context.Context, tenantID uuid.UUID) ([]string, error)
+	// M22 Documents & certificates (2.7, D040).
+	DocTemplates(ctx context.Context, arg DocTemplatesParams) ([]DocumentTemplate, error)
+	DocUpdateTemplate(ctx context.Context, arg DocUpdateTemplateParams) (DocumentTemplate, error)
+	DocVerify(ctx context.Context, arg DocVerifyParams) (DocVerifyRow, error)
 	EmailExists(ctx context.Context, email *string) (bool, error)
 	ExApproveSheets(ctx context.Context, arg ExApproveSheetsParams) error
 	ExAssessmentTypes(ctx context.Context, tenantID uuid.UUID) ([]ExAssessmentTypesRow, error)

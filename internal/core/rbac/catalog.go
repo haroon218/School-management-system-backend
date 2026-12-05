@@ -98,4 +98,8 @@ var Catalog = []Def{
 	{Code: "admissions.application.manage", Module: "admissions", Description: "Enter applications, schedule tests and record scores and fees"},
 	{Code: "admissions.application.decide", Module: "admissions", Description: "Accept, waitlist or reject applications and enrol accepted applicants"},
 	{Code: "admissions.setup.manage", Module: "admissions", Description: "Configure the online application form"},
+	{Code: "documents.template.manage", Module: "documents", Description: "Design certificate templates"},
+	{Code: "documents.certificate.view", Module: "documents", Description: "View the issued-certificate register and download certificates"},
+	{Code: "documents.certificate.issue", Module: "documents", Description: "Issue certificates to students"},
+	{Code: "documents.certificate.revoke", Module: "documents", Description: "Revoke issued certificates"},
 }

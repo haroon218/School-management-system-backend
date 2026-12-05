@@ -397,6 +397,23 @@ type DiscountType struct {
 	DeletedAt           *time.Time  `json:"deleted_at"`
 }
 
+type DocumentTemplate struct {
+	ID          uuid.UUID  `json:"id"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
+	Type        string     `json:"type"`
+	Name        string     `json:"name"`
+	Title       string     `json:"title"`
+	Body        string     `json:"body"`
+	Signatory   string     `json:"signatory"`
+	PageSize    string     `json:"page_size"`
+	Orientation string     `json:"orientation"`
+	IsActive    bool       `json:"is_active"`
+	CreatedBy   *uuid.UUID `json:"created_by"`
+	UpdatedBy   *uuid.UUID `json:"updated_by"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
 type ElectiveGroup struct {
 	ID             uuid.UUID `json:"id"`
 	TenantID       uuid.UUID `json:"tenant_id"`
@@ -766,6 +783,30 @@ type InvoiceLine struct {
 	Sort              int32     `json:"sort"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+type IssuedDocument struct {
+	ID               uuid.UUID  `json:"id"`
+	TenantID         uuid.UUID  `json:"tenant_id"`
+	BranchID         uuid.UUID  `json:"branch_id"`
+	TemplateID       *uuid.UUID `json:"template_id"`
+	Type             string     `json:"type"`
+	Title            string     `json:"title"`
+	SerialNo         string     `json:"serial_no"`
+	SubjectType      string     `json:"subject_type"`
+	SubjectID        uuid.UUID  `json:"subject_id"`
+	SubjectName      string     `json:"subject_name"`
+	SubjectRef       string     `json:"subject_ref"`
+	Vars             []byte     `json:"vars"`
+	Html             string     `json:"html"`
+	VerificationCode string     `json:"verification_code"`
+	IssuedBy         *uuid.UUID `json:"issued_by"`
+	IssuedAt         time.Time  `json:"issued_at"`
+	RevokedAt        *time.Time `json:"revoked_at"`
+	RevokedBy        *uuid.UUID `json:"revoked_by"`
+	RevokeReason     *string    `json:"revoke_reason"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
 type Mark struct {

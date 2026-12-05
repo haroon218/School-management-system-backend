@@ -69,6 +69,7 @@ func RoleTemplates() []RoleTemplate {
 			"comms.announcement.view", "comms.announcement.manage", "comms.delivery.view",
 			"admissions.enquiry.manage", "admissions.application.view", "admissions.application.manage",
 			"admissions.application.decide",
+			"documents.certificate.view", "documents.certificate.issue",
 			"fees.invoice.view", "reports.dashboard.view", "iam.user.view")},
 		{RoleAccountant, "Accountant", "Fees, payments and finance reports.", append(
 			withPrefix("fees."), "students.student.view", "academics.structure.view", "reports.dashboard.view")},
@@ -85,6 +86,7 @@ func RoleTemplates() []RoleTemplate {
 		{RoleParent, "Parent", "Guardian portal access (own children only).", nil},
 		{RoleStudent, "Student", "Student portal access (own records only).", nil},
 		{RoleReceptionist, "Receptionist", "Front office: enquiries, visitors, basic student lookup.", []Permission{
-			"students.student.view", "admissions.enquiry.manage", "admissions.application.view", "admissions.application.manage"}},
+			"students.student.view", "admissions.enquiry.manage", "admissions.application.view", "admissions.application.manage",
+			"documents.certificate.view", "documents.certificate.issue"}},
 	}
 }

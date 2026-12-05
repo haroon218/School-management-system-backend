@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.17.1
+  version: 0.18.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -2997,6 +2997,117 @@ paths:
       parameters: [{ $ref: "#/components/parameters/ID" }]
       responses:
         "200": { description: OK }
+  /api/v1/public/verify/{school}/{code}:
+    get:
+      tags: [documents]
+      summary: "Verify a certificate (no auth, 30/min/IP; code case-insensitive): {school_name, branch_name, status valid|revoked, type, title, serial_no, student_name, issued_at, revoked_at}. 404 unknown school or code"
+      security: []
+      parameters:
+        - { name: school, in: path, required: true, schema: { type: string } }
+        - { name: code, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: OK }
+  /api/v1/documents/variables:
+    get:
+      tags: [documents]
+      summary: "Built-in placeholders [{key, label, sample}]; templates may also use {{custom.<name>}} ([a-z][a-z0-9_]{0,39}), filled in at issue (documents.template.manage or documents.certificate.issue)"
+      responses:
+        "200": { description: OK }
+  /api/v1/documents/templates:
+    get:
+      tags: [documents]
+      summary: "Certificate templates (active only unless all=true): {id, type, name, title, body, signatory, page_size, orientation, is_active, custom_fields, updated_at} (template.manage or certificate.issue)"
+      parameters:
+        - { name: all, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [documents]
+      summary: "Create a template. type bonafide|character|leaving|custom; name unique (case-insensitive, 409 template_name_taken); title/body plain text with {{placeholders}} (unknown → 422); page_size A4|A5|Letter; orientation portrait|landscape; signatory default Principal (documents.template.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/DocumentTemplateInput" } } } }
+      responses:
+        "201": { description: Created }
+  /api/v1/documents/templates/starters:
+    post:
+      tags: [documents]
+      summary: "Install the bonafide, character and school-leaving starter templates whose names are free; returns every template (documents.template.manage)"
+      responses:
+        "200": { description: OK }
+  /api/v1/documents/templates/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [documents]
+      summary: One template
+      responses:
+        "200": { description: OK }
+    put:
+      tags: [documents]
+      summary: "Replace a template; issued certificates keep their snapshot (documents.template.manage)"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/DocumentTemplateInput" } } } }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [documents]
+      summary: "Delete a template; issued certificates stay in the register (documents.template.manage)"
+      responses:
+        "204": { description: Deleted }
+  /api/v1/documents/preview:
+    post:
+      tags: [documents]
+      summary: "Render a page: {template_id | template (unsaved DocumentTemplateInput), branch_id, student_id?, custom?} → {html} (full HTML document; sample values without a student, [field] for empty custom values)"
+      responses:
+        "200": { description: OK }
+  /api/v1/documents/issue:
+    post:
+      tags: [documents]
+      summary: "Issue an active template to 1–200 students of the branch: {template_id, branch_id, student_ids, custom: {field: value} (every custom field required), issue_date?}. Each gets a serial from the branch's certificate sequence, a 10-character verification code with a QR and a stored snapshot. Returns {items: Issued[]}. 409 template_inactive (documents.certificate.issue)"
+      responses:
+        "201": { description: Created }
+  /api/v1/documents/issued:
+    get:
+      tags: [documents]
+      summary: "The register, newest first: {id, branch_id, template_id, type, title, serial_no, student_id, student_name, admission_no, verification_code, issued_at, issued_by_name, revoked_at, revoke_reason}; filters branch_id, type, student_id, state=active|revoked, q (name, serial, admission no) (certificate.view/issue/revoke)"
+      parameters:
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: type, in: query, schema: { type: string } }
+        - { name: student_id, in: query, schema: { type: string, format: uuid } }
+        - { name: state, in: query, schema: { type: string, enum: [active, revoked] } }
+        - { name: q, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200": { description: OK }
+  /api/v1/documents/issued/pdf:
+    post:
+      tags: [documents]
+      summary: "One PDF of up to 200 certificates {ids} (a page each; revoked ones stamped). 503 pdf_unavailable"
+      responses:
+        "200": { description: PDF, content: { application/pdf: {} } }
+  /api/v1/documents/issued/{id}:
+    get:
+      tags: [documents]
+      summary: "A certificate with verify_url, values (placeholders used) and html (printable document; revoked ones stamped)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK }
+  /api/v1/documents/issued/{id}/pdf:
+    get:
+      tags: [documents]
+      summary: "The certificate as PDF. 503 pdf_unavailable"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: PDF, content: { application/pdf: {} } }
+  /api/v1/documents/issued/{id}/revoke:
+    post:
+      tags: [documents]
+      summary: "Revoke with {reason} (1–500 chars); verification then reports revoked. 409 already_revoked (documents.certificate.revoke)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -3024,6 +3135,18 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    DocumentTemplateInput:
+      type: object
+      required: [type, name, title, body]
+      properties:
+        type: { type: string, enum: [bonafide, character, leaving, custom] }
+        name: { type: string, maxLength: 120 }
+        title: { type: string, maxLength: 200 }
+        body: { type: string, maxLength: 10000, description: "Plain text; blank lines start paragraphs; {{placeholders}}" }
+        signatory: { type: string, maxLength: 80 }
+        page_size: { type: string, enum: [A4, A5, Letter] }
+        orientation: { type: string, enum: [portrait, landscape] }
+        is_active: { type: boolean }
     Audience:
       type: object
       properties:
