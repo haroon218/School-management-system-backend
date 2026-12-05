@@ -24,7 +24,7 @@ func New(d deps.Deps, numbers Numbers, calendar Calendar, attendance StaffLeave)
 // PublicRoutes: none.
 func (m *Module) PublicRoutes(chi.Router) {}
 
-// Routes mounts /employees, /leave and /my/leave.
+// Routes mounts /employees (+ contracts, documents, exit), /leave and /my/leave.
 func (m *Module) Routes(r chi.Router) {
 	view := auth.Require(httpx.Error, "hr.employee.view")
 	manage := auth.Require(httpx.Error, "hr.employee.manage")
@@ -34,6 +34,18 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(view).Get("/{id}", m.h.get)
 		r.With(manage).Patch("/{id}", m.h.update)
 		r.With(manage).Post("/{id}/status", m.h.setStatus)
+		r.With(view).Get("/{id}/contracts", m.h.contracts)
+		r.With(manage).Post("/{id}/contracts", m.h.saveContract)
+		r.With(manage).Put("/{id}/contracts/{contractId}", m.h.saveContract)
+		r.With(manage).Delete("/{id}/contracts/{contractId}", m.h.deleteContract)
+		r.With(view).Get("/{id}/documents", m.h.documents)
+		r.With(manage).Post("/{id}/documents", m.h.addDocument)
+		r.With(manage).Post("/{id}/documents/{docId}/verify", m.h.verifyDocument)
+		r.With(manage).Delete("/{id}/documents/{docId}", m.h.removeDocument)
+		r.With(view).Get("/{id}/exit", m.h.getExit)
+		r.With(manage).Post("/{id}/exit", m.h.recordExit)
+		r.With(manage).Post("/{id}/exit/settlement", m.h.settleExit)
+		r.With(manage).Delete("/{id}/exit", m.h.undoExit)
 	})
 	anyLeave := auth.Require(httpx.Error, permApply, permApprove, permManage)
 	staffLeave := auth.Require(httpx.Error, permApprove, permManage)

@@ -469,6 +469,13 @@ func (s *Service) SetStatus(ctx context.Context, p *auth.Principal, id uuid.UUID
 		if err != nil {
 			return err
 		}
+		if !leaving {
+			if _, err := q.HrGetExit(ctx, sqlc.HrGetExitParams{TenantID: p.TenantID, EmployeeID: id}); err == nil {
+				return errExitRecorded
+			} else if !database.IsNoRows(err) {
+				return err
+			}
+		}
 		if exit != nil && exit.Before(before.JoiningDate.Time) {
 			return fieldErr("exit_date", "after", "Exit date can't be before the joining date.")
 		}

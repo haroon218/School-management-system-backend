@@ -677,6 +677,19 @@ func (s *Service) ListRequests(ctx context.Context, p *auth.Principal, f LeaveFi
 
 // loadRequest reads a request the caller may see: their own, or (with approve/manage) one in their branches.
 func (s *Service) loadRequest(ctx context.Context, q *sqlc.Queries, p *auth.Principal, id uuid.UUID, lock bool) (LeaveRequest, error) {
+	out, err := fetchRequest(ctx, q, p, id, lock)
+	if err != nil {
+		return LeaveRequest{}, err
+	}
+	staff := (p.Can(permApprove) || p.Can(permManage)) && p.CanAccessBranch(out.BranchID)
+	if !staff && !out.Mine && !out.RequestedByMe {
+		return LeaveRequest{}, errLeaveRequest
+	}
+	return out, nil
+}
+
+// fetchRequest reads a request without access checks (callers check).
+func fetchRequest(ctx context.Context, q *sqlc.Queries, p *auth.Principal, id uuid.UUID, lock bool) (LeaveRequest, error) {
 	if lock {
 		if _, err := q.LeaveLockRequest(ctx, sqlc.LeaveLockRequestParams{TenantID: p.TenantID, ID: id}); database.IsNoRows(err) {
 			return LeaveRequest{}, errLeaveRequest
@@ -690,12 +703,7 @@ func (s *Service) loadRequest(ctx context.Context, q *sqlc.Queries, p *auth.Prin
 	} else if err != nil {
 		return LeaveRequest{}, err
 	}
-	out := requestOut(r, p)
-	staff := (p.Can(permApprove) || p.Can(permManage)) && p.CanAccessBranch(out.BranchID)
-	if !staff && !out.Mine && !out.RequestedByMe {
-		return LeaveRequest{}, errLeaveRequest
-	}
-	return out, nil
+	return requestOut(r, p), nil
 }
 
 // GetRequest returns one request.
@@ -797,17 +805,23 @@ func (s *Service) Cancel(ctx context.Context, p *auth.Principal, id uuid.UUID, m
 		default:
 			return errCantCancel
 		}
-		now := s.clock.Now()
-		approver, note := r.ApproverID, r.DecisionNote
-		if err := q.LeaveDecide(ctx, sqlc.LeaveDecideParams{Status: "cancelled", ApproverID: approver, DecidedAt: &now,
-			DecisionNote: note, TenantID: p.TenantID, ID: id}); err != nil {
-			return err
-		}
-		if out, err = s.loadRequest(ctx, q, p, id, false); err != nil {
-			return err
-		}
-		return s.leaveAudit(ctx, tx, p, "hr.leave.cancel", "leave_request", id, &r.BranchID,
-			map[string]any{"status": r.Status}, map[string]any{"status": out.Status}, m)
+		out, err = s.markCancelled(ctx, tx, q, p, r, m)
+		return err
 	})
 	return out, err
+}
+
+// markCancelled sets a loaded request to cancelled (approved days must already be given back) and audits it.
+func (s *Service) markCancelled(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth.Principal, r LeaveRequest, m audit.Meta) (LeaveRequest, error) {
+	now := s.clock.Now()
+	if err := q.LeaveDecide(ctx, sqlc.LeaveDecideParams{Status: "cancelled", ApproverID: r.ApproverID, DecidedAt: &now,
+		DecisionNote: r.DecisionNote, TenantID: p.TenantID, ID: r.ID}); err != nil {
+		return LeaveRequest{}, err
+	}
+	out, err := fetchRequest(ctx, q, p, r.ID, false)
+	if err != nil {
+		return LeaveRequest{}, err
+	}
+	return out, s.leaveAudit(ctx, tx, p, "hr.leave.cancel", "leave_request", r.ID, &r.BranchID,
+		map[string]any{"status": r.Status}, map[string]any{"status": out.Status}, m)
 }

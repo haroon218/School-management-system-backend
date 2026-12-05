@@ -471,6 +471,52 @@ type Employee struct {
 	DeletedAt        *time.Time  `json:"deleted_at"`
 }
 
+type EmployeeContract struct {
+	ID          uuid.UUID   `json:"id"`
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	EmployeeID  uuid.UUID   `json:"employee_id"`
+	Type        string      `json:"type"`
+	StartDate   pgtype.Date `json:"start_date"`
+	EndDate     pgtype.Date `json:"end_date"`
+	SalaryMinor *int64      `json:"salary_minor"`
+	Terms       *string     `json:"terms"`
+	FileID      *uuid.UUID  `json:"file_id"`
+	CreatedBy   *uuid.UUID  `json:"created_by"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
+type EmployeeDocument struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	EmployeeID uuid.UUID  `json:"employee_id"`
+	Type       string     `json:"type"`
+	FileID     uuid.UUID  `json:"file_id"`
+	VerifiedBy *uuid.UUID `json:"verified_by"`
+	VerifiedAt *time.Time `json:"verified_at"`
+	CreatedBy  *uuid.UUID `json:"created_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
+type EmployeeExit struct {
+	ID               uuid.UUID   `json:"id"`
+	TenantID         uuid.UUID   `json:"tenant_id"`
+	EmployeeID       uuid.UUID   `json:"employee_id"`
+	Kind             string      `json:"kind"`
+	NoticeDate       pgtype.Date `json:"notice_date"`
+	LastWorkingDay   pgtype.Date `json:"last_working_day"`
+	Reason           *string     `json:"reason"`
+	PreviousStatus   string      `json:"previous_status"`
+	SettlementStatus string      `json:"settlement_status"`
+	SettlementNote   *string     `json:"settlement_note"`
+	SettledBy        *uuid.UUID  `json:"settled_by"`
+	SettledAt        *time.Time  `json:"settled_at"`
+	RecordedBy       *uuid.UUID  `json:"recorded_by"`
+	CreatedAt        time.Time   `json:"created_at"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+}
+
 type EnquiryFollowup struct {
 	ID        uuid.UUID  `json:"id"`
 	TenantID  uuid.UUID  `json:"tenant_id"`

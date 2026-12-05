@@ -325,7 +325,7 @@ type Querier interface {
 	// M07 Fees & Billing.
 	// ── Lookups in other modules' tables (read-only, D022) ─────────────────
 	FeesYear(ctx context.Context, arg FeesYearParams) (FeesYearRow, error)
-	// A file attached to a student or applicant document or a notice, or used as the school logo, can't be deleted from here.
+	// A file attached to a student, applicant or employee document, a contract or a notice, or used as the school logo, can't be deleted from here.
 	FileReferenced(ctx context.Context, arg FileReferencedParams) (bool, error)
 	FinishImportStep(ctx context.Context, arg FinishImportStepParams) error
 	FinishInvoiceBatch(ctx context.Context, arg FinishInvoiceBatchParams) error
@@ -384,7 +384,36 @@ type Querier interface {
 	HRDesignation(ctx context.Context, arg HRDesignationParams) (bool, error)
 	// Lookups used to validate references (read-only into M01/M02).
 	HRMembershipExists(ctx context.Context, arg HRMembershipExistsParams) (bool, error)
+	// Another contract of the employee whose dates meet [from, to] (to NULL = open-ended).
+	HrContractOverlaps(ctx context.Context, arg HrContractOverlapsParams) (bool, error)
+	// The type of the contract running on a date, if any.
+	HrCurrentContractType(ctx context.Context, arg HrCurrentContractTypeParams) (string, error)
+	HrDeleteContract(ctx context.Context, arg HrDeleteContractParams) error
+	HrDeleteDocument(ctx context.Context, arg HrDeleteDocumentParams) error
+	HrDeleteExit(ctx context.Context, arg HrDeleteExitParams) error
+	// A ready employee_document file that no document or contract uses yet (except the given contract).
+	HrDocumentFileOK(ctx context.Context, arg HrDocumentFileOKParams) (bool, error)
+	HrEndContract(ctx context.Context, arg HrEndContractParams) error
+	// On exit: contracts still running after the last working day end on it.
+	HrEndOpenContracts(ctx context.Context, arg HrEndOpenContractsParams) error
+	HrGetContract(ctx context.Context, arg HrGetContractParams) (EmployeeContract, error)
+	HrGetDocument(ctx context.Context, arg HrGetDocumentParams) (EmployeeDocument, error)
+	HrGetExit(ctx context.Context, arg HrGetExitParams) (HrGetExitRow, error)
+	HrInsertContract(ctx context.Context, arg HrInsertContractParams) error
+	HrInsertDocument(ctx context.Context, arg HrInsertDocumentParams) error
+	HrInsertExit(ctx context.Context, arg HrInsertExitParams) error
+	// Pending or approved leave that starts after a date (cancelled when someone leaves).
+	HrLeaveAfter(ctx context.Context, arg HrLeaveAfterParams) ([]uuid.UUID, error)
+	// M06 staff records (3.2, D048): contracts, documents, exits.
+	HrListContracts(ctx context.Context, arg HrListContractsParams) ([]HrListContractsRow, error)
+	HrListDocuments(ctx context.Context, arg HrListDocumentsParams) ([]HrListDocumentsRow, error)
+	// The open-ended contract that starts before a date (closed when a newer contract is added).
+	HrOpenContractBefore(ctx context.Context, arg HrOpenContractBeforeParams) (HrOpenContractBeforeRow, error)
+	HrSetEmploymentType(ctx context.Context, arg HrSetEmploymentTypeParams) error
+	HrSettleExit(ctx context.Context, arg HrSettleExitParams) error
 	HrTenantZone(ctx context.Context, tenantID uuid.UUID) (string, error)
+	HrUpdateContract(ctx context.Context, arg HrUpdateContractParams) error
+	HrVerifyDocument(ctx context.Context, arg HrVerifyDocumentParams) error
 	IamSystemRoleID(ctx context.Context, arg IamSystemRoleIDParams) (uuid.UUID, error)
 	ImportClasses(ctx context.Context, arg ImportClassesParams) ([]ImportClassesRow, error)
 	ImportGuardiansByPhone(ctx context.Context, arg ImportGuardiansByPhoneParams) ([]ImportGuardiansByPhoneRow, error)

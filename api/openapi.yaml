@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.26.0
+  version: 0.27.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1041,6 +1041,135 @@ paths:
                 exit_date: { type: string, format: date }
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Employee" } } } } } }
+  /api/v1/employees/{id}/contracts:
+    get:
+      tags: [hr]
+      summary: Contract history, newest first (hr.employee.view); salary_minor is null without hr.employee.manage
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Contract" } } } } } } }
+    post:
+      tags: [hr]
+      summary: Add a contract (hr.employee.manage). An open-ended contract that started earlier ends the day before; the employee's employment_type follows today's contract.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ContractInput" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Contract" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }  # contract_overlap
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/employees/{id}/contracts/{contractId}:
+    put:
+      tags: [hr]
+      summary: Replace a contract (hr.employee.manage)
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: contractId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ContractInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Contract" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [hr]
+      summary: Delete a contract entered by mistake (hr.employee.manage)
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: contractId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted }
+  /api/v1/employees/{id}/documents:
+    get:
+      tags: [hr]
+      summary: Employee documents, oldest first (hr.employee.view)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/EmployeeDocument" } } } } } } }
+    post:
+      tags: [hr]
+      summary: Attach an uploaded file (owner type employee_document, completed, unused) (hr.employee.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, file_id]
+              properties:
+                type: { type: string, enum: [national_id, cv, degree, experience_letter, appointment_letter, contract, medical, police_verification, photo, other] }
+                file_id: { type: string, format: uuid }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/EmployeeDocument" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }  # file_id not_ready
+  /api/v1/employees/{id}/documents/{docId}/verify:
+    post:
+      tags: [hr]
+      summary: Mark the original as checked; the first verification stands (hr.employee.manage)
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: docId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/EmployeeDocument" } } } } } }
+  /api/v1/employees/{id}/documents/{docId}:
+    delete:
+      tags: [hr]
+      summary: Detach a document; the file can then be deleted via /files (hr.employee.manage)
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: docId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Removed }
+  /api/v1/employees/{id}/exit:
+    get:
+      tags: [hr]
+      summary: The recorded exit (hr.employee.view); 404 when none
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/EmployeeExit" } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [hr]
+      summary: Record an exit (hr.employee.manage). Status becomes resigned (terminated for a termination), exit_date the last working day; running contracts end on it; leave starting after it is cancelled and approved days go back.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, last_working_day]
+              properties:
+                kind: { type: string, enum: [resignation, termination, retirement, contract_end, death, other] }
+                notice_date: { type: string, format: date }
+                last_working_day: { type: string, format: date }
+                reason: { type: string, maxLength: 2000 }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/EmployeeExit" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }  # already_exited
+        "422": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [hr]
+      summary: Undo an exit while the settlement is pending (hr.employee.manage); the previous status returns, ended contracts and cancelled leave stay
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Employee" } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }  # exit_settled
+  /api/v1/employees/{id}/exit/settlement:
+    post:
+      tags: [hr]
+      summary: Set the final settlement state (hr.employee.manage); payroll (3.4) will compute the amount
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [pending, settled, waived] }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/EmployeeExit" } } } } } }
   /api/v1/leave/types:
     get:
       tags: [hr]
@@ -4521,6 +4650,56 @@ components:
         user_id: { type: [string, "null"], format: uuid }
         photo_file_id: { type: [string, "null"], format: uuid }
         created_at: { type: string, format: date-time }
+    Contract:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [permanent, contract, visiting, probation] }
+        start_date: { type: string, format: date }
+        end_date: { type: [string, "null"], format: date }
+        salary_minor: { type: [integer, "null"], description: Monthly gross reference; null without hr.employee.manage }
+        terms: { type: [string, "null"] }
+        file_id: { type: [string, "null"], format: uuid }
+        file_name: { type: string }
+        is_current: { type: boolean }
+        created_at: { type: string, format: date-time }
+    ContractInput:
+      type: object
+      required: [type, start_date]
+      properties:
+        type: { type: string, enum: [permanent, contract, visiting, probation] }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        salary_minor: { type: integer, minimum: 0 }
+        terms: { type: string, maxLength: 4000 }
+        file_id: { type: string, format: uuid, description: A completed employee_document upload }
+    EmployeeDocument:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string }
+        file_id: { type: string, format: uuid }
+        file_name: { type: string }
+        mime: { type: string }
+        size_bytes: { type: integer }
+        verified_by: { type: [string, "null"], format: uuid }
+        verified_by_name: { type: string }
+        verified_at: { type: [string, "null"], format: date-time }
+        created_at: { type: string, format: date-time }
+    EmployeeExit:
+      type: object
+      properties:
+        kind: { type: string, enum: [resignation, termination, retirement, contract_end, death, other] }
+        notice_date: { type: [string, "null"], format: date }
+        last_working_day: { type: string, format: date }
+        reason: { type: [string, "null"] }
+        settlement_status: { type: string, enum: [pending, settled, waived] }
+        settlement_note: { type: [string, "null"] }
+        settled_by_name: { type: string }
+        settled_at: { type: [string, "null"], format: date-time }
+        recorded_by_name: { type: string }
+        created_at: { type: string, format: date-time }
+        leave_cancelled: { type: integer, description: POST only - leave requests after the last day that were cancelled }
     LeaveDays: { type: number, multipleOf: 0.5, minimum: 0, description: Days in half-day steps }
     LeaveType:
       type: object
