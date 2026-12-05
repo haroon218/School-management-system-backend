@@ -649,6 +649,34 @@ type Querier interface {
 	PayUpdateStructure(ctx context.Context, arg PayUpdateStructureParams) error
 	PaymentByIdempotencyKey(ctx context.Context, arg PaymentByIdempotencyKeyParams) (uuid.UUID, error)
 	PaymentCreditForUpdate(ctx context.Context, arg PaymentCreditForUpdateParams) (PaymentCreditForUpdateRow, error)
+	PrAbsences(ctx context.Context, arg PrAbsencesParams) ([]PrAbsencesRow, error)
+	// Payroll runs and payslips (3.4, D050).
+	PrAccount(ctx context.Context, arg PrAccountParams) (EmployeePayAccount, error)
+	PrDeletePayslips(ctx context.Context, arg PrDeletePayslipsParams) error
+	PrDeleteRun(ctx context.Context, arg PrDeleteRunParams) error
+	PrGetRun(ctx context.Context, arg PrGetRunParams) (PrGetRunRow, error)
+	PrHeader(ctx context.Context, arg PrHeaderParams) (PrHeaderRow, error)
+	PrInsertPayslip(ctx context.Context, arg PrInsertPayslipParams) error
+	PrInsertRun(ctx context.Context, arg PrInsertRunParams) error
+	PrListRuns(ctx context.Context, arg PrListRunsParams) ([]PrListRunsRow, error)
+	PrLockRun(ctx context.Context, arg PrLockRunParams) (PayrollRun, error)
+	PrMarkNotified(ctx context.Context, arg PrMarkNotifiedParams) error
+	PrMyEmployee(ctx context.Context, arg PrMyEmployeeParams) (uuid.UUID, error)
+	// A staff login's payslips from approved, paid or locked runs.
+	PrMyPayslips(ctx context.Context, arg PrMyPayslipsParams) ([]PrMyPayslipsRow, error)
+	PrPayslip(ctx context.Context, arg PrPayslipParams) (PrPayslipRow, error)
+	PrPayslips(ctx context.Context, arg PrPayslipsParams) ([]PrPayslipsRow, error)
+	PrReopen(ctx context.Context, arg PrReopenParams) error
+	// Branch staff employed at any point in [period_start, period_end], with their pay account and login email.
+	PrRunEmployees(ctx context.Context, arg PrRunEmployeesParams) ([]PrRunEmployeesRow, error)
+	PrSalariesInRange(ctx context.Context, arg PrSalariesInRangeParams) ([]PrSalariesInRangeRow, error)
+	PrSetApproved(ctx context.Context, arg PrSetApprovedParams) error
+	PrSetComputed(ctx context.Context, arg PrSetComputedParams) error
+	PrSetLocked(ctx context.Context, arg PrSetLockedParams) error
+	PrSetPaid(ctx context.Context, arg PrSetPaidParams) error
+	// Approved leave of unpaid types overlapping the period.
+	PrUnpaidLeave(ctx context.Context, arg PrUnpaidLeaveParams) ([]PrUnpaidLeaveRow, error)
+	PrUpsertAccount(ctx context.Context, arg PrUpsertAccountParams) error
 	// Classes of a branch in promotion order, with how many students are still active in the from-year and how
 	// many of those already have a place in the to-year.
 	PromoClasses(ctx context.Context, arg PromoClassesParams) ([]PromoClassesRow, error)

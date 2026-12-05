@@ -297,6 +297,34 @@ type ContactAlert struct {
 	Vars               map[string]string
 }
 
+// UserAlert is an event for a staff login (in-app plus email).
+type UserAlert struct {
+	UserID      uuid.UUID
+	Name, Email string
+	Ref         string // de-duplicates per user
+	Link        string
+	Vars        map[string]string // recipient.name is filled in
+}
+
+// NotifyUsers sends event to each user in-app and by email, inside the caller's transaction.
+func (s *Service) NotifyUsers(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, event string, alerts []UserAlert) error {
+	if len(alerts) == 0 {
+		return nil
+	}
+	q := sqlc.New(tx)
+	tpls, err := s.templates(ctx, q, tenantID)
+	if err != nil {
+		return err
+	}
+	msgs := make([]message, 0, len(alerts))
+	for _, a := range alerts {
+		msgs = append(msgs, message{Event: event, Ref: a.Ref, Link: a.Link, Vars: a.Vars, Channels: []string{ChannelEmail},
+			Contacts: []contact{{UserID: a.UserID, Name: a.Name, Email: a.Email, NameVar: "recipient.name"}}})
+	}
+	_, err = s.send(ctx, tx, q, tenantID, tpls, msgs)
+	return err
+}
+
 // NotifyContacts sends event to each contact by email / SMS, inside the caller's transaction.
 func (s *Service) NotifyContacts(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, event string, alerts []ContactAlert) error {
 	if len(alerts) == 0 {

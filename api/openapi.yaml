@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.28.0
+  version: 0.29.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1272,6 +1272,155 @@ paths:
         - { name: revisionId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/EmployeeSalary" } } } } } }
+  /api/v1/payroll/employees/{id}/account:
+    get:
+      tags: [payroll]
+      summary: How an employee is paid (payroll.salary.view); cash when nothing is recorded
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Account, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayAccount" } } } } } }
+    put:
+      tags: [payroll]
+      summary: Set how an employee is paid (payroll.salary.manage); bank needs bank_name and account_number
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PayAccount" } } } }
+      responses:
+        "200": { description: Saved, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayAccount" } } } } } }
+  /api/v1/payroll/runs:
+    get:
+      tags: [payroll]
+      summary: A year's payroll runs for the visible branches (any payroll.run.* permission)
+      parameters:
+        - { name: year, in: query, schema: { type: integer } }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Runs, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/PayrollRunSummary" } } } } } } }
+    post:
+      tags: [payroll]
+      summary: Create and compute a branch's run for a month (payroll.run.manage); 409 run_exists, 422 future_period
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch_id, period]
+              properties:
+                branch_id: { type: string, format: uuid }
+                period: { type: string, pattern: "^\\d{4}-\\d{2}$", example: "2026-03" }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollRun" } } } } } }
+  /api/v1/payroll/runs/{id}:
+    get:
+      tags: [payroll]
+      summary: A run with its payslips and skipped staff
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Run, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollRun" } } } } } }
+    delete:
+      tags: [payroll]
+      summary: Delete a draft or computed run (payroll.run.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+  /api/v1/payroll/runs/{id}/compute:
+    post:
+      tags: [payroll]
+      summary: Recompute a draft or computed run, replacing its payslips (payroll.run.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Run, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollRun" } } } } } }
+  /api/v1/payroll/runs/{id}/approve:
+    post:
+      tags: [payroll]
+      summary: Approve a computed run (payroll.run.approve); 422 empty_run
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Run, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollRun" } } } } } }
+  /api/v1/payroll/runs/{id}/reopen:
+    post:
+      tags: [payroll]
+      summary: Take an approved run back to computed (payroll.run.approve)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Run, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollRun" } } } } } }
+  /api/v1/payroll/runs/{id}/pay:
+    post:
+      tags: [payroll]
+      summary: Mark an approved run paid and notify staff (payroll.run.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paid_on]
+              properties:
+                paid_on: { type: string, format: date }
+                reference: { type: string, maxLength: 120 }
+      responses:
+        "200": { description: Run, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollRun" } } } } } }
+  /api/v1/payroll/runs/{id}/lock:
+    post:
+      tags: [payroll]
+      summary: Lock a paid run (payroll.run.approve)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Run, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollRun" } } } } } }
+  /api/v1/payroll/runs/{id}/bank-file.csv:
+    get:
+      tags: [payroll]
+      summary: CSV of bank transfers for an approved, paid or locked run (payroll.run.manage); 409 not_approved
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: CSV, content: { text/csv: { schema: { type: string } } } }
+  /api/v1/payroll/runs/{id}/payslips.pdf:
+    get:
+      tags: [payroll]
+      summary: Every payslip of a run as one PDF, a page each (503 pdf_unavailable without Gotenberg)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+  /api/v1/payroll/runs/{id}/payslips/{payslipId}:
+    get:
+      tags: [payroll]
+      summary: One payslip of a run
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: payslipId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Payslip, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Payslip" } } } } } }
+  /api/v1/payroll/runs/{id}/payslips/{payslipId}/pdf:
+    get:
+      tags: [payroll]
+      summary: One payslip as PDF
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: payslipId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+  /api/v1/my/payslips:
+    get:
+      tags: [payroll]
+      summary: The caller's payslips from approved, paid or locked runs (payroll.payslip.own)
+      responses:
+        "200": { description: Payslips, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/MyPayslip" } } } } } } }
+  /api/v1/my/payslips/{id}:
+    get:
+      tags: [payroll]
+      summary: One of the caller's payslips
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: Payslip, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Payslip" } } } } } }
+  /api/v1/my/payslips/{id}/pdf:
+    get:
+      tags: [payroll]
+      summary: One of the caller's payslips as PDF
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
   /api/v1/leave/types:
     get:
       tags: [hr]
@@ -4892,6 +5041,92 @@ components:
         employee_code: { type: string }
         current: { allOf: [{ $ref: "#/components/schemas/SalaryRevision" }], nullable: true }
         history: { type: array, items: { $ref: "#/components/schemas/SalaryRevision" } }
+    PayAccount:
+      type: object
+      required: [pay_mode]
+      properties:
+        pay_mode: { type: string, enum: [bank, cash, cheque] }
+        bank_name: { type: string, nullable: true, maxLength: 80 }
+        account_title: { type: string, nullable: true, maxLength: 120 }
+        account_number: { type: string, nullable: true, maxLength: 40 }
+    PayrollRunSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        branch_name: { type: string }
+        period: { type: string, example: "2026-03" }
+        status: { type: string, enum: [draft, computed, approved, paid, locked] }
+        employees: { type: integer }
+        gross_minor: { type: integer, format: int64 }
+        deductions_minor: { type: integer, format: int64 }
+        net_minor: { type: integer, format: int64 }
+        skipped_count: { type: integer }
+        paid_on: { type: string, format: date, nullable: true }
+    PayslipRow:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        employee_id: { type: string, format: uuid }
+        employee_name: { type: string }
+        employee_code: { type: string }
+        designation_name: { type: string }
+        payable_days: { type: number, multipleOf: 0.5 }
+        unpaid_leave_days: { type: number, multipleOf: 0.5 }
+        absent_days: { type: number, multipleOf: 0.5 }
+        gross_minor: { type: integer, format: int64 }
+        deductions_minor: { type: integer, format: int64 }
+        net_minor: { type: integer, format: int64 }
+        pay_mode: { type: string, enum: [bank, cash, cheque] }
+    PayrollRun:
+      allOf:
+        - $ref: "#/components/schemas/PayrollRunSummary"
+        - type: object
+          properties:
+            skipped:
+              type: array
+              items:
+                type: object
+                properties:
+                  employee_id: { type: string, format: uuid }
+                  employee_name: { type: string }
+                  employee_code: { type: string }
+                  reason: { type: string, enum: [no_salary] }
+            note: { type: string, nullable: true }
+            computed_at: { type: string, format: date-time, nullable: true }
+            computed_by_name: { type: string }
+            approved_at: { type: string, format: date-time, nullable: true }
+            approved_by_name: { type: string }
+            payment_ref: { type: string, nullable: true }
+            paid_by_name: { type: string }
+            locked_at: { type: string, format: date-time, nullable: true }
+            payslips: { type: array, items: { $ref: "#/components/schemas/PayslipRow" } }
+    Payslip:
+      allOf:
+        - $ref: "#/components/schemas/PayslipRow"
+        - type: object
+          properties:
+            payroll_run_id: { type: string, format: uuid }
+            period: { type: string }
+            run_status: { type: string }
+            branch_name: { type: string }
+            days_in_month: { type: integer }
+            lines: { type: array, items: { $ref: "#/components/schemas/SalaryLine" }, description: "Synthetic UNPAID / ABSENT deduction lines have a nil component_id" }
+            bank_name: { type: string, nullable: true }
+            account_title: { type: string, nullable: true }
+            account_number: { type: string, nullable: true }
+            paid_on: { type: string, format: date, nullable: true }
+    MyPayslip:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        period: { type: string }
+        run_status: { type: string }
+        paid_on: { type: string, format: date, nullable: true }
+        branch_name: { type: string }
+        gross_minor: { type: integer, format: int64 }
+        deductions_minor: { type: integer, format: int64 }
+        net_minor: { type: integer, format: int64 }
     SalaryRegister:
       type: object
       properties:

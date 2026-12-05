@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Payslips</title>
+<style>
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 10.5pt/1.45 "Helvetica Neue", Arial, sans-serif; color: #1f2933; }
+  .slip { page-break-after: always; break-after: page; }
+  .slip:last-child { page-break-after: auto; break-after: auto; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #1f2933; padding-bottom: 6px; margin-bottom: 12px; }
+  header h1 { margin: 0; font-size: 17pt; }
+  header .sub { color: #52606d; font-size: 9pt; }
+  header .title { text-align: right; }
+  header .title b { display: block; font-size: 13pt; }
+  .draft { display: inline-block; margin-top: 4px; padding: 1px 8px; border: 1px solid #b44d12; color: #b44d12; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .08em; }
+  dl.who { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 16px; margin: 0 0 12px; }
+  dl.who div { display: flex; flex-direction: column; }
+  dt { color: #52606d; font-size: 8.5pt; }
+  dd { margin: 0; font-weight: 600; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #cbd2d9; padding: 4px 6px; }
+  th { background: #f0f4f8; font-weight: 600; text-align: left; font-size: 9pt; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tfoot td { font-weight: 700; background: #f8fafc; }
+  .net { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; border: 2px solid #1f2933; padding: 8px 12px; }
+  .net b { font-size: 15pt; font-variant-numeric: tabular-nums; }
+  .foot { margin-top: 16px; color: #52606d; font-size: 8.5pt; }
+</style>
+</head>
+<body>
+{{$d := .}}{{range .Slips}}<section class="slip">
+  <header>
+    <div>
+      <h1>{{$d.School}}</h1>
+      <div class="sub">{{$d.Branch}}{{if $d.Phone}} · {{$d.Phone}}{{end}}</div>
+    </div>
+    <div class="title">
+      <b>Payslip · {{$d.Period}}</b>
+      {{if or (eq $d.Status "draft") (eq $d.Status "computed")}}<span class="draft">Draft</span>{{end}}
+    </div>
+  </header>
+  <dl class="who">
+    <div><dt>Employee</dt><dd>{{.EmployeeName}}</dd></div>
+    <div><dt>Employee code</dt><dd>{{.EmployeeCode}}</dd></div>
+    <div><dt>Designation</dt><dd>{{if .DesignationName}}{{.DesignationName}}{{else}}—{{end}}</dd></div>
+    <div><dt>Paid days</dt><dd>{{days .PayableDays}} of {{.DaysInMonth}}</dd></div>
+    <div><dt>Unpaid leave</dt><dd>{{days .UnpaidLeaveDays}} days</dd></div>
+    <div><dt>Absences</dt><dd>{{days .AbsentDays}} days</dd></div>
+    <div><dt>Payment</dt><dd>{{mode .PayMode}}{{if .BankName}} · {{.BankName}}{{end}}</dd></div>
+    {{if .AccountNumber}}<div><dt>Account</dt><dd>{{.AccountNumber}}</dd></div>{{end}}
+    {{if $d.PaidOn}}<div><dt>Paid on</dt><dd>{{$d.PaidOn}}</dd></div>{{end}}
+  </dl>
+  <div class="cols">
+    <table>
+      <thead><tr><th>Earnings</th><th class="n">Amount</th></tr></thead>
+      <tbody>{{range earnings .Lines}}<tr><td>{{.Name}}</td><td class="n">{{money $d.Currency .AmountMinor}}</td></tr>{{end}}</tbody>
+      <tfoot><tr><td>Gross</td><td class="n">{{money $d.Currency .GrossMinor}}</td></tr></tfoot>
+    </table>
+    <table>
+      <thead><tr><th>Deductions</th><th class="n">Amount</th></tr></thead>
+      <tbody>{{range deductions .Lines}}<tr><td>{{.Name}}</td><td class="n">{{money $d.Currency .AmountMinor}}</td></tr>{{else}}<tr><td colspan="2">None</td></tr>{{end}}</tbody>
+      <tfoot><tr><td>Total deductions</td><td class="n">{{money $d.Currency .DeductionsMinor}}</td></tr></tfoot>
+    </table>
+  </div>
+  <div class="net"><span>Net pay</span><b>{{money $d.Currency .NetMinor}}</b></div>
+  <p class="foot">This is a computer-generated payslip and needs no signature.</p>
+</section>
+{{end}}</body>
+</html>

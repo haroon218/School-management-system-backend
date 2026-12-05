@@ -517,6 +517,18 @@ type EmployeeExit struct {
 	UpdatedAt        time.Time   `json:"updated_at"`
 }
 
+type EmployeePayAccount struct {
+	ID            uuid.UUID `json:"id"`
+	TenantID      uuid.UUID `json:"tenant_id"`
+	EmployeeID    uuid.UUID `json:"employee_id"`
+	PayMode       string    `json:"pay_mode"`
+	BankName      *string   `json:"bank_name"`
+	AccountTitle  *string   `json:"account_title"`
+	AccountNumber *string   `json:"account_number"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
 type EmployeeSalary struct {
 	ID                uuid.UUID   `json:"id"`
 	TenantID          uuid.UUID   `json:"tenant_id"`
@@ -1092,6 +1104,56 @@ type PaymentAllocation struct {
 	AmountMinor int64     `json:"amount_minor"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type PayrollRun struct {
+	ID              uuid.UUID   `json:"id"`
+	TenantID        uuid.UUID   `json:"tenant_id"`
+	BranchID        uuid.UUID   `json:"branch_id"`
+	Period          pgtype.Date `json:"period"`
+	Status          string      `json:"status"`
+	Employees       int32       `json:"employees"`
+	GrossMinor      int64       `json:"gross_minor"`
+	DeductionsMinor int64       `json:"deductions_minor"`
+	NetMinor        int64       `json:"net_minor"`
+	Skipped         []byte      `json:"skipped"`
+	Note            *string     `json:"note"`
+	CreatedBy       *uuid.UUID  `json:"created_by"`
+	ComputedAt      *time.Time  `json:"computed_at"`
+	ComputedBy      *uuid.UUID  `json:"computed_by"`
+	ApprovedAt      *time.Time  `json:"approved_at"`
+	ApprovedBy      *uuid.UUID  `json:"approved_by"`
+	PaidOn          pgtype.Date `json:"paid_on"`
+	PaymentRef      *string     `json:"payment_ref"`
+	PaidBy          *uuid.UUID  `json:"paid_by"`
+	LockedAt        *time.Time  `json:"locked_at"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+}
+
+type Payslip struct {
+	ID              uuid.UUID      `json:"id"`
+	TenantID        uuid.UUID      `json:"tenant_id"`
+	PayrollRunID    uuid.UUID      `json:"payroll_run_id"`
+	EmployeeID      uuid.UUID      `json:"employee_id"`
+	EmployeeName    string         `json:"employee_name"`
+	EmployeeCode    string         `json:"employee_code"`
+	DesignationName string         `json:"designation_name"`
+	DaysInMonth     int16          `json:"days_in_month"`
+	PayableDays     pgtype.Numeric `json:"payable_days"`
+	UnpaidLeaveDays pgtype.Numeric `json:"unpaid_leave_days"`
+	AbsentDays      pgtype.Numeric `json:"absent_days"`
+	Lines           []byte         `json:"lines"`
+	GrossMinor      int64          `json:"gross_minor"`
+	DeductionsMinor int64          `json:"deductions_minor"`
+	NetMinor        int64          `json:"net_minor"`
+	PayMode         string         `json:"pay_mode"`
+	BankName        *string        `json:"bank_name"`
+	AccountTitle    *string        `json:"account_title"`
+	AccountNumber   *string        `json:"account_number"`
+	NotifiedAt      *time.Time     `json:"notified_at"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
 }
 
 type Period struct {

@@ -13,6 +13,10 @@ const (
 	permSetup        = "payroll.setup.manage"
 	permSalaryView   = "payroll.salary.view"
 	permSalaryManage = "payroll.salary.manage"
+	permRunView      = "payroll.run.view"
+	permRunManage    = "payroll.run.manage"
+	permRunApprove   = "payroll.run.approve"
+	permPayslipOwn   = "payroll.payslip.own"
 )
 
 // Module wires payroll.
@@ -21,16 +25,16 @@ type Module struct {
 	h       *handler
 }
 
-// New builds the module.
-func New(d deps.Deps) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock}
+// New builds the module. calendar comes from School Setup and notify from Communication (adapted in internal/app).
+func New(d deps.Deps, calendar Calendar, notify Notifier) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, pdf: d.PDF, calendar: calendar, notify: notify}
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 
 // PublicRoutes: none.
 func (m *Module) PublicRoutes(chi.Router) {}
 
-// Routes mounts /payroll.
+// Routes mounts /payroll and /my/payslips.
 func (m *Module) Routes(r chi.Router) {
 	anyPay := auth.Require(httpx.Error, permSetup, permSalaryView, permSalaryManage)
 	setup := auth.Require(httpx.Error, permSetup)
@@ -48,5 +52,28 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(view).Get("/employees/{id}/salary", m.h.salary)
 		r.With(manage).Post("/employees/{id}/salary", m.h.revise)
 		r.With(manage).Delete("/employees/{id}/salary/{revisionId}", m.h.deleteRevision)
+		r.With(view).Get("/employees/{id}/account", m.h.account)
+		r.With(manage).Put("/employees/{id}/account", m.h.setAccount)
+
+		runView := auth.Require(httpx.Error, permRunView, permRunManage, permRunApprove)
+		runManage := auth.Require(httpx.Error, permRunManage)
+		runApprove := auth.Require(httpx.Error, permRunApprove)
+		r.With(runView).Get("/runs", m.h.runs)
+		r.With(runManage).Post("/runs", m.h.createRun)
+		r.With(runView).Get("/runs/{id}", m.h.getRun)
+		r.With(runManage).Delete("/runs/{id}", m.h.deleteRun)
+		r.With(runManage).Post("/runs/{id}/compute", m.h.recompute)
+		r.With(runApprove).Post("/runs/{id}/approve", m.h.transition("approve"))
+		r.With(runApprove).Post("/runs/{id}/reopen", m.h.transition("reopen"))
+		r.With(runManage).Post("/runs/{id}/pay", m.h.pay)
+		r.With(runApprove).Post("/runs/{id}/lock", m.h.transition("lock"))
+		r.With(runManage).Get("/runs/{id}/bank-file.csv", m.h.bankFile)
+		r.With(runView).Get("/runs/{id}/payslips.pdf", m.h.runPayslipsPDF)
+		r.With(runView).Get("/runs/{id}/payslips/{payslipId}", m.h.runPayslip)
+		r.With(runView).Get("/runs/{id}/payslips/{payslipId}/pdf", m.h.runPayslipPDF)
 	})
+	own := auth.Require(httpx.Error, permPayslipOwn)
+	r.With(own).Get("/my/payslips", m.h.myPayslips)
+	r.With(own).Get("/my/payslips/{id}", m.h.myPayslip)
+	r.With(own).Get("/my/payslips/{id}/pdf", m.h.myPayslipPDF)
 }

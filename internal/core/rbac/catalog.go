@@ -112,4 +112,9 @@ var Catalog = []Def{
 	{Code: "payroll.setup.manage", Module: "payroll", Description: "Manage salary components and salary structures"},
 	{Code: "payroll.salary.view", Module: "payroll", Description: "View staff salaries and their revision history"},
 	{Code: "payroll.salary.manage", Module: "payroll", Description: "Assign and revise staff salaries"},
+	// M13 Payroll runs (3.4)
+	{Code: "payroll.run.view", Module: "payroll", Description: "View payroll runs and payslips"},
+	{Code: "payroll.run.manage", Module: "payroll", Description: "Create and compute payroll runs, mark them paid, download bank files"},
+	{Code: "payroll.run.approve", Module: "payroll", Description: "Approve or reopen computed payroll runs"},
+	{Code: "payroll.payslip.own", Module: "payroll", Description: "See and download your own payslips"},
 }

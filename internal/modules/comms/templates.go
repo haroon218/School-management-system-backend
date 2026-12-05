@@ -27,6 +27,7 @@ const (
 	EventAdmAccepted      = "admissions.accepted"
 	EventAdmWaitlisted    = "admissions.waitlisted"
 	EventAdmRejected      = "admissions.rejected"
+	EventPayslip          = "payroll.payslip"
 )
 
 // Channels a template can be written for. in_app goes to the inbox; the rest go through the outbox.
@@ -70,6 +71,8 @@ var Events = []EventDef{
 		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name", "decision.note"}},
 	{EventAdmRejected, "Application not successful", "Sent to the applicant's guardian when the application is rejected.",
 		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name", "decision.note"}},
+	{EventPayslip, "Payslip ready", "Sent to staff with a login when their month's payroll is marked paid.",
+		[]string{"school.name", "recipient.name", "payslip.period", "payslip.net", "payslip.paid_on"}},
 }
 
 // Template is one event × channel message, either built in or the school's own version.
@@ -123,6 +126,11 @@ var defaults = []Template{
 		Body: "{{school.name}}: {{fees.amount}} for {{student.name}} is overdue since {{fees.due_date}}. Please pay or contact the office."},
 
 	{EventKey: EventMessage, Channel: ChannelInApp, Subject: "{{sender.name}} · {{student.name}}", Body: "{{message.excerpt}}"},
+	{EventKey: EventPayslip, Channel: ChannelInApp, Subject: "Payslip for {{payslip.period}}",
+		Body: "Your salary of {{payslip.net}} was paid on {{payslip.paid_on}}. Open the payslip to download it."},
+	{EventKey: EventPayslip, Channel: ChannelEmail, Subject: "{{school.name}}: payslip for {{payslip.period}}",
+		Body: "Dear {{recipient.name}},\n\nYour salary for {{payslip.period}} ({{payslip.net}} net) was paid on {{payslip.paid_on}}. " +
+			"Sign in to the school portal to see and download your payslip.\n\n— {{school.name}}"},
 
 	{EventKey: EventAdmReceived, Channel: ChannelEmail, Subject: "{{school.name}}: application {{application.number}} received",
 		Body: "Dear {{guardian.name}},\n\nThank you for applying for {{applicant.name}} to {{class.name}} at {{branch.name}} " +

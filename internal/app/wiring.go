@@ -18,6 +18,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/modules/files"
 	"github.com/haroon218/school-management-system-backend/internal/modules/hr"
 	"github.com/haroon218/school-management-system-backend/internal/modules/iam"
+	"github.com/haroon218/school-management-system-backend/internal/modules/payroll"
 	"github.com/haroon218/school-management-system-backend/internal/modules/platform"
 	"github.com/haroon218/school-management-system-backend/internal/modules/school"
 	"github.com/haroon218/school-management-system-backend/internal/modules/students"
@@ -74,7 +75,18 @@ var (
 	_ timetable.Calendar  = calendarAdapter{}
 	_ hr.Calendar         = calendarAdapter{}
 	_ hr.StaffLeave       = (*attendance.Service)(nil)
+	_ payroll.Calendar    = calendarAdapter{}
+	_ payroll.Notifier    = notifyAdapter{}
 )
+
+// PayslipsReady tells staff logins their payslips are ready (in-app + email).
+func (a notifyAdapter) PayslipsReady(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, notices []payroll.PayslipNotice) error {
+	alerts := make([]comms.UserAlert, len(notices))
+	for i, n := range notices {
+		alerts[i] = comms.UserAlert{UserID: n.UserID, Name: n.Name, Email: n.Email, Ref: n.Ref, Link: "/payroll/my", Vars: n.Vars}
+	}
+	return a.Service.NotifyUsers(ctx, tx, tenantID, comms.EventPayslip, alerts)
+}
 
 // notifyAdapter lets Attendance and Exams raise guardian notifications through Communication.
 type notifyAdapter struct{ *comms.Service }

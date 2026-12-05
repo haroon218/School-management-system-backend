@@ -121,7 +121,9 @@ func TestPayrollSetup(t *testing.T) {
 		"joining_date": "2022-01-01", "employment_type": "permanent"}, &emp), 201, "employee")
 	base := "/payroll/employees/" + emp.ID.String() + "/salary"
 	var reg struct {
-		Rows   []struct{ HasSalary bool `json:"has_salary"` }
+		Rows []struct {
+			HasSalary bool `json:"has_salary"`
+		}
 		Totals struct {
 			Employees int
 			Missing   int
