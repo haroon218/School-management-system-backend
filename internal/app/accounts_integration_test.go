@@ -24,8 +24,8 @@ type journalDTO struct {
 	ID         uuid.UUID
 	Number     *string
 	Status     string
-	SourceType string `json:"source_type"`
-	TotalMinor int64  `json:"total_minor"`
+	SourceType string                  `json:"source_type"`
+	TotalMinor int64                   `json:"total_minor"`
 	ReversalOf *struct{ ID uuid.UUID } `json:"reversal_of"`
 	ReversedBy *struct{ ID uuid.UUID } `json:"reversed_by"`
 	Lines      []struct {
@@ -38,8 +38,8 @@ type journalDTO struct {
 type fyDTO struct {
 	ID            uuid.UUID
 	Name          string
-	StartDate     string  `json:"start_date"`
-	EndDate       string  `json:"end_date"`
+	StartDate     string `json:"start_date"`
+	EndDate       string `json:"end_date"`
 	Status        string
 	LockedThrough *string `json:"locked_through"`
 	IsCurrent     bool    `json:"is_current"`
