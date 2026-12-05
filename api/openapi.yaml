@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.36.0
+  version: 0.37.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4462,6 +4462,30 @@ paths:
     post: { tags: [learning], summary: "Start (or resume) an attempt while the quiz is open (422 quiz_not_open, no_attempts_left)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [student_id], properties: { student_id: { type: string, format: uuid } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyQuiz" } } } } } } } }
   /api/v1/my/quizzes/{id}/attempts/{attemptID}:
     put: { tags: [learning], summary: "Save answers (question id → index | [indexes] | bool | text); submit=true marks them. After the deadline + 30 s the saved answers are submitted and 422 time_up is returned", parameters: [{ $ref: "#/components/parameters/ID" }, { name: attemptID, in: path, required: true, schema: { type: string, format: uuid } }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [student_id], properties: { student_id: { type: string, format: uuid }, answers: { type: object, additionalProperties: true }, submit: { type: boolean } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyQuiz" } } } } } } } }
+  /api/v1/syllabus:
+    get: { tags: [learning], summary: "A class subject's units and topics (active year unless academic_year_id or section_id is given); with section_id each unit carries coverage (not_started | planned | in_progress | covered)", parameters: [{ name: class_id, in: query, required: true, schema: { type: string, format: uuid } }, { name: subject_id, in: query, required: true, schema: { type: string, format: uuid } }, { name: section_id, in: query, schema: { type: string, format: uuid } }, { name: academic_year_id, in: query, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Syllabus" } } } } } } } }
+  /api/v1/syllabus/coverage:
+    get: { tags: [learning], summary: "Coverage per section subject of active years: topics covered, periods planned and done, overdue and upcoming lessons (teachers without learning.plan.view see their own)", parameters: [{ name: class_id, in: query, schema: { type: string, format: uuid } }, { name: section_id, in: query, schema: { type: string, format: uuid } }, { name: subject_id, in: query, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/SyllabusCoverage" } } } } } } } } }
+  /api/v1/syllabus/units:
+    post: { tags: [learning], summary: "Add a unit, or a topic under a unit (parent_id; 422 too_deep below that), at the end of the active year's syllabus", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SyllabusUnitRequest" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SyllabusUnit" } } } } } } } }
+  /api/v1/syllabus/units/{id}:
+    put: { tags: [learning], summary: Rename a unit or change its planned periods, parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [title], properties: { title: { type: string, maxLength: 200 }, planned_periods: { type: integer, minimum: 0, maximum: 500, nullable: true } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SyllabusUnit" } } } } } } } }
+    delete: { tags: [learning], summary: "Delete a unit with its topics (409 unit_in_use while lesson plans point at them)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted } } }
+  /api/v1/syllabus/order:
+    put: { tags: [learning], summary: "Reorder the units (or one unit's topics with parent_id); ids must list every one exactly once", requestBody: { required: true, content: { application/json: { schema: { type: object, required: [class_id, subject_id, ids], properties: { class_id: { type: string, format: uuid }, subject_id: { type: string, format: uuid }, parent_id: { type: string, format: uuid }, ids: { type: array, items: { type: string, format: uuid } } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Syllabus" } } } } } } } }
+  /api/v1/syllabus/copy:
+    post: { tags: [learning], summary: "Copy the newest earlier year's syllabus into the empty active-year one (409 syllabus_not_empty, 422 nothing_to_copy)", requestBody: { required: true, content: { application/json: { schema: { type: object, required: [class_id, subject_id], properties: { class_id: { type: string, format: uuid }, subject_id: { type: string, format: uuid } } } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Syllabus" } } } } } } } }
+  /api/v1/lesson-plans:
+    get: { tags: [learning], summary: "Lesson plans in a date range (default last week to 4 weeks ahead, at most 186 days, 500 rows), oldest first; mine=true or no learning.plan.view = the caller's sections", parameters: [{ name: section_id, in: query, schema: { type: string, format: uuid } }, { name: subject_id, in: query, schema: { type: string, format: uuid } }, { name: from, in: query, schema: { type: string, format: date } }, { name: to, in: query, schema: { type: string, format: date } }, { name: status, in: query, schema: { type: string, enum: [planned, done, skipped] } }, { name: mine, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/LessonPlanSummary" } } } } } } } } }
+    post: { tags: [learning], summary: Plan a lesson for a section subject you teach, requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LessonPlanRequest" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LessonPlan" } } } } } } } }
+  /api/v1/lesson-plans/lookups:
+    get: { tags: [learning], summary: Section subjects of active years the caller may plan lessons for, responses: { "200": { description: OK } } }
+  /api/v1/lesson-plans/{id}:
+    get: { tags: [learning], summary: One lesson plan, parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LessonPlan" } } } } } } } }
+    put: { tags: [learning], summary: Edit a lesson plan, parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LessonPlanRequest" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LessonPlan" } } } } } } } }
+    delete: { tags: [learning], summary: "Delete a lesson plan that isn't done (409 plan_done)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted } } }
+  /api/v1/lesson-plans/{id}/status:
+    put: { tags: [learning], summary: "Mark done (not before its date, 422 future_lesson), skipped or planned again, with an optional reflection", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [status], properties: { status: { type: string, enum: [planned, done, skipped] }, reflection: { type: string, maxLength: 4000 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/LessonPlan" } } } } } } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -4490,6 +4514,108 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    SyllabusUnit:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        parent_id: { type: string, format: uuid, nullable: true }
+        title: { type: string }
+        sort: { type: integer }
+        planned_periods: { type: integer, nullable: true }
+        plan_count: { type: integer }
+        done_periods: { type: integer, description: "Done periods in the section asked for" }
+        last_done: { type: string, format: date, nullable: true }
+        status: { type: string, enum: [not_started, planned, in_progress, covered], description: "Only with section_id" }
+        topics: { type: array, items: { $ref: "#/components/schemas/SyllabusUnit" } }
+    SyllabusUnitRequest:
+      type: object
+      required: [class_id, subject_id, title]
+      properties:
+        class_id: { type: string, format: uuid }
+        subject_id: { type: string, format: uuid }
+        parent_id: { type: string, format: uuid }
+        title: { type: string, maxLength: 200 }
+        planned_periods: { type: integer, minimum: 0, maximum: 500 }
+    Syllabus:
+      type: object
+      properties:
+        class_id: { type: string, format: uuid }
+        class_name: { type: string }
+        subject_id: { type: string, format: uuid }
+        subject_name: { type: string }
+        academic_year_id: { type: string, format: uuid }
+        section_id: { type: string, format: uuid, nullable: true }
+        editable: { type: boolean }
+        units: { type: array, items: { $ref: "#/components/schemas/SyllabusUnit" } }
+        topic_count: { type: integer, description: "Units without topics plus topics" }
+        covered_count: { type: integer }
+        planned_periods: { type: integer }
+        done_periods: { type: integer }
+        percent: { type: integer }
+    SyllabusCoverage:
+      type: object
+      properties:
+        section_id: { type: string, format: uuid }
+        section_name: { type: string }
+        class_id: { type: string, format: uuid }
+        class_name: { type: string }
+        branch_id: { type: string, format: uuid }
+        subject_id: { type: string, format: uuid }
+        subject_name: { type: string }
+        topics: { type: integer }
+        covered: { type: integer }
+        percent: { type: integer }
+        planned_periods: { type: integer }
+        done_periods: { type: integer }
+        overdue: { type: integer }
+        upcoming: { type: integer }
+        last_done: { type: string, format: date, nullable: true }
+    LessonPlanRequest:
+      type: object
+      required: [section_id, subject_id, planned_date, title]
+      properties:
+        section_id: { type: string, format: uuid }
+        subject_id: { type: string, format: uuid }
+        syllabus_unit_id: { type: string, format: uuid }
+        planned_date: { type: string, format: date }
+        periods: { type: integer, minimum: 1, maximum: 10, default: 1 }
+        title: { type: string, maxLength: 200 }
+        objectives: { type: string, maxLength: 4000 }
+        content: { type: string, maxLength: 10000 }
+        resources: { type: string, maxLength: 2000 }
+    LessonPlanSummary:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        branch_id: { type: string, format: uuid }
+        section_id: { type: string, format: uuid }
+        section_name: { type: string }
+        class_name: { type: string }
+        subject_id: { type: string, format: uuid }
+        subject_name: { type: string }
+        syllabus_unit_id: { type: string, format: uuid, nullable: true }
+        unit_title: { type: string }
+        planned_date: { type: string, format: date }
+        periods: { type: integer }
+        title: { type: string }
+        status: { type: string, enum: [planned, done, skipped] }
+        completed_at: { type: string, format: date-time, nullable: true }
+        overdue: { type: boolean }
+    LessonPlan:
+      allOf:
+        - { $ref: "#/components/schemas/LessonPlanSummary" }
+        - type: object
+          properties:
+            class_id: { type: string, format: uuid }
+            parent_unit_title: { type: string }
+            objectives: { type: string, nullable: true }
+            content: { type: string, nullable: true }
+            resources: { type: string, nullable: true }
+            reflection: { type: string, nullable: true }
+            created_by_name: { type: string }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+            editable: { type: boolean }
     StatementSection: { type: object, properties: { type: { type: string }, total_minor: { type: integer, format: int64 }, rows: { type: array, items: { type: object, properties: { account_id: { type: string, format: uuid }, parent_id: { type: string, format: uuid, nullable: true }, code: { type: string }, name: { type: string }, is_group: { type: boolean }, depth: { type: integer }, amount_minor: { type: integer, format: int64 } } } } } }
     ProfitLoss:
       type: object

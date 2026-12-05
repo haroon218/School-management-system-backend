@@ -135,4 +135,8 @@ var Catalog = []Def{
 	{Code: "learning.content.view", Module: "learning", Description: "View all study materials, quizzes and quiz results"},
 	{Code: "learning.content.assign", Module: "learning", Description: "Add study materials and quizzes for the classes and subjects you teach"},
 	{Code: "learning.content.manage", Module: "learning", Description: "Add study materials and quizzes for any class"},
+	// M11 Lesson plans & syllabus (3.12)
+	{Code: "learning.plan.view", Module: "learning", Description: "View all syllabi, lesson plans and syllabus coverage"},
+	{Code: "learning.plan.assign", Module: "learning", Description: "Write lesson plans and syllabi for the sections and subjects you teach"},
+	{Code: "learning.plan.manage", Module: "learning", Description: "Write lesson plans and syllabi for any class"},
 }

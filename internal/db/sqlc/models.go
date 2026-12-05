@@ -1190,6 +1190,28 @@ type LeaveType struct {
 	UpdatedAt       time.Time      `json:"updated_at"`
 }
 
+type LessonPlan struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	SectionID      uuid.UUID   `json:"section_id"`
+	SubjectID      uuid.UUID   `json:"subject_id"`
+	SyllabusUnitID *uuid.UUID  `json:"syllabus_unit_id"`
+	PlannedDate    pgtype.Date `json:"planned_date"`
+	Periods        int16       `json:"periods"`
+	Title          string      `json:"title"`
+	Objectives     *string     `json:"objectives"`
+	Content        *string     `json:"content"`
+	Resources      *string     `json:"resources"`
+	Status         string      `json:"status"`
+	CompletedAt    *time.Time  `json:"completed_at"`
+	Reflection     *string     `json:"reflection"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+	CreatedAt      time.Time   `json:"created_at"`
+	UpdatedAt      time.Time   `json:"updated_at"`
+}
+
 type LoanRecovery struct {
 	ID          uuid.UUID   `json:"id"`
 	TenantID    uuid.UUID   `json:"tenant_id"`
@@ -1864,6 +1886,22 @@ type Substitution struct {
 	Reason               *string     `json:"reason"`
 	CreatedBy            *uuid.UUID  `json:"created_by"`
 	CreatedAt            time.Time   `json:"created_at"`
+}
+
+type SyllabusUnit struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	ClassID        uuid.UUID  `json:"class_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	ParentID       *uuid.UUID `json:"parent_id"`
+	Title          string     `json:"title"`
+	Sort           int16      `json:"sort"`
+	PlannedPeriods *int16     `json:"planned_periods"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
 type TaxSlab struct {

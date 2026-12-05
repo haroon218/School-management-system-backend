@@ -8,7 +8,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
 )
 
-// Module wires homework, study materials and quizzes (M11).
+// Module wires homework, study materials, quizzes, syllabi and lesson plans (M11).
 type Module struct {
 	Service *Service
 	h       *handler
@@ -75,4 +75,26 @@ func (m *Module) Routes(r chi.Router) {
 	r.Get("/my/quizzes/{id}", m.h.myQuiz)
 	r.Post("/my/quizzes/{id}/attempts", m.h.startAttempt)
 	r.Put("/my/quizzes/{id}/attempts/{attemptID}", m.h.saveAttempt)
+
+	// Syllabus and lesson plans (D058).
+	pview := auth.Require(httpx.Error, permPlanView, permPlanAssign, permPlanManage)
+	pedit := auth.Require(httpx.Error, permPlanAssign, permPlanManage)
+	r.Route("/syllabus", func(r chi.Router) {
+		r.With(pview).Get("/", m.h.syllabus)
+		r.With(pview).Get("/coverage", m.h.coverage)
+		r.With(pedit).Post("/units", m.h.createUnit)
+		r.With(pedit).Put("/units/{id}", m.h.updateUnit)
+		r.With(pedit).Delete("/units/{id}", m.h.deleteUnit)
+		r.With(pedit).Put("/order", m.h.orderUnits)
+		r.With(pedit).Post("/copy", m.h.copySyllabus)
+	})
+	r.Route("/lesson-plans", func(r chi.Router) {
+		r.With(pview).Get("/", m.h.plans)
+		r.With(pedit).Post("/", m.h.createPlan)
+		r.With(pedit).Get("/lookups", m.h.planTargets)
+		r.With(pview).Get("/{id}", m.h.plan)
+		r.With(pedit).Put("/{id}", m.h.updatePlan)
+		r.With(pedit).Delete("/{id}", m.h.deletePlan)
+		r.With(pedit).Put("/{id}/status", m.h.planStatus)
+	})
 }

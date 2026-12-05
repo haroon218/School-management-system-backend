@@ -154,6 +154,55 @@ func (q *Queries) LnClassTarget(ctx context.Context, arg LnClassTargetParams) (L
 	return i, err
 }
 
+const lnClassYear = `-- name: LnClassYear :one
+
+SELECT c.id, c.name, c.branch_id, cs.academic_year_id, sj.name AS subject_name, y.status AS year_status
+FROM classes c
+JOIN class_subjects cs ON cs.class_id = c.id AND cs.subject_id = $1
+JOIN academic_years y ON y.id = cs.academic_year_id
+JOIN subjects sj ON sj.id = cs.subject_id
+WHERE c.tenant_id = $2 AND c.id = $3 AND c.deleted_at IS NULL
+  AND (cs.academic_year_id = $4::uuid OR ($4::uuid IS NULL AND y.status = 'active'))
+LIMIT 1
+`
+
+type LnClassYearParams struct {
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	ClassID        uuid.UUID  `json:"class_id"`
+	AcademicYearID *uuid.UUID `json:"academic_year_id"`
+}
+
+type LnClassYearRow struct {
+	ID             uuid.UUID `json:"id"`
+	Name           string    `json:"name"`
+	BranchID       uuid.UUID `json:"branch_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+	SubjectName    string    `json:"subject_name"`
+	YearStatus     string    `json:"year_status"`
+}
+
+// ── Syllabus and lesson plans (3.12, D058) ──
+// A class with the subject taught in the given year (or its active year when academic_year_id is NULL).
+func (q *Queries) LnClassYear(ctx context.Context, arg LnClassYearParams) (LnClassYearRow, error) {
+	row := q.db.QueryRow(ctx, lnClassYear,
+		arg.SubjectID,
+		arg.TenantID,
+		arg.ClassID,
+		arg.AcademicYearID,
+	)
+	var i LnClassYearRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.BranchID,
+		&i.AcademicYearID,
+		&i.SubjectName,
+		&i.YearStatus,
+	)
+	return i, err
+}
+
 const lnContentTargets = `-- name: LnContentTargets :many
 
 SELECT s.id AS section_id, s.name AS section_name, c.id AS class_id, c.name AS class_name, c.branch_id,
@@ -217,6 +266,172 @@ func (q *Queries) LnContentTargets(ctx context.Context, arg LnContentTargetsPara
 	return items, nil
 }
 
+const lnCopyUnits = `-- name: LnCopyUnits :many
+SELECT u.id, u.parent_id, u.title, u.sort, u.planned_periods FROM syllabus_units u
+WHERE u.tenant_id = $1 AND u.class_id = $2 AND u.subject_id = $3
+  AND u.academic_year_id = $4
+ORDER BY (u.parent_id IS NOT NULL), u.sort, u.created_at
+`
+
+type LnCopyUnitsParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	ClassID        uuid.UUID `json:"class_id"`
+	SubjectID      uuid.UUID `json:"subject_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+}
+
+type LnCopyUnitsRow struct {
+	ID             uuid.UUID  `json:"id"`
+	ParentID       *uuid.UUID `json:"parent_id"`
+	Title          string     `json:"title"`
+	Sort           int16      `json:"sort"`
+	PlannedPeriods *int16     `json:"planned_periods"`
+}
+
+// Units of another year of the same class subject, parents first (for "copy from last year").
+func (q *Queries) LnCopyUnits(ctx context.Context, arg LnCopyUnitsParams) ([]LnCopyUnitsRow, error) {
+	rows, err := q.db.Query(ctx, lnCopyUnits,
+		arg.TenantID,
+		arg.ClassID,
+		arg.SubjectID,
+		arg.AcademicYearID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LnCopyUnitsRow{}
+	for rows.Next() {
+		var i LnCopyUnitsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ParentID,
+			&i.Title,
+			&i.Sort,
+			&i.PlannedPeriods,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lnCoverage = `-- name: LnCoverage :many
+SELECT s.id AS section_id, s.name AS section_name, c.id AS class_id, c.name AS class_name, c.branch_id,
+       sj.id AS subject_id, sj.name AS subject_name,
+       (SELECT count(*) FROM syllabus_units u
+        WHERE u.class_id = c.id AND u.subject_id = sj.id AND u.academic_year_id = s.academic_year_id
+          AND NOT EXISTS (SELECT 1 FROM syllabus_units ch WHERE ch.parent_id = u.id))::int AS topics,
+       (SELECT count(*) FROM syllabus_units u
+        WHERE u.class_id = c.id AND u.subject_id = sj.id AND u.academic_year_id = s.academic_year_id
+          AND NOT EXISTS (SELECT 1 FROM syllabus_units ch WHERE ch.parent_id = u.id)
+          AND EXISTS (SELECT 1 FROM lesson_plans lp WHERE lp.syllabus_unit_id = u.id AND lp.section_id = s.id
+                      AND lp.status = 'done'))::int AS covered,
+       (SELECT COALESCE(sum(COALESCE(u.planned_periods,
+                 (SELECT sum(ch.planned_periods) FROM syllabus_units ch WHERE ch.parent_id = u.id), 0)), 0)
+        FROM syllabus_units u
+        WHERE u.class_id = c.id AND u.subject_id = sj.id AND u.academic_year_id = s.academic_year_id
+          AND u.parent_id IS NULL)::int AS planned_periods,
+       (SELECT COALESCE(sum(lp.periods), 0) FROM lesson_plans lp
+        WHERE lp.section_id = s.id AND lp.subject_id = sj.id AND lp.status = 'done')::int AS done_periods,
+       (SELECT count(*) FROM lesson_plans lp
+        WHERE lp.section_id = s.id AND lp.subject_id = sj.id AND lp.status = 'planned' AND lp.planned_date < $1)::int AS overdue,
+       (SELECT count(*) FROM lesson_plans lp
+        WHERE lp.section_id = s.id AND lp.subject_id = sj.id AND lp.status = 'planned' AND lp.planned_date >= $1)::int AS upcoming,
+       (SELECT COALESCE(to_char(max(lp.planned_date), 'YYYY-MM-DD'), '') FROM lesson_plans lp
+        WHERE lp.section_id = s.id AND lp.subject_id = sj.id AND lp.status = 'done')::text AS last_done
+FROM sections s
+JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
+JOIN academic_years y ON y.id = s.academic_year_id AND y.status = 'active'
+JOIN class_subjects cs ON cs.class_id = c.id AND cs.academic_year_id = s.academic_year_id
+JOIN subjects sj ON sj.id = cs.subject_id
+WHERE s.tenant_id = $2
+  AND ($3::uuid[] IS NULL OR c.branch_id = ANY($3::uuid[]))
+  AND ($4::uuid IS NULL OR c.id = $4::uuid)
+  AND ($5::uuid IS NULL OR s.id = $5::uuid)
+  AND ($6::uuid IS NULL OR sj.id = $6::uuid)
+  AND ($7::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+        WHERE ta.section_id = s.id AND ta.subject_id = sj.id AND e.user_id = $7::uuid AND e.deleted_at IS NULL))
+ORDER BY c.sort, c.name, s.name, sj.name
+`
+
+type LnCoverageParams struct {
+	Today     pgtype.Date `json:"today"`
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+	ClassID   *uuid.UUID  `json:"class_id"`
+	SectionID *uuid.UUID  `json:"section_id"`
+	SubjectID *uuid.UUID  `json:"subject_id"`
+	UserID    *uuid.UUID  `json:"user_id"`
+}
+
+type LnCoverageRow struct {
+	SectionID      uuid.UUID `json:"section_id"`
+	SectionName    string    `json:"section_name"`
+	ClassID        uuid.UUID `json:"class_id"`
+	ClassName      string    `json:"class_name"`
+	BranchID       uuid.UUID `json:"branch_id"`
+	SubjectID      uuid.UUID `json:"subject_id"`
+	SubjectName    string    `json:"subject_name"`
+	Topics         int32     `json:"topics"`
+	Covered        int32     `json:"covered"`
+	PlannedPeriods int32     `json:"planned_periods"`
+	DonePeriods    int32     `json:"done_periods"`
+	Overdue        int32     `json:"overdue"`
+	Upcoming       int32     `json:"upcoming"`
+	LastDone       string    `json:"last_done"`
+}
+
+// Syllabus coverage per section subject of active years: topics = units without topics under them; a topic is
+// covered once a lesson plan on it is done in that section.
+func (q *Queries) LnCoverage(ctx context.Context, arg LnCoverageParams) ([]LnCoverageRow, error) {
+	rows, err := q.db.Query(ctx, lnCoverage,
+		arg.Today,
+		arg.TenantID,
+		arg.BranchIds,
+		arg.ClassID,
+		arg.SectionID,
+		arg.SubjectID,
+		arg.UserID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LnCoverageRow{}
+	for rows.Next() {
+		var i LnCoverageRow
+		if err := rows.Scan(
+			&i.SectionID,
+			&i.SectionName,
+			&i.ClassID,
+			&i.ClassName,
+			&i.BranchID,
+			&i.SubjectID,
+			&i.SubjectName,
+			&i.Topics,
+			&i.Covered,
+			&i.PlannedPeriods,
+			&i.DonePeriods,
+			&i.Overdue,
+			&i.Upcoming,
+			&i.LastDone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lnDeleteHomework = `-- name: LnDeleteHomework :exec
 DELETE FROM homework WHERE tenant_id = $1 AND id = $2
 `
@@ -245,6 +460,20 @@ func (q *Queries) LnDeleteMaterial(ctx context.Context, arg LnDeleteMaterialPara
 	return err
 }
 
+const lnDeletePlan = `-- name: LnDeletePlan :exec
+DELETE FROM lesson_plans WHERE tenant_id = $1 AND id = $2
+`
+
+type LnDeletePlanParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LnDeletePlan(ctx context.Context, arg LnDeletePlanParams) error {
+	_, err := q.db.Exec(ctx, lnDeletePlan, arg.TenantID, arg.ID)
+	return err
+}
+
 const lnDeleteQuestions = `-- name: LnDeleteQuestions :exec
 DELETE FROM quiz_questions WHERE tenant_id = $1 AND quiz_id = $2
 `
@@ -270,6 +499,20 @@ type LnDeleteQuizParams struct {
 
 func (q *Queries) LnDeleteQuiz(ctx context.Context, arg LnDeleteQuizParams) error {
 	_, err := q.db.Exec(ctx, lnDeleteQuiz, arg.TenantID, arg.ID)
+	return err
+}
+
+const lnDeleteUnit = `-- name: LnDeleteUnit :exec
+DELETE FROM syllabus_units WHERE tenant_id = $1 AND id = $2
+`
+
+type LnDeleteUnitParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LnDeleteUnit(ctx context.Context, arg LnDeleteUnitParams) error {
+	_, err := q.db.Exec(ctx, lnDeleteUnit, arg.TenantID, arg.ID)
 	return err
 }
 
@@ -734,6 +977,50 @@ func (q *Queries) LnInsertMaterial(ctx context.Context, arg LnInsertMaterialPara
 	return err
 }
 
+const lnInsertPlan = `-- name: LnInsertPlan :exec
+INSERT INTO lesson_plans (id, tenant_id, branch_id, academic_year_id, section_id, subject_id, syllabus_unit_id, planned_date,
+                          periods, title, objectives, content, resources, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, $11, $12, $13, $14)
+`
+
+type LnInsertPlanParams struct {
+	ID             uuid.UUID   `json:"id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	SectionID      uuid.UUID   `json:"section_id"`
+	SubjectID      uuid.UUID   `json:"subject_id"`
+	SyllabusUnitID *uuid.UUID  `json:"syllabus_unit_id"`
+	PlannedDate    pgtype.Date `json:"planned_date"`
+	Periods        int16       `json:"periods"`
+	Title          string      `json:"title"`
+	Objectives     *string     `json:"objectives"`
+	Content        *string     `json:"content"`
+	Resources      *string     `json:"resources"`
+	CreatedBy      *uuid.UUID  `json:"created_by"`
+}
+
+func (q *Queries) LnInsertPlan(ctx context.Context, arg LnInsertPlanParams) error {
+	_, err := q.db.Exec(ctx, lnInsertPlan,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.SectionID,
+		arg.SubjectID,
+		arg.SyllabusUnitID,
+		arg.PlannedDate,
+		arg.Periods,
+		arg.Title,
+		arg.Objectives,
+		arg.Content,
+		arg.Resources,
+		arg.CreatedBy,
+	)
+	return err
+}
+
 const lnInsertQuestion = `-- name: LnInsertQuestion :exec
 INSERT INTO quiz_questions (id, tenant_id, quiz_id, sort, kind, prompt, options, answer, marks)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
@@ -809,6 +1096,44 @@ func (q *Queries) LnInsertQuiz(ctx context.Context, arg LnInsertQuizParams) erro
 		arg.Shuffle,
 		arg.Status,
 		arg.PublishedAt,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const lnInsertUnit = `-- name: LnInsertUnit :exec
+INSERT INTO syllabus_units (id, tenant_id, branch_id, academic_year_id, class_id, subject_id, parent_id, title, sort,
+                            planned_periods, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+        $10, $11)
+`
+
+type LnInsertUnitParams struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	ClassID        uuid.UUID  `json:"class_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	ParentID       *uuid.UUID `json:"parent_id"`
+	Title          string     `json:"title"`
+	Sort           int16      `json:"sort"`
+	PlannedPeriods *int16     `json:"planned_periods"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) LnInsertUnit(ctx context.Context, arg LnInsertUnitParams) error {
+	_, err := q.db.Exec(ctx, lnInsertUnit,
+		arg.ID,
+		arg.TenantID,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.ClassID,
+		arg.SubjectID,
+		arg.ParentID,
+		arg.Title,
+		arg.Sort,
+		arg.PlannedPeriods,
 		arg.CreatedBy,
 	)
 	return err
@@ -1278,6 +1603,240 @@ func (q *Queries) LnMyQuizzes(ctx context.Context, arg LnMyQuizzesParams) ([]LnM
 		return nil, err
 	}
 	return items, nil
+}
+
+const lnNextUnitSort = `-- name: LnNextUnitSort :one
+SELECT (COALESCE(max(sort), -1) + 1)::smallint FROM syllabus_units
+WHERE tenant_id = $1 AND class_id = $2 AND subject_id = $3
+  AND academic_year_id = $4 AND parent_id IS NOT DISTINCT FROM $5::uuid
+`
+
+type LnNextUnitSortParams struct {
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	ClassID        uuid.UUID  `json:"class_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	ParentID       *uuid.UUID `json:"parent_id"`
+}
+
+func (q *Queries) LnNextUnitSort(ctx context.Context, arg LnNextUnitSortParams) (int16, error) {
+	row := q.db.QueryRow(ctx, lnNextUnitSort,
+		arg.TenantID,
+		arg.ClassID,
+		arg.SubjectID,
+		arg.AcademicYearID,
+		arg.ParentID,
+	)
+	var column_1 int16
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const lnPlan = `-- name: LnPlan :one
+SELECT lp.id, lp.tenant_id, lp.branch_id, lp.academic_year_id, lp.section_id, lp.subject_id, lp.syllabus_unit_id, lp.planned_date, lp.periods, lp.title, lp.objectives, lp.content, lp.resources, lp.status, lp.completed_at, lp.reflection, lp.created_by, lp.created_at, lp.updated_at, s.name AS section_name, c.id AS class_id, c.name AS class_name, sj.name AS subject_name,
+       COALESCE(u.title, '')::text AS unit_title, COALESCE(pu.title, '')::text AS parent_unit_title,
+       COALESCE(us.full_name, '')::text AS created_by_name, y.status AS year_status
+FROM lesson_plans lp
+JOIN sections s ON s.id = lp.section_id
+JOIN classes c ON c.id = s.class_id
+JOIN subjects sj ON sj.id = lp.subject_id
+JOIN academic_years y ON y.id = lp.academic_year_id
+LEFT JOIN syllabus_units u ON u.id = lp.syllabus_unit_id
+LEFT JOIN syllabus_units pu ON pu.id = u.parent_id
+LEFT JOIN users us ON us.id = lp.created_by
+WHERE lp.tenant_id = $1 AND lp.id = $2
+`
+
+type LnPlanParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type LnPlanRow struct {
+	ID              uuid.UUID   `json:"id"`
+	TenantID        uuid.UUID   `json:"tenant_id"`
+	BranchID        uuid.UUID   `json:"branch_id"`
+	AcademicYearID  uuid.UUID   `json:"academic_year_id"`
+	SectionID       uuid.UUID   `json:"section_id"`
+	SubjectID       uuid.UUID   `json:"subject_id"`
+	SyllabusUnitID  *uuid.UUID  `json:"syllabus_unit_id"`
+	PlannedDate     pgtype.Date `json:"planned_date"`
+	Periods         int16       `json:"periods"`
+	Title           string      `json:"title"`
+	Objectives      *string     `json:"objectives"`
+	Content         *string     `json:"content"`
+	Resources       *string     `json:"resources"`
+	Status          string      `json:"status"`
+	CompletedAt     *time.Time  `json:"completed_at"`
+	Reflection      *string     `json:"reflection"`
+	CreatedBy       *uuid.UUID  `json:"created_by"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+	SectionName     string      `json:"section_name"`
+	ClassID         uuid.UUID   `json:"class_id"`
+	ClassName       string      `json:"class_name"`
+	SubjectName     string      `json:"subject_name"`
+	UnitTitle       string      `json:"unit_title"`
+	ParentUnitTitle string      `json:"parent_unit_title"`
+	CreatedByName   string      `json:"created_by_name"`
+	YearStatus      string      `json:"year_status"`
+}
+
+func (q *Queries) LnPlan(ctx context.Context, arg LnPlanParams) (LnPlanRow, error) {
+	row := q.db.QueryRow(ctx, lnPlan, arg.TenantID, arg.ID)
+	var i LnPlanRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.BranchID,
+		&i.AcademicYearID,
+		&i.SectionID,
+		&i.SubjectID,
+		&i.SyllabusUnitID,
+		&i.PlannedDate,
+		&i.Periods,
+		&i.Title,
+		&i.Objectives,
+		&i.Content,
+		&i.Resources,
+		&i.Status,
+		&i.CompletedAt,
+		&i.Reflection,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SectionName,
+		&i.ClassID,
+		&i.ClassName,
+		&i.SubjectName,
+		&i.UnitTitle,
+		&i.ParentUnitTitle,
+		&i.CreatedByName,
+		&i.YearStatus,
+	)
+	return i, err
+}
+
+const lnPlanList = `-- name: LnPlanList :many
+SELECT lp.id, lp.branch_id, lp.section_id, s.name AS section_name, c.name AS class_name, lp.subject_id,
+       sj.name AS subject_name, lp.syllabus_unit_id, COALESCE(u.title, '')::text AS unit_title, lp.planned_date,
+       lp.periods, lp.title, lp.status, lp.completed_at
+FROM lesson_plans lp
+JOIN sections s ON s.id = lp.section_id
+JOIN classes c ON c.id = s.class_id
+JOIN subjects sj ON sj.id = lp.subject_id
+LEFT JOIN syllabus_units u ON u.id = lp.syllabus_unit_id
+WHERE lp.tenant_id = $1
+  AND ($2::uuid[] IS NULL OR lp.branch_id = ANY($2::uuid[]))
+  AND ($3::uuid IS NULL OR lp.section_id = $3::uuid)
+  AND ($4::uuid IS NULL OR lp.subject_id = $4::uuid)
+  AND ($5::text IS NULL OR lp.status = $5::text)
+  AND lp.planned_date BETWEEN $6 AND $7
+  AND ($8::uuid IS NULL OR lp.created_by = $8::uuid
+       OR EXISTS (SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+                  WHERE ta.section_id = lp.section_id AND ta.subject_id = lp.subject_id
+                    AND e.user_id = $8::uuid AND e.deleted_at IS NULL))
+ORDER BY lp.planned_date, c.name, s.name, sj.name, lp.created_at
+LIMIT 500
+`
+
+type LnPlanListParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	BranchIds []uuid.UUID `json:"branch_ids"`
+	SectionID *uuid.UUID  `json:"section_id"`
+	SubjectID *uuid.UUID  `json:"subject_id"`
+	Status    *string     `json:"status"`
+	DateFrom  pgtype.Date `json:"date_from"`
+	DateTo    pgtype.Date `json:"date_to"`
+	TeacherID *uuid.UUID  `json:"teacher_id"`
+}
+
+type LnPlanListRow struct {
+	ID             uuid.UUID   `json:"id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	SectionID      uuid.UUID   `json:"section_id"`
+	SectionName    string      `json:"section_name"`
+	ClassName      string      `json:"class_name"`
+	SubjectID      uuid.UUID   `json:"subject_id"`
+	SubjectName    string      `json:"subject_name"`
+	SyllabusUnitID *uuid.UUID  `json:"syllabus_unit_id"`
+	UnitTitle      string      `json:"unit_title"`
+	PlannedDate    pgtype.Date `json:"planned_date"`
+	Periods        int16       `json:"periods"`
+	Title          string      `json:"title"`
+	Status         string      `json:"status"`
+	CompletedAt    *time.Time  `json:"completed_at"`
+}
+
+func (q *Queries) LnPlanList(ctx context.Context, arg LnPlanListParams) ([]LnPlanListRow, error) {
+	rows, err := q.db.Query(ctx, lnPlanList,
+		arg.TenantID,
+		arg.BranchIds,
+		arg.SectionID,
+		arg.SubjectID,
+		arg.Status,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.TeacherID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LnPlanListRow{}
+	for rows.Next() {
+		var i LnPlanListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BranchID,
+			&i.SectionID,
+			&i.SectionName,
+			&i.ClassName,
+			&i.SubjectID,
+			&i.SubjectName,
+			&i.SyllabusUnitID,
+			&i.UnitTitle,
+			&i.PlannedDate,
+			&i.Periods,
+			&i.Title,
+			&i.Status,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lnPreviousYear = `-- name: LnPreviousYear :one
+SELECT u.academic_year_id FROM syllabus_units u JOIN academic_years y ON y.id = u.academic_year_id
+WHERE u.tenant_id = $1 AND u.class_id = $2 AND u.subject_id = $3
+  AND u.academic_year_id <> $4
+ORDER BY y.start_date DESC LIMIT 1
+`
+
+type LnPreviousYearParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	ClassID        uuid.UUID `json:"class_id"`
+	SubjectID      uuid.UUID `json:"subject_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+}
+
+// The newest other year in which the class taught the subject and had a syllabus.
+func (q *Queries) LnPreviousYear(ctx context.Context, arg LnPreviousYearParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lnPreviousYear,
+		arg.TenantID,
+		arg.ClassID,
+		arg.SubjectID,
+		arg.AcademicYearID,
+	)
+	var academic_year_id uuid.UUID
+	err := row.Scan(&academic_year_id)
+	return academic_year_id, err
 }
 
 const lnPublishHomework = `-- name: LnPublishHomework :exec
@@ -1843,6 +2402,30 @@ func (q *Queries) LnSection(ctx context.Context, arg LnSectionParams) (LnSection
 	return i, err
 }
 
+const lnSetPlanStatus = `-- name: LnSetPlanStatus :exec
+UPDATE lesson_plans SET status = $1, completed_at = $2, reflection = $3
+WHERE tenant_id = $4 AND id = $5
+`
+
+type LnSetPlanStatusParams struct {
+	Status      string     `json:"status"`
+	CompletedAt *time.Time `json:"completed_at"`
+	Reflection  *string    `json:"reflection"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
+	ID          uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) LnSetPlanStatus(ctx context.Context, arg LnSetPlanStatusParams) error {
+	_, err := q.db.Exec(ctx, lnSetPlanStatus,
+		arg.Status,
+		arg.CompletedAt,
+		arg.Reflection,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
 const lnSetQuizTotal = `-- name: LnSetQuizTotal :exec
 UPDATE quizzes z SET total_marks = (SELECT COALESCE(sum(qq.marks), 0) FROM quiz_questions qq WHERE qq.quiz_id = z.id)
 WHERE z.tenant_id = $1 AND z.id = $2
@@ -1856,6 +2439,62 @@ type LnSetQuizTotalParams struct {
 func (q *Queries) LnSetQuizTotal(ctx context.Context, arg LnSetQuizTotalParams) error {
 	_, err := q.db.Exec(ctx, lnSetQuizTotal, arg.TenantID, arg.ID)
 	return err
+}
+
+const lnSetUnitSort = `-- name: LnSetUnitSort :exec
+UPDATE syllabus_units SET sort = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type LnSetUnitSortParams struct {
+	Sort     int16     `json:"sort"`
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LnSetUnitSort(ctx context.Context, arg LnSetUnitSortParams) error {
+	_, err := q.db.Exec(ctx, lnSetUnitSort, arg.Sort, arg.TenantID, arg.ID)
+	return err
+}
+
+const lnSiblingUnits = `-- name: LnSiblingUnits :many
+SELECT id FROM syllabus_units
+WHERE tenant_id = $1 AND class_id = $2 AND subject_id = $3
+  AND academic_year_id = $4 AND parent_id IS NOT DISTINCT FROM $5::uuid
+ORDER BY sort, created_at
+`
+
+type LnSiblingUnitsParams struct {
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	ClassID        uuid.UUID  `json:"class_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	ParentID       *uuid.UUID `json:"parent_id"`
+}
+
+func (q *Queries) LnSiblingUnits(ctx context.Context, arg LnSiblingUnitsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lnSiblingUnits,
+		arg.TenantID,
+		arg.ClassID,
+		arg.SubjectID,
+		arg.AcademicYearID,
+		arg.ParentID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lnStudentClass = `-- name: LnStudentClass :one
@@ -2049,6 +2688,149 @@ func (q *Queries) LnTenantZone(ctx context.Context, id uuid.UUID) (string, error
 	return timezone, err
 }
 
+const lnUnit = `-- name: LnUnit :one
+SELECT u.id, u.tenant_id, u.branch_id, u.academic_year_id, u.class_id, u.subject_id, u.parent_id, u.title, u.sort, u.planned_periods, u.created_by, u.created_at, u.updated_at, y.status AS year_status,
+       (SELECT count(*) FROM syllabus_units ch WHERE ch.parent_id = u.id)::int AS child_count
+FROM syllabus_units u JOIN academic_years y ON y.id = u.academic_year_id
+WHERE u.tenant_id = $1 AND u.id = $2
+`
+
+type LnUnitParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type LnUnitRow struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	BranchID       uuid.UUID  `json:"branch_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+	ClassID        uuid.UUID  `json:"class_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	ParentID       *uuid.UUID `json:"parent_id"`
+	Title          string     `json:"title"`
+	Sort           int16      `json:"sort"`
+	PlannedPeriods *int16     `json:"planned_periods"`
+	CreatedBy      *uuid.UUID `json:"created_by"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+	YearStatus     string     `json:"year_status"`
+	ChildCount     int32      `json:"child_count"`
+}
+
+func (q *Queries) LnUnit(ctx context.Context, arg LnUnitParams) (LnUnitRow, error) {
+	row := q.db.QueryRow(ctx, lnUnit, arg.TenantID, arg.ID)
+	var i LnUnitRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.BranchID,
+		&i.AcademicYearID,
+		&i.ClassID,
+		&i.SubjectID,
+		&i.ParentID,
+		&i.Title,
+		&i.Sort,
+		&i.PlannedPeriods,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.YearStatus,
+		&i.ChildCount,
+	)
+	return i, err
+}
+
+const lnUnitUsed = `-- name: LnUnitUsed :one
+SELECT EXISTS (SELECT 1 FROM lesson_plans lp JOIN syllabus_units u ON u.id = lp.syllabus_unit_id
+               WHERE lp.tenant_id = $1 AND (u.id = $2 OR u.parent_id = $2))::bool
+`
+
+type LnUnitUsedParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+// Whether lesson plans point at the unit or one of its topics.
+func (q *Queries) LnUnitUsed(ctx context.Context, arg LnUnitUsedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, lnUnitUsed, arg.TenantID, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const lnUnits = `-- name: LnUnits :many
+SELECT u.id, u.parent_id, u.title, u.sort, u.planned_periods,
+       (SELECT count(*) FROM lesson_plans lp WHERE lp.syllabus_unit_id = u.id)::int AS plan_count,
+       (SELECT COALESCE(sum(lp.periods), 0) FROM lesson_plans lp WHERE lp.syllabus_unit_id = u.id AND lp.status = 'done'
+          AND lp.section_id = $1::uuid)::int AS done_periods,
+       (SELECT count(*) FROM lesson_plans lp WHERE lp.syllabus_unit_id = u.id AND lp.status = 'planned'
+          AND lp.section_id = $1::uuid)::int AS planned_count,
+       (SELECT COALESCE(to_char(max(lp.planned_date), 'YYYY-MM-DD'), '') FROM lesson_plans lp
+          WHERE lp.syllabus_unit_id = u.id AND lp.status = 'done' AND lp.section_id = $1::uuid)::text AS last_done
+FROM syllabus_units u
+WHERE u.tenant_id = $2 AND u.class_id = $3 AND u.subject_id = $4
+  AND u.academic_year_id = $5
+ORDER BY u.sort, u.created_at
+`
+
+type LnUnitsParams struct {
+	SectionID      *uuid.UUID `json:"section_id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	ClassID        uuid.UUID  `json:"class_id"`
+	SubjectID      uuid.UUID  `json:"subject_id"`
+	AcademicYearID uuid.UUID  `json:"academic_year_id"`
+}
+
+type LnUnitsRow struct {
+	ID             uuid.UUID  `json:"id"`
+	ParentID       *uuid.UUID `json:"parent_id"`
+	Title          string     `json:"title"`
+	Sort           int16      `json:"sort"`
+	PlannedPeriods *int16     `json:"planned_periods"`
+	PlanCount      int32      `json:"plan_count"`
+	DonePeriods    int32      `json:"done_periods"`
+	PlannedCount   int32      `json:"planned_count"`
+	LastDone       string     `json:"last_done"`
+}
+
+// The syllabus of a class subject in a year; done figures count lesson plans of one section (or none when NULL).
+func (q *Queries) LnUnits(ctx context.Context, arg LnUnitsParams) ([]LnUnitsRow, error) {
+	rows, err := q.db.Query(ctx, lnUnits,
+		arg.SectionID,
+		arg.TenantID,
+		arg.ClassID,
+		arg.SubjectID,
+		arg.AcademicYearID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LnUnitsRow{}
+	for rows.Next() {
+		var i LnUnitsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ParentID,
+			&i.Title,
+			&i.Sort,
+			&i.PlannedPeriods,
+			&i.PlanCount,
+			&i.DonePeriods,
+			&i.PlannedCount,
+			&i.LastDone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lnUpdateHomework = `-- name: LnUpdateHomework :exec
 UPDATE homework SET section_id = $1, subject_id = $2, branch_id = $3,
     academic_year_id = $4, title = $5, description = $6,
@@ -2125,6 +2907,49 @@ func (q *Queries) LnUpdateMaterial(ctx context.Context, arg LnUpdateMaterialPara
 	return err
 }
 
+const lnUpdatePlan = `-- name: LnUpdatePlan :exec
+UPDATE lesson_plans SET section_id = $1, subject_id = $2, branch_id = $3,
+    academic_year_id = $4, syllabus_unit_id = $5, planned_date = $6,
+    periods = $7, title = $8, objectives = $9, content = $10,
+    resources = $11
+WHERE tenant_id = $12 AND id = $13
+`
+
+type LnUpdatePlanParams struct {
+	SectionID      uuid.UUID   `json:"section_id"`
+	SubjectID      uuid.UUID   `json:"subject_id"`
+	BranchID       uuid.UUID   `json:"branch_id"`
+	AcademicYearID uuid.UUID   `json:"academic_year_id"`
+	SyllabusUnitID *uuid.UUID  `json:"syllabus_unit_id"`
+	PlannedDate    pgtype.Date `json:"planned_date"`
+	Periods        int16       `json:"periods"`
+	Title          string      `json:"title"`
+	Objectives     *string     `json:"objectives"`
+	Content        *string     `json:"content"`
+	Resources      *string     `json:"resources"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	ID             uuid.UUID   `json:"id"`
+}
+
+func (q *Queries) LnUpdatePlan(ctx context.Context, arg LnUpdatePlanParams) error {
+	_, err := q.db.Exec(ctx, lnUpdatePlan,
+		arg.SectionID,
+		arg.SubjectID,
+		arg.BranchID,
+		arg.AcademicYearID,
+		arg.SyllabusUnitID,
+		arg.PlannedDate,
+		arg.Periods,
+		arg.Title,
+		arg.Objectives,
+		arg.Content,
+		arg.Resources,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
 const lnUpdateQuiz = `-- name: LnUpdateQuiz :exec
 UPDATE quizzes SET section_id = $1, subject_id = $2, branch_id = $3,
     academic_year_id = $4, title = $5, instructions = $6, opens_at = $7,
@@ -2161,6 +2986,28 @@ func (q *Queries) LnUpdateQuiz(ctx context.Context, arg LnUpdateQuizParams) erro
 		arg.DurationMin,
 		arg.MaxAttempts,
 		arg.Shuffle,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const lnUpdateUnit = `-- name: LnUpdateUnit :exec
+UPDATE syllabus_units SET title = $1, planned_periods = $2
+WHERE tenant_id = $3 AND id = $4
+`
+
+type LnUpdateUnitParams struct {
+	Title          string    `json:"title"`
+	PlannedPeriods *int16    `json:"planned_periods"`
+	TenantID       uuid.UUID `json:"tenant_id"`
+	ID             uuid.UUID `json:"id"`
+}
+
+func (q *Queries) LnUpdateUnit(ctx context.Context, arg LnUpdateUnitParams) error {
+	_, err := q.db.Exec(ctx, lnUpdateUnit,
+		arg.Title,
+		arg.PlannedPeriods,
 		arg.TenantID,
 		arg.ID,
 	)

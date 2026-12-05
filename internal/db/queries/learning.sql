@@ -390,3 +390,180 @@ WHERE z.tenant_id = @tenant_id AND z.section_id = @section_id AND z.status = 'pu
   AND (sqlc.narg(cursor_at)::timestamptz IS NULL OR (z.opens_at, z.id) < (sqlc.narg(cursor_at)::timestamptz, sqlc.narg(cursor_id)::uuid))
 ORDER BY z.opens_at DESC, z.id DESC
 LIMIT @lim;
+
+-- ── Syllabus and lesson plans (3.12, D058) ──
+
+-- name: LnClassYear :one
+-- A class with the subject taught in the given year (or its active year when academic_year_id is NULL).
+SELECT c.id, c.name, c.branch_id, cs.academic_year_id, sj.name AS subject_name, y.status AS year_status
+FROM classes c
+JOIN class_subjects cs ON cs.class_id = c.id AND cs.subject_id = @subject_id
+JOIN academic_years y ON y.id = cs.academic_year_id
+JOIN subjects sj ON sj.id = cs.subject_id
+WHERE c.tenant_id = @tenant_id AND c.id = @class_id AND c.deleted_at IS NULL
+  AND (cs.academic_year_id = sqlc.narg(academic_year_id)::uuid OR (sqlc.narg(academic_year_id)::uuid IS NULL AND y.status = 'active'))
+LIMIT 1;
+
+-- name: LnUnits :many
+-- The syllabus of a class subject in a year; done figures count lesson plans of one section (or none when NULL).
+SELECT u.id, u.parent_id, u.title, u.sort, u.planned_periods,
+       (SELECT count(*) FROM lesson_plans lp WHERE lp.syllabus_unit_id = u.id)::int AS plan_count,
+       (SELECT COALESCE(sum(lp.periods), 0) FROM lesson_plans lp WHERE lp.syllabus_unit_id = u.id AND lp.status = 'done'
+          AND lp.section_id = sqlc.narg(section_id)::uuid)::int AS done_periods,
+       (SELECT count(*) FROM lesson_plans lp WHERE lp.syllabus_unit_id = u.id AND lp.status = 'planned'
+          AND lp.section_id = sqlc.narg(section_id)::uuid)::int AS planned_count,
+       (SELECT COALESCE(to_char(max(lp.planned_date), 'YYYY-MM-DD'), '') FROM lesson_plans lp
+          WHERE lp.syllabus_unit_id = u.id AND lp.status = 'done' AND lp.section_id = sqlc.narg(section_id)::uuid)::text AS last_done
+FROM syllabus_units u
+WHERE u.tenant_id = @tenant_id AND u.class_id = @class_id AND u.subject_id = @subject_id
+  AND u.academic_year_id = @academic_year_id
+ORDER BY u.sort, u.created_at;
+
+-- name: LnUnit :one
+SELECT u.*, y.status AS year_status,
+       (SELECT count(*) FROM syllabus_units ch WHERE ch.parent_id = u.id)::int AS child_count
+FROM syllabus_units u JOIN academic_years y ON y.id = u.academic_year_id
+WHERE u.tenant_id = @tenant_id AND u.id = @id;
+
+-- name: LnNextUnitSort :one
+SELECT (COALESCE(max(sort), -1) + 1)::smallint FROM syllabus_units
+WHERE tenant_id = @tenant_id AND class_id = @class_id AND subject_id = @subject_id
+  AND academic_year_id = @academic_year_id AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid;
+
+-- name: LnInsertUnit :exec
+INSERT INTO syllabus_units (id, tenant_id, branch_id, academic_year_id, class_id, subject_id, parent_id, title, sort,
+                            planned_periods, created_by)
+VALUES (@id, @tenant_id, @branch_id, @academic_year_id, @class_id, @subject_id, sqlc.narg(parent_id), @title, @sort,
+        sqlc.narg(planned_periods), @created_by);
+
+-- name: LnUpdateUnit :exec
+UPDATE syllabus_units SET title = @title, planned_periods = sqlc.narg(planned_periods)
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LnSetUnitSort :exec
+UPDATE syllabus_units SET sort = @sort WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LnUnitUsed :one
+-- Whether lesson plans point at the unit or one of its topics.
+SELECT EXISTS (SELECT 1 FROM lesson_plans lp JOIN syllabus_units u ON u.id = lp.syllabus_unit_id
+               WHERE lp.tenant_id = @tenant_id AND (u.id = @id OR u.parent_id = @id))::bool;
+
+-- name: LnDeleteUnit :exec
+DELETE FROM syllabus_units WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LnSiblingUnits :many
+SELECT id FROM syllabus_units
+WHERE tenant_id = @tenant_id AND class_id = @class_id AND subject_id = @subject_id
+  AND academic_year_id = @academic_year_id AND parent_id IS NOT DISTINCT FROM sqlc.narg(parent_id)::uuid
+ORDER BY sort, created_at;
+
+-- name: LnCopyUnits :many
+-- Units of another year of the same class subject, parents first (for "copy from last year").
+SELECT u.id, u.parent_id, u.title, u.sort, u.planned_periods FROM syllabus_units u
+WHERE u.tenant_id = @tenant_id AND u.class_id = @class_id AND u.subject_id = @subject_id
+  AND u.academic_year_id = @academic_year_id
+ORDER BY (u.parent_id IS NOT NULL), u.sort, u.created_at;
+
+-- name: LnPreviousYear :one
+-- The newest other year in which the class taught the subject and had a syllabus.
+SELECT u.academic_year_id FROM syllabus_units u JOIN academic_years y ON y.id = u.academic_year_id
+WHERE u.tenant_id = @tenant_id AND u.class_id = @class_id AND u.subject_id = @subject_id
+  AND u.academic_year_id <> @academic_year_id
+ORDER BY y.start_date DESC LIMIT 1;
+
+-- name: LnInsertPlan :exec
+INSERT INTO lesson_plans (id, tenant_id, branch_id, academic_year_id, section_id, subject_id, syllabus_unit_id, planned_date,
+                          periods, title, objectives, content, resources, created_by)
+VALUES (@id, @tenant_id, @branch_id, @academic_year_id, @section_id, @subject_id, sqlc.narg(syllabus_unit_id), @planned_date,
+        @periods, @title, sqlc.narg(objectives), sqlc.narg(content), sqlc.narg(resources), @created_by);
+
+-- name: LnUpdatePlan :exec
+UPDATE lesson_plans SET section_id = @section_id, subject_id = @subject_id, branch_id = @branch_id,
+    academic_year_id = @academic_year_id, syllabus_unit_id = sqlc.narg(syllabus_unit_id), planned_date = @planned_date,
+    periods = @periods, title = @title, objectives = sqlc.narg(objectives), content = sqlc.narg(content),
+    resources = sqlc.narg(resources)
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LnSetPlanStatus :exec
+UPDATE lesson_plans SET status = @status, completed_at = sqlc.narg(completed_at), reflection = sqlc.narg(reflection)
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LnDeletePlan :exec
+DELETE FROM lesson_plans WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LnPlan :one
+SELECT lp.*, s.name AS section_name, c.id AS class_id, c.name AS class_name, sj.name AS subject_name,
+       COALESCE(u.title, '')::text AS unit_title, COALESCE(pu.title, '')::text AS parent_unit_title,
+       COALESCE(us.full_name, '')::text AS created_by_name, y.status AS year_status
+FROM lesson_plans lp
+JOIN sections s ON s.id = lp.section_id
+JOIN classes c ON c.id = s.class_id
+JOIN subjects sj ON sj.id = lp.subject_id
+JOIN academic_years y ON y.id = lp.academic_year_id
+LEFT JOIN syllabus_units u ON u.id = lp.syllabus_unit_id
+LEFT JOIN syllabus_units pu ON pu.id = u.parent_id
+LEFT JOIN users us ON us.id = lp.created_by
+WHERE lp.tenant_id = @tenant_id AND lp.id = @id;
+
+-- name: LnPlanList :many
+SELECT lp.id, lp.branch_id, lp.section_id, s.name AS section_name, c.name AS class_name, lp.subject_id,
+       sj.name AS subject_name, lp.syllabus_unit_id, COALESCE(u.title, '')::text AS unit_title, lp.planned_date,
+       lp.periods, lp.title, lp.status, lp.completed_at
+FROM lesson_plans lp
+JOIN sections s ON s.id = lp.section_id
+JOIN classes c ON c.id = s.class_id
+JOIN subjects sj ON sj.id = lp.subject_id
+LEFT JOIN syllabus_units u ON u.id = lp.syllabus_unit_id
+WHERE lp.tenant_id = @tenant_id
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR lp.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+  AND (sqlc.narg(section_id)::uuid IS NULL OR lp.section_id = sqlc.narg(section_id)::uuid)
+  AND (sqlc.narg(subject_id)::uuid IS NULL OR lp.subject_id = sqlc.narg(subject_id)::uuid)
+  AND (sqlc.narg(status)::text IS NULL OR lp.status = sqlc.narg(status)::text)
+  AND lp.planned_date BETWEEN @date_from AND @date_to
+  AND (sqlc.narg(teacher_id)::uuid IS NULL OR lp.created_by = sqlc.narg(teacher_id)::uuid
+       OR EXISTS (SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+                  WHERE ta.section_id = lp.section_id AND ta.subject_id = lp.subject_id
+                    AND e.user_id = sqlc.narg(teacher_id)::uuid AND e.deleted_at IS NULL))
+ORDER BY lp.planned_date, c.name, s.name, sj.name, lp.created_at
+LIMIT 500;
+
+-- name: LnCoverage :many
+-- Syllabus coverage per section subject of active years: topics = units without topics under them; a topic is
+-- covered once a lesson plan on it is done in that section.
+SELECT s.id AS section_id, s.name AS section_name, c.id AS class_id, c.name AS class_name, c.branch_id,
+       sj.id AS subject_id, sj.name AS subject_name,
+       (SELECT count(*) FROM syllabus_units u
+        WHERE u.class_id = c.id AND u.subject_id = sj.id AND u.academic_year_id = s.academic_year_id
+          AND NOT EXISTS (SELECT 1 FROM syllabus_units ch WHERE ch.parent_id = u.id))::int AS topics,
+       (SELECT count(*) FROM syllabus_units u
+        WHERE u.class_id = c.id AND u.subject_id = sj.id AND u.academic_year_id = s.academic_year_id
+          AND NOT EXISTS (SELECT 1 FROM syllabus_units ch WHERE ch.parent_id = u.id)
+          AND EXISTS (SELECT 1 FROM lesson_plans lp WHERE lp.syllabus_unit_id = u.id AND lp.section_id = s.id
+                      AND lp.status = 'done'))::int AS covered,
+       (SELECT COALESCE(sum(COALESCE(u.planned_periods,
+                 (SELECT sum(ch.planned_periods) FROM syllabus_units ch WHERE ch.parent_id = u.id), 0)), 0)
+        FROM syllabus_units u
+        WHERE u.class_id = c.id AND u.subject_id = sj.id AND u.academic_year_id = s.academic_year_id
+          AND u.parent_id IS NULL)::int AS planned_periods,
+       (SELECT COALESCE(sum(lp.periods), 0) FROM lesson_plans lp
+        WHERE lp.section_id = s.id AND lp.subject_id = sj.id AND lp.status = 'done')::int AS done_periods,
+       (SELECT count(*) FROM lesson_plans lp
+        WHERE lp.section_id = s.id AND lp.subject_id = sj.id AND lp.status = 'planned' AND lp.planned_date < @today)::int AS overdue,
+       (SELECT count(*) FROM lesson_plans lp
+        WHERE lp.section_id = s.id AND lp.subject_id = sj.id AND lp.status = 'planned' AND lp.planned_date >= @today)::int AS upcoming,
+       (SELECT COALESCE(to_char(max(lp.planned_date), 'YYYY-MM-DD'), '') FROM lesson_plans lp
+        WHERE lp.section_id = s.id AND lp.subject_id = sj.id AND lp.status = 'done')::text AS last_done
+FROM sections s
+JOIN classes c ON c.id = s.class_id AND c.deleted_at IS NULL
+JOIN academic_years y ON y.id = s.academic_year_id AND y.status = 'active'
+JOIN class_subjects cs ON cs.class_id = c.id AND cs.academic_year_id = s.academic_year_id
+JOIN subjects sj ON sj.id = cs.subject_id
+WHERE s.tenant_id = @tenant_id
+  AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR c.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
+  AND (sqlc.narg(class_id)::uuid IS NULL OR c.id = sqlc.narg(class_id)::uuid)
+  AND (sqlc.narg(section_id)::uuid IS NULL OR s.id = sqlc.narg(section_id)::uuid)
+  AND (sqlc.narg(subject_id)::uuid IS NULL OR sj.id = sqlc.narg(subject_id)::uuid)
+  AND (sqlc.narg(user_id)::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+        WHERE ta.section_id = s.id AND ta.subject_id = sj.id AND e.user_id = sqlc.narg(user_id)::uuid AND e.deleted_at IS NULL))
+ORDER BY c.sort, c.name, s.name, sj.name;

@@ -108,8 +108,8 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 **class_subjects** — `class_id`, `academic_year_id`, `subject_id`, `periods_per_week smallint?`, `max_marks numeric(6,2)?`, `pass_marks numeric(6,2)?`, `is_optional bool`, `elective_group_id uuid?`, `sort`, `UQ(class_id, academic_year_id, subject_id)`
 **elective_groups** — `class_id`, `academic_year_id`, `name`, `min_choices smallint`, `max_choices smallint`
 **teacher_assignments** — `academic_year_id`, `section_id`, `subject_id`, `employee_id`, `role text CHECK(primary|assistant)`, `UQ(section_id, subject_id, employee_id)`
-**syllabus_units** — `class_subject_id`, `parent_id?`, `title`, `sort`, `planned_periods smallint?`
-**lesson_plans** — `teacher_assignment_id`, `syllabus_unit_id?`, `planned_date date`, `objectives text`, `content text`, `status text CHECK(planned|done|skipped)`, `completed_at?`
+**syllabus_units** (D058) — `branch_id`, `academic_year_id`, `class_id`, `subject_id`, `parent_id? → syllabus_units` (topics; one level), `title`, `sort`, `planned_periods smallint?`
+**lesson_plans** (D058) — `branch_id`, `academic_year_id`, `section_id`, `subject_id`, `syllabus_unit_id?`, `planned_date date`, `periods smallint`, `title`, `objectives?`, `content?`, `resources?`, `status text CHECK(planned|done|skipped)`, `completed_at?` (set iff done), `reflection?`
 **houses** — `branch_id`, `name`, `color`, `master_employee_id?`
 
 ---
