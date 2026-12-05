@@ -31,20 +31,21 @@ func Balance(typ string, debit, credit int64) int64 {
 
 // System keys other modules post to (3.7). Their accounts can be renamed but not removed.
 const (
-	KeyCash             = "cash"
-	KeyBank             = "bank"
-	KeyFeesReceivable   = "fees_receivable"
-	KeyStaffLoans       = "staff_loans"
-	KeySalariesPayable  = "salaries_payable"
-	KeyTaxPayable       = "tax_payable"
-	KeyAccountsPayable  = "accounts_payable"
-	KeyFeeAdvances      = "fee_advances"
-	KeyRetainedEarnings = "retained_earnings"
-	KeyFeeIncome        = "fee_income"
-	KeyFineIncome       = "fine_income"
-	KeyOtherIncome      = "other_income"
-	KeySalariesExpense  = "salaries_expense"
-	KeyFeeDiscounts     = "fee_discounts"
+	KeyCash              = "cash"
+	KeyBank              = "bank"
+	KeyFeesReceivable    = "fees_receivable"
+	KeyStaffLoans        = "staff_loans"
+	KeySalariesPayable   = "salaries_payable"
+	KeyTaxPayable        = "tax_payable"
+	KeyAccountsPayable   = "accounts_payable"
+	KeyFeeAdvances       = "fee_advances"
+	KeyRetainedEarnings  = "retained_earnings"
+	KeyFeeIncome         = "fee_income"
+	KeyFineIncome        = "fine_income"
+	KeyOtherIncome       = "other_income"
+	KeySalariesExpense   = "salaries_expense"
+	KeyFeeDiscounts      = "fee_discounts"
+	KeyDeductionsPayable = "deductions_payable"
 )
 
 type seedAccount struct {
@@ -68,6 +69,7 @@ var defaultChart = []seedAccount{
 	{"2300", "Accounts payable", "2000", TypeLiability, KeyAccountsPayable, false},
 	{"2400", "Fees received in advance", "2000", TypeLiability, KeyFeeAdvances, false},
 	{"2500", "Security deposits held", "2000", TypeLiability, "", false},
+	{"2600", "Payroll deductions payable", "2000", TypeLiability, KeyDeductionsPayable, false},
 	{"3000", "Equity", "", TypeEquity, "", true},
 	{"3100", "Owner's capital", "3000", TypeEquity, "", false},
 	{"3200", "Retained earnings", "3000", TypeEquity, KeyRetainedEarnings, false},

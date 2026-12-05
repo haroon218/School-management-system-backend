@@ -313,10 +313,11 @@ func (s *Service) issue(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth
 		}
 	}
 	// An advance (overpayment) is used up by the next invoices automatically.
-	if err := applyCredits(ctx, q, p.TenantID, d.enrollment.StudentID, id, d.totals.NetMinor); err != nil {
+	used, err := applyCredits(ctx, q, p.TenantID, d.enrollment.StudentID, id, d.totals.NetMinor)
+	if err != nil {
 		return uuid.Nil, err
 	}
-	return id, nil
+	return id, s.postIssue(ctx, tx, p.TenantID, &p.UserID, bc.branchID, id, number, d.label, d.issue, d.totals, used)
 }
 
 func pgDate(t time.Time) pgtype.Date { return pgtype.Date{Time: t, Valid: true} }

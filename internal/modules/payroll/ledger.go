@@ -1,0 +1,104 @@
+package payroll
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
+)
+
+// GeneralLedger posts payroll events to the general ledger (accounts module, D053) inside the payroll transaction.
+type GeneralLedger interface {
+	PostPayroll(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, e GLEntry) error
+	// ReversePayroll mirrors the latest posting of origType for sourceID (nothing when there is none).
+	ReversePayroll(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, origType string, sourceID uuid.UUID,
+		sourceType string, at time.Time, memo string) error
+}
+
+// GLEntry is a balanced posting by system account key; give On (a school-local day) or At (an instant).
+type GLEntry struct {
+	BranchID   uuid.UUID
+	On         time.Time
+	At         *time.Time
+	SourceType string
+	SourceID   *uuid.UUID
+	Memo       string
+	Lines      []GLLine
+}
+
+// GLLine is one side of a posting.
+type GLLine struct {
+	Key         string
+	DebitMinor  int64
+	CreditMinor int64
+}
+
+// System account keys (accounts module) the payroll postings use.
+const (
+	acctCash       = "cash"
+	acctBank       = "bank"
+	acctStaffLoans = "staff_loans"
+	acctSalPayable = "salaries_payable"
+	acctTaxPayable = "tax_payable"
+	acctDeductions = "deductions_payable"
+	acctSalExpense = "salaries_expense"
+	srcPayroll     = "payroll"
+)
+
+func (s *Service) post(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, e GLEntry) error {
+	if s.ledger == nil {
+		return nil
+	}
+	return s.ledger.PostPayroll(ctx, tx, tenantID, by, e)
+}
+
+// AccrualLines turns a run's payslips into the salary accrual: pay earned is an expense (less unpaid leave and
+// absence), owed to staff at net, to the tax office for withholding and to others for other deductions; loan and
+// advance recoveries pay down staff loans.
+func AccrualLines(slips []sqlc.PrPayslipsRow) ([]GLLine, error) {
+	var expense, net, tax, loans, other int64
+	for _, sl := range slips {
+		var lines []Line
+		if err := json.Unmarshal(sl.Lines, &lines); err != nil {
+			return nil, err
+		}
+		for _, l := range lines {
+			if l.Kind == "earning" {
+				expense += l.AmountMinor
+				continue
+			}
+			switch l.Code {
+			case CodeUnpaidLeave, CodeAbsence:
+				expense -= l.AmountMinor
+			case CodeTax:
+				tax += l.AmountMinor
+			case CodeLoan, CodeAdvance:
+				loans += l.AmountMinor
+			default:
+				other += l.AmountMinor
+			}
+		}
+		net += sl.NetMinor
+	}
+	return []GLLine{{Key: acctSalExpense, DebitMinor: expense}, {Key: acctSalPayable, CreditMinor: net},
+		{Key: acctTaxPayable, CreditMinor: tax}, {Key: acctStaffLoans, CreditMinor: loans},
+		{Key: acctDeductions, CreditMinor: other}}, nil
+}
+
+// PaymentLines settles net pay: bank transfers and cheques from the bank, cash from the till.
+func PaymentLines(slips []sqlc.PrPayslipsRow) []GLLine {
+	var bank, cash int64
+	for _, sl := range slips {
+		if sl.PayMode == "cash" {
+			cash += sl.NetMinor
+		} else {
+			bank += sl.NetMinor
+		}
+	}
+	return []GLLine{{Key: acctSalPayable, DebitMinor: bank + cash}, {Key: acctBank, CreditMinor: bank},
+		{Key: acctCash, CreditMinor: cash}}
+}

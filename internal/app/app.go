@@ -146,23 +146,24 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 	commsMod := comms.New(d)
 	filesMod := files.New(d)
 	attendanceMod := attendance.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service})
+	accountsMod := accounts.New(d, numbersAdapter{schoolMod.Service})
 	studentsMod := students.New(d, numbersAdapter{schoolMod.Service}, portalAdapter{iamMod.Service})
 	mods := []Module{
 		iamMod,
 		schoolMod,
 		academics.New(d),
 		hr.New(d, numbersAdapter{schoolMod.Service}, calendarAdapter{schoolMod.Service}, attendanceMod.Service),
-		payroll.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}),
+		payroll.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}, payrollLedger{accountsMod.Service}),
 		studentsMod,
 		admissions.New(d, numbersAdapter{schoolMod.Service}, studentsMod.Service, notifyAdapter{commsMod.Service}, filesAdapter{filesMod.Service}),
-		fees.New(d, numbersAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}),
+		fees.New(d, numbersAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}, feesLedger{accountsMod.Service}),
 		attendanceMod,
 		timetable.New(d, calendarAdapter{schoolMod.Service}),
 		exams.New(d, notifyAdapter{commsMod.Service}),
 		documents.New(d, numbersAdapter{schoolMod.Service}),
 		commsMod,
 		reports.New(d),
-		accounts.New(d, numbersAdapter{schoolMod.Service}),
+		accountsMod,
 		filesMod,
 		platform.New(d, identityAdapter{iamMod.Service}, setupAdapter{schoolMod.Service}),
 	}

@@ -168,3 +168,41 @@ func (a filesAdapter) CompletePublic(ctx context.Context, tx pgx.Tx, tenantID, f
 }
 
 var _ admissions.Files = filesAdapter{}
+
+// feesLedger and payrollLedger post fee and payroll events to the general ledger (D053).
+type feesLedger struct{ *accounts.Service }
+
+func (a feesLedger) PostFees(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, e fees.GLEntry) error {
+	lines := make([]accounts.AutoLine, len(e.Lines))
+	for i, l := range e.Lines {
+		lines[i] = accounts.AutoLine(l)
+	}
+	return a.PostAuto(ctx, tx, tenantID, by, accounts.AutoEntry{BranchID: e.BranchID, On: e.On, At: e.At,
+		SourceType: e.SourceType, SourceID: e.SourceID, Memo: e.Memo, Lines: lines})
+}
+
+func (a feesLedger) ReverseFees(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, origType string,
+	sourceID uuid.UUID, sourceType string, at time.Time, memo string) error {
+	return a.ReverseAuto(ctx, tx, tenantID, by, origType, sourceID, sourceType, at, memo)
+}
+
+type payrollLedger struct{ *accounts.Service }
+
+func (a payrollLedger) PostPayroll(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, e payroll.GLEntry) error {
+	lines := make([]accounts.AutoLine, len(e.Lines))
+	for i, l := range e.Lines {
+		lines[i] = accounts.AutoLine(l)
+	}
+	return a.PostAuto(ctx, tx, tenantID, by, accounts.AutoEntry{BranchID: e.BranchID, On: e.On, At: e.At,
+		SourceType: e.SourceType, SourceID: e.SourceID, Memo: e.Memo, Lines: lines})
+}
+
+func (a payrollLedger) ReversePayroll(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, origType string,
+	sourceID uuid.UUID, sourceType string, at time.Time, memo string) error {
+	return a.ReverseAuto(ctx, tx, tenantID, by, origType, sourceID, sourceType, at, memo)
+}
+
+var (
+	_ fees.GeneralLedger    = feesLedger{}
+	_ payroll.GeneralLedger = payrollLedger{}
+)

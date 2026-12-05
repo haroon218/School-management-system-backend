@@ -29,6 +29,7 @@ type Service struct {
 	pdf      pdf.Renderer
 	calendar Calendar
 	notify   Notifier
+	ledger   GeneralLedger
 }
 
 var (

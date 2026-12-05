@@ -162,3 +162,11 @@ SELECT timezone FROM tenants WHERE id = @id;
 
 -- name: AcSetting :one
 SELECT value FROM settings WHERE tenant_id = @tenant_id AND key = @key AND branch_id IS NULL LIMIT 1;
+
+-- name: AcLatestPostedBySource :one
+SELECT * FROM journal_entries
+WHERE tenant_id = @tenant_id AND source_type = @source_type AND source_id = @source_id AND status = 'posted'
+ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE;
+
+-- name: AcAccountByCode :one
+SELECT * FROM accounts WHERE tenant_id = @tenant_id AND lower(code) = lower(@code);

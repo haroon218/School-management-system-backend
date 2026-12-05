@@ -144,6 +144,11 @@ func (s *Service) CreateLoan(ctx context.Context, p *auth.Principal, in loanRequ
 		if out, _, err = s.loan(ctx, q, p, id); err != nil {
 			return err
 		}
+		if err := s.post(ctx, tx, p.TenantID, &p.UserID, GLEntry{BranchID: e.BranchID, At: &out.CreatedAt, SourceType: srcPayroll,
+			SourceID: &id, Memo: loanMemo(in.Kind, "paid to", e.FullName), Lines: []GLLine{
+				{Key: acctStaffLoans, DebitMinor: in.PrincipalMinor}, {Key: acctCash, CreditMinor: in.PrincipalMinor}}}); err != nil {
+			return err
+		}
 		return s.audit(ctx, tx, p, "payroll.loan.create", "employee_loan", id, &e.BranchID, nil,
 			map[string]any{"employee_id": empID, "kind": in.Kind, "principal_minor": in.PrincipalMinor,
 				"installment_minor": inst, "start_period": in.StartPeriod}, m)
@@ -166,6 +171,12 @@ func (s *Service) CancelLoan(ctx context.Context, p *auth.Principal, id uuid.UUI
 			return err
 		}
 		if out, _, err = s.loan(ctx, q, p, id); err != nil {
+			return err
+		}
+		// What's still outstanding is written off as a staff cost.
+		if err := s.post(ctx, tx, p.TenantID, &p.UserID, GLEntry{BranchID: branchID, At: ptrTime(s.clock.Now()), SourceType: srcPayroll,
+			SourceID: &id, Memo: loanMemo(l.Kind, "written off for", l.EmployeeName), Lines: []GLLine{
+				{Key: acctSalExpense, DebitMinor: l.OutstandingMinor}, {Key: acctStaffLoans, CreditMinor: l.OutstandingMinor}}}); err != nil {
 			return err
 		}
 		return s.audit(ctx, tx, p, "payroll.loan.cancel", "employee_loan", id, &branchID,
@@ -378,3 +389,12 @@ func (s *Service) TaxCertificatePDF(ctx context.Context, p *auth.Principal, empl
 	out, err := s.renderPDF(ctx, html)
 	return out, "tax-certificate-" + c.EmployeeCode + "-" + strconv.Itoa(c.FiscalYear) + ".pdf", err
 }
+
+func loanMemo(kind, verb, name string) string {
+	if kind == "advance" {
+		return "Salary advance " + verb + " " + name
+	}
+	return "Loan " + verb + " " + name
+}
+
+func ptrTime(t time.Time) *time.Time { return &t }

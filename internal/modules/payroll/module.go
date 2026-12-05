@@ -27,8 +27,8 @@ type Module struct {
 }
 
 // New builds the module. calendar comes from School Setup and notify from Communication (adapted in internal/app).
-func New(d deps.Deps, calendar Calendar, notify Notifier) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, pdf: d.PDF, calendar: calendar, notify: notify}
+func New(d deps.Deps, calendar Calendar, notify Notifier, ledger GeneralLedger) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, pdf: d.PDF, calendar: calendar, notify: notify, ledger: ledger}
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 

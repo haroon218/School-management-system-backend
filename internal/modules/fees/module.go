@@ -16,8 +16,8 @@ type Module struct {
 }
 
 // New builds the module.
-func New(d deps.Deps, numbers Numbers, notify Notifier) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, jobs: d.Jobs, notify: notify}
+func New(d deps.Deps, numbers Numbers, notify Notifier, ledger GeneralLedger) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, jobs: d.Jobs, notify: notify, ledger: ledger}
 	jobs.Register(d.Jobs, &batchWorker{svc: svc})
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }

@@ -693,6 +693,12 @@ func (s *Service) VoidInvoice(ctx context.Context, p *auth.Principal, id uuid.UU
 		if n == 0 {
 			return errVoidPaid
 		}
+		if err := s.post(ctx, tx, p.TenantID, &p.UserID, GLEntry{BranchID: before.BranchID, On: s.today(ctx, p.TenantID),
+			SourceType: srcInvoice, SourceID: &id, Memo: "Invoice " + before.Number + " voided", Lines: []GLLine{
+				dr(acctFeeIncome, before.GrossMinor), dr(acctFineIncome, before.FineMinor),
+				cr(acctDiscounts, before.DiscountMinor), cr(acctReceivable, before.NetMinor)}}); err != nil {
+			return err
+		}
 		if out, err = loadInvoice(ctx, q, p, id); err != nil {
 			return err
 		}

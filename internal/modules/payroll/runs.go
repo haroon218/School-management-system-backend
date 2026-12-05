@@ -438,6 +438,9 @@ func (s *Service) Transition(ctx context.Context, p *auth.Principal, id uuid.UUI
 		if err != nil {
 			return err
 		}
+		if err := s.postTransition(ctx, tx, q, p, r, action); err != nil {
+			return err
+		}
 		if out, err = s.run(ctx, q, p, id); err != nil {
 			return err
 		}
@@ -471,6 +474,16 @@ func (s *Service) MarkPaid(ctx context.Context, p *auth.Principal, id uuid.UUID,
 		}
 		if err := s.notifyPaid(ctx, tx, q, p, r, paidOn); err != nil {
 			return err
+		}
+		if s.ledger != nil {
+			slips, err := q.PrPayslips(ctx, sqlc.PrPayslipsParams{TenantID: p.TenantID, PayrollRunID: r.ID})
+			if err != nil {
+				return err
+			}
+			if err := s.post(ctx, tx, p.TenantID, &p.UserID, GLEntry{BranchID: r.BranchID, On: paidOn, SourceType: srcPayroll,
+				SourceID: &r.ID, Memo: "Salaries paid · " + PeriodLabel(r.Period.Time), Lines: PaymentLines(slips)}); err != nil {
+				return err
+			}
 		}
 		if out, err = s.run(ctx, q, p, id); err != nil {
 			return err
@@ -830,4 +843,30 @@ func (s *Service) renderPDF(ctx context.Context, html []byte) ([]byte, error) {
 		return nil, errPDFOff
 	}
 	return out, err
+}
+
+// postTransition accrues salaries when a run is approved and takes the accrual back when it is reopened.
+func (s *Service) postTransition(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth.Principal, r sqlc.PayrollRun, action string) error {
+	if s.ledger == nil {
+		return nil
+	}
+	label := PeriodLabel(r.Period.Time)
+	switch action {
+	case "approve":
+		slips, err := q.PrPayslips(ctx, sqlc.PrPayslipsParams{TenantID: p.TenantID, PayrollRunID: r.ID})
+		if err != nil {
+			return err
+		}
+		lines, err := AccrualLines(slips)
+		if err != nil {
+			return err
+		}
+		// Dated the month's last day so the expense lands in the month it was earned.
+		return s.post(ctx, tx, p.TenantID, &p.UserID, GLEntry{BranchID: r.BranchID, On: r.Period.Time.AddDate(0, 1, -1),
+			SourceType: srcPayroll, SourceID: &r.ID, Memo: "Salaries · " + label, Lines: lines})
+	case "reopen":
+		return s.ledger.ReversePayroll(ctx, tx, p.TenantID, &p.UserID, srcPayroll, r.ID, srcPayroll, s.clock.Now(),
+			"Reopened payroll · "+label)
+	}
+	return nil
 }

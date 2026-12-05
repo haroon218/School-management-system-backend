@@ -25,6 +25,7 @@ type Service struct {
 	numbers Numbers
 	jobs    *jobs.Queue
 	notify  Notifier
+	ledger  GeneralLedger
 }
 
 var (

@@ -13,6 +13,7 @@ import (
 
 type Querier interface {
 	AcAccount(ctx context.Context, arg AcAccountParams) (AcAccountRow, error)
+	AcAccountByCode(ctx context.Context, arg AcAccountByCodeParams) (Account, error)
 	AcAccountByKey(ctx context.Context, arg AcAccountByKeyParams) (Account, error)
 	AcAccounts(ctx context.Context, tenantID uuid.UUID) ([]AcAccountsRow, error)
 	// Posted totals per account, optionally for a branch and a date range.
@@ -32,6 +33,7 @@ type Querier interface {
 	AcInsertEntry(ctx context.Context, arg AcInsertEntryParams) error
 	AcInsertFiscalYear(ctx context.Context, arg AcInsertFiscalYearParams) error
 	AcInsertLine(ctx context.Context, arg AcInsertLineParams) error
+	AcLatestPostedBySource(ctx context.Context, arg AcLatestPostedBySourceParams) (JournalEntry, error)
 	// Posted lines on some accounts in a date range, oldest first.
 	AcLedger(ctx context.Context, arg AcLedgerParams) ([]AcLedgerRow, error)
 	AcLines(ctx context.Context, arg AcLinesParams) ([]AcLinesRow, error)

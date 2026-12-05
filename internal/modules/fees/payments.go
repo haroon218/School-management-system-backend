@@ -219,6 +219,11 @@ func (s *Service) CreatePayment(ctx context.Context, p *auth.Principal, in payme
 				return err
 			}
 		}
+		if err := s.post(ctx, tx, p.TenantID, &p.UserID, GLEntry{BranchID: st.BranchID, At: &paidAt, SourceType: srcPayment,
+			SourceID: &id, Memo: "Receipt " + receipt, Lines: []GLLine{dr(paymentAccount(in.Mode), in.AmountMinor),
+				cr(acctReceivable, in.AmountMinor-credit), cr(acctAdvances, credit)}}); err != nil {
+			return err
+		}
 		if out, err = loadPayment(ctx, q, p, id); err != nil {
 			return err
 		}
@@ -420,6 +425,12 @@ func (s *Service) ReversePayment(ctx context.Context, p *auth.Principal, id uuid
 				return err
 			}
 		}
+		if s.ledger != nil {
+			if err := s.ledger.ReverseFees(ctx, tx, p.TenantID, &p.UserID, srcPayment, id, srcPaymentUndo, now,
+				"Reversal of receipt "+before.ReceiptNo); err != nil {
+				return err
+			}
+		}
 		if out, err = loadPayment(ctx, q, p, id); err != nil {
 			return err
 		}
@@ -429,10 +440,10 @@ func (s *Service) ReversePayment(ctx context.Context, p *auth.Principal, id uuid
 }
 
 // applyCredits uses the student's advance on a newly issued invoice (oldest credit first). Runs inside issue().
-func applyCredits(ctx context.Context, q *sqlc.Queries, tenantID, studentID, invoiceID uuid.UUID, due int64) error {
+func applyCredits(ctx context.Context, q *sqlc.Queries, tenantID, studentID, invoiceID uuid.UUID, due int64) (int64, error) {
 	credits, err := q.AvailableCreditsForUpdate(ctx, sqlc.AvailableCreditsForUpdateParams{TenantID: tenantID, StudentID: studentID})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var used int64
 	for _, c := range credits {
@@ -441,19 +452,19 @@ func applyCredits(ctx context.Context, q *sqlc.Queries, tenantID, studentID, inv
 		}
 		x := min(c.RemainingMinor, due-used)
 		if err := q.UseCredit(ctx, sqlc.UseCreditParams{Amount: x, TenantID: tenantID, ID: c.ID}); err != nil {
-			return err
+			return 0, err
 		}
 		if err := q.InsertCreditApplication(ctx, sqlc.InsertCreditApplicationParams{
 			ID: uuid.Must(uuid.NewV7()), TenantID: tenantID, CreditID: c.ID, InvoiceID: invoiceID, AmountMinor: x,
 		}); err != nil {
-			return err
+			return 0, err
 		}
 		used += x
 	}
 	if used == 0 {
-		return nil
+		return 0, nil
 	}
-	return q.AddInvoicePaid(ctx, sqlc.AddInvoicePaidParams{Delta: used, TenantID: tenantID, ID: invoiceID})
+	return used, q.AddInvoicePaid(ctx, sqlc.AddInvoicePaidParams{Delta: used, TenantID: tenantID, ID: invoiceID})
 }
 
 // ── Fines ────────────────────────────────────────────────────────────────
@@ -517,6 +528,7 @@ func (s *Service) ApplyLateFees(ctx context.Context, p *auth.Principal, in lateF
 			return err
 		}
 		policies := map[uuid.UUID]lateFeePolicy{}
+		fines := map[uuid.UUID]int64{}
 		reason := "Late fee as of " + asOf.Format(time.DateOnly)
 		for _, r := range rows {
 			lp, ok := policies[r.BranchID]
@@ -540,9 +552,16 @@ func (s *Service) ApplyLateFees(ctx context.Context, p *auth.Principal, in lateF
 			}
 			out.Invoices++
 			out.TotalMinor += delta
+			fines[r.BranchID] += delta
 		}
 		if out.Invoices == 0 {
 			return nil
+		}
+		for branch, amt := range fines {
+			if err := s.post(ctx, tx, p.TenantID, &p.UserID, GLEntry{BranchID: branch, On: asOf, SourceType: srcInvoice,
+				Memo: reason, Lines: []GLLine{dr(acctReceivable, amt), cr(acctFineIncome, amt)}}); err != nil {
+				return err
+			}
 		}
 		return s.audit(ctx, tx, p, "fees.late_fee.apply", "invoice", uuid.Nil, arg.BranchID, nil, out, m)
 	})
@@ -573,6 +592,11 @@ func (s *Service) WaiveFine(ctx context.Context, p *auth.Principal, id uuid.UUID
 			return err
 		}
 		if err := q.AddInvoiceFine(ctx, sqlc.AddInvoiceFineParams{Delta: -in.AmountMinor, TenantID: p.TenantID, ID: id}); err != nil {
+			return err
+		}
+		if err := s.post(ctx, tx, p.TenantID, &p.UserID, GLEntry{BranchID: before.BranchID, On: s.today(ctx, p.TenantID),
+			SourceType: srcInvoice, SourceID: &id, Memo: "Fine waived on " + before.Number,
+			Lines: []GLLine{dr(acctFineIncome, in.AmountMinor), cr(acctReceivable, in.AmountMinor)}}); err != nil {
 			return err
 		}
 		if out, err = loadInvoice(ctx, q, p, id); err != nil {

@@ -60,6 +60,35 @@ func (q *Queries) AcAccount(ctx context.Context, arg AcAccountParams) (AcAccount
 	return i, err
 }
 
+const acAccountByCode = `-- name: AcAccountByCode :one
+SELECT id, tenant_id, parent_id, code, name, type, is_group, system_key, is_active, description, created_at, updated_at FROM accounts WHERE tenant_id = $1 AND lower(code) = lower($2)
+`
+
+type AcAccountByCodeParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	Code     string    `json:"code"`
+}
+
+func (q *Queries) AcAccountByCode(ctx context.Context, arg AcAccountByCodeParams) (Account, error) {
+	row := q.db.QueryRow(ctx, acAccountByCode, arg.TenantID, arg.Code)
+	var i Account
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ParentID,
+		&i.Code,
+		&i.Name,
+		&i.Type,
+		&i.IsGroup,
+		&i.SystemKey,
+		&i.IsActive,
+		&i.Description,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const acAccountByKey = `-- name: AcAccountByKey :one
 SELECT id, tenant_id, parent_id, code, name, type, is_group, system_key, is_active, description, created_at, updated_at FROM accounts WHERE tenant_id = $1 AND system_key = $2
 `
@@ -554,6 +583,47 @@ func (q *Queries) AcInsertLine(ctx context.Context, arg AcInsertLineParams) erro
 		arg.Memo,
 	)
 	return err
+}
+
+const acLatestPostedBySource = `-- name: AcLatestPostedBySource :one
+SELECT id, tenant_id, branch_id, fiscal_year_id, number, date, source_type, source_id, memo, status, total_minor, reversal_of, reversed_by, created_by, submitted_at, decided_by, decided_at, reject_reason, posted_at, created_at, updated_at FROM journal_entries
+WHERE tenant_id = $1 AND source_type = $2 AND source_id = $3 AND status = 'posted'
+ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE
+`
+
+type AcLatestPostedBySourceParams struct {
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	SourceType string     `json:"source_type"`
+	SourceID   *uuid.UUID `json:"source_id"`
+}
+
+func (q *Queries) AcLatestPostedBySource(ctx context.Context, arg AcLatestPostedBySourceParams) (JournalEntry, error) {
+	row := q.db.QueryRow(ctx, acLatestPostedBySource, arg.TenantID, arg.SourceType, arg.SourceID)
+	var i JournalEntry
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.BranchID,
+		&i.FiscalYearID,
+		&i.Number,
+		&i.Date,
+		&i.SourceType,
+		&i.SourceID,
+		&i.Memo,
+		&i.Status,
+		&i.TotalMinor,
+		&i.ReversalOf,
+		&i.ReversedBy,
+		&i.CreatedBy,
+		&i.SubmittedAt,
+		&i.DecidedBy,
+		&i.DecidedAt,
+		&i.RejectReason,
+		&i.PostedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const acLedger = `-- name: AcLedger :many
