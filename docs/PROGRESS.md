@@ -4,7 +4,7 @@
 > in the Session log. Detailed specs are in the other docs, so do not copy them here.
 
 ## Next up
-**Phase 2 done.** Pick up the pending follow-ups in this order: (1) ✅ promotion API done (D041); (2) ✅ fees dates in school time zone; (3) comms follow-ups (✅ fee-due reminders; ✅ messaging threads D042; ✅ guardian portal invites D043; push/WhatsApp, real SMS gateway); (4) admissions (✅ applicant notifications D044; ✅ office document uploads + student documents D045; ✅ online-form uploads D046). **Now: Phase 3 backlog done (UI for 3.12 next in the frontend); then Phase 4 from `docs/product/PRODUCT_PLAN.md §5`.** 3.1 leave (D047) and 3.2 staff records (D048) done in API and UI; 3.3 payroll setup (D049) done in API and UI; 3.4 payroll runs (D050) done in API and UI; 3.5 loans, advances and tax (D051) done in API and UI; 3.6 accounting core (D052) done in API and UI; 3.7 auto-posting (D053) done (API only, journals show it in the existing UI); 3.8 expenses, other income, bank/cash accounts (D054) done in API and UI; 3.9 financial reports, budgets, bank reconciliation (D055) done in API and UI; 3.10 homework (D056) done in API and UI; 3.11 study materials and quizzes (D057) done in API and UI; 3.12 lesson plans and syllabus coverage (D058) done in API. Frontend: promotion wizard shipped; fee reminders done; messaging shipped; guardian portal invite button can build against `POST /guardians/{id}/portal-invite` (D043).
+**Phase 2 done.** Pick up the pending follow-ups in this order: (1) ✅ promotion API done (D041); (2) ✅ fees dates in school time zone; (3) comms follow-ups (✅ fee-due reminders; ✅ messaging threads D042; ✅ guardian portal invites D043; push/WhatsApp, real SMS gateway); (4) admissions (✅ applicant notifications D044; ✅ office document uploads + student documents D045; ✅ online-form uploads D046). **Now: Phase 4 backlog below, item 4.1 (library catalog).** Phase 3 done in API and UI. 3.1 leave (D047) and 3.2 staff records (D048) done in API and UI; 3.3 payroll setup (D049) done in API and UI; 3.4 payroll runs (D050) done in API and UI; 3.5 loans, advances and tax (D051) done in API and UI; 3.6 accounting core (D052) done in API and UI; 3.7 auto-posting (D053) done (API only, journals show it in the existing UI); 3.8 expenses, other income, bank/cash accounts (D054) done in API and UI; 3.9 financial reports, budgets, bank reconciliation (D055) done in API and UI; 3.10 homework (D056) done in API and UI; 3.11 study materials and quizzes (D057) done in API and UI; 3.12 lesson plans and syllabus coverage (D058) done in API and UI. Frontend: promotion wizard shipped; fee reminders done; messaging shipped; guardian portal invite button can build against `POST /guardians/{id}/portal-invite` (D043).
 
 ## Status by phase
 
@@ -69,7 +69,25 @@
 | 3.11 | Study materials library, online quizzes (MCQ / true-false / short answer, auto-grading, timer, attempts) | M11 | ✅ D057 |
 | 3.12 | Lesson plans and syllabus coverage | M11 | ✅ D058 |
 
-### Phase 4+ — see `docs/product/PRODUCT_PLAN.md §5`
+### Phase 4 — Campus life (M15–M21)
+| # | Item | Module | Status |
+|---|---|---|---|
+| 4.1 | Library catalog: books (ISBN, title, authors, publisher, category, rack), copies with accession numbers / barcodes, catalog search | M16 | |
+| 4.2 | Library circulation: issue / return / renew to students and staff, due dates, reservations, fine policy (fines to the student fee ledger), overdue / popular / inventory reports | M16 | |
+| 4.3 | Transport setup: vehicles (fitness / insurance expiry alerts), drivers and conductors, routes, stops with coordinates and pickup / drop times | M17 | |
+| 4.4 | Transport assignment of students to route + stop (transport fee line on invoices), boarding attendance | M17 | |
+| 4.5 | Front office: visitor log, gate passes / early pickup checked against authorised guardians, postal dispatch / receive, call log | M20 | |
+| 4.6 | Complaints and grievances with status tracking (staff + family portal) | M20 | |
+| 4.7 | Health: medical profile, allergies alert, infirmary visits, vaccinations | M21 | |
+| 4.8 | Discipline incidents, actions, parent notification; positive behaviour points | M21 | |
+| 4.9 | Activities: clubs with in-charge, members, schedule, optional activity fee | M15 | |
+| 4.10 | Events (participants, roles, consent via M12, budget, gallery), achievements on the student profile and report cards, house points | M15 | |
+| 4.11 | Hostel: hostels, floors, rooms, beds, allocation per year, hostel fees; mess menu, visitor log, out-passes | M18 | |
+| 4.12 | Inventory: items, categories, units, stores, stock movements; purchase orders and goods receipt (posts to M14) | M19 | |
+| 4.13 | School store sales to students (fee ledger or cash) | M19 | |
+| 4.14 | Fixed assets register with depreciation and assignment to rooms / staff | M19 | |
+
+### Phase 5+ — see `docs/product/PRODUCT_PLAN.md §5`
 
 ## Implemented tables (migrations)
 `plans, tenants, subscriptions, feature_flags, users, platform_admins, tenant_memberships, permissions, roles,
