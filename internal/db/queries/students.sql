@@ -103,8 +103,9 @@ WHERE tenant_id = @tenant_id AND id = @id;
 -- ── Student ↔ guardian links ────────────────────────────────────────────
 -- name: ListStudentGuardians :many
 SELECT sg.guardian_id, g.full_name, g.phone, g.email, g.user_id, sg.relationship, sg.is_primary_contact,
-       sg.is_fee_payer, sg.can_pickup, sg.lives_with
+       sg.is_fee_payer, sg.can_pickup, sg.lives_with, COALESCE(m.status, '')::text AS portal_status
 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+LEFT JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id
 WHERE sg.tenant_id = @tenant_id AND sg.student_id = @student_id
 ORDER BY sg.is_primary_contact DESC, g.full_name;
 

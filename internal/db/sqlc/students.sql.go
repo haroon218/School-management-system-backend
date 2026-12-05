@@ -553,8 +553,9 @@ func (q *Queries) ListStudentEnrollments(ctx context.Context, arg ListStudentEnr
 
 const listStudentGuardians = `-- name: ListStudentGuardians :many
 SELECT sg.guardian_id, g.full_name, g.phone, g.email, g.user_id, sg.relationship, sg.is_primary_contact,
-       sg.is_fee_payer, sg.can_pickup, sg.lives_with
+       sg.is_fee_payer, sg.can_pickup, sg.lives_with, COALESCE(m.status, '')::text AS portal_status
 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+LEFT JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id
 WHERE sg.tenant_id = $1 AND sg.student_id = $2
 ORDER BY sg.is_primary_contact DESC, g.full_name
 `
@@ -575,6 +576,7 @@ type ListStudentGuardiansRow struct {
 	IsFeePayer       bool       `json:"is_fee_payer"`
 	CanPickup        bool       `json:"can_pickup"`
 	LivesWith        bool       `json:"lives_with"`
+	PortalStatus     string     `json:"portal_status"`
 }
 
 // ── Student ↔ guardian links ────────────────────────────────────────────
@@ -598,6 +600,7 @@ func (q *Queries) ListStudentGuardians(ctx context.Context, arg ListStudentGuard
 			&i.IsFeePayer,
 			&i.CanPickup,
 			&i.LivesWith,
+			&i.PortalStatus,
 		); err != nil {
 			return nil, err
 		}

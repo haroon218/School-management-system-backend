@@ -145,6 +145,7 @@ type GuardianLink struct {
 	IsFeePayer       bool       `json:"is_fee_payer"`
 	CanPickup        bool       `json:"can_pickup"`
 	LivesWith        bool       `json:"lives_with"`
+	PortalStatus     string     `json:"portal_status"` // "" (none) | invited | active | suspended
 }
 
 // EnrollmentResponse is one year of a student's history.
