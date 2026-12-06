@@ -47,15 +47,24 @@ func ParsePage(r *http.Request) (PageParams, error) {
 		p.Limit = min(n, MaxLimit)
 	}
 	if s := q.Get("cursor"); s != "" {
-		b, err := base64.RawURLEncoding.DecodeString(s)
+		c, err := DecodeCursor(s)
 		if err != nil {
-			return p, apperr.BadRequest("invalid_cursor", "cursor is invalid.")
+			return p, err
 		}
-		var c Cursor
-		if err := json.Unmarshal(b, &c); err != nil {
-			return p, apperr.BadRequest("invalid_cursor", "cursor is invalid.")
-		}
-		p.Cursor = &c
+		p.Cursor = c
 	}
 	return p, nil
+}
+
+// DecodeCursor parses the opaque form written by Cursor.Encode.
+func DecodeCursor(s string) (*Cursor, error) {
+	b, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return nil, apperr.BadRequest("invalid_cursor", "cursor is invalid.")
+	}
+	var c Cursor
+	if err := json.Unmarshal(b, &c); err != nil {
+		return nil, apperr.BadRequest("invalid_cursor", "cursor is invalid.")
+	}
+	return &c, nil
 }

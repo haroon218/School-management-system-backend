@@ -260,21 +260,10 @@ func (h *handler) getBatch(w http.ResponseWriter, r *http.Request) {
 var invoiceStatuses = []string{"issued", "partially_paid", "paid", "void"}
 
 func (h *handler) listInvoices(w http.ResponseWriter, r *http.Request) {
-	qs := r.URL.Query()
-	f := InvoiceFilter{PeriodLabel: qs.Get("period"), Status: qs.Get("status"), Q: qs.Get("q"), Overdue: qs.Get("overdue") == "true"}
-	if f.Status != "" && !containsStr(invoiceStatuses, f.Status) {
-		httpx.Error(w, r, apperr.BadRequest("invalid_status", "status must be issued, partially_paid, paid or void."))
+	f, err := invoiceFilter(r)
+	if err != nil {
+		httpx.Error(w, r, err)
 		return
-	}
-	var err error
-	for key, dst := range map[string]**uuid.UUID{
-		"branch_id": &f.BranchID, "student_id": &f.StudentID, "batch_id": &f.BatchID, "academic_year_id": &f.AcademicYearID,
-		"class_id": &f.ClassID, "section_id": &f.SectionID,
-	} {
-		if *dst, err = queryUUID(r, key); err != nil {
-			httpx.Error(w, r, err)
-			return
-		}
 	}
 	page, err := httpx.ParsePage(r)
 	if err != nil {
@@ -287,6 +276,38 @@ func (h *handler) listInvoices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.List(w, items, meta)
+}
+
+func (h *handler) listInvoicesCSV(w http.ResponseWriter, r *http.Request) {
+	f, err := invoiceFilter(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	p := auth.MustPrincipal(r.Context())
+	httpx.ExportCSV(w, r, httpx.ExportName("invoices"), invoiceColumns,
+		func(ctx context.Context, page httpx.PageParams) ([]InvoiceSummary, httpx.ListMeta, error) {
+			return h.svc.ListInvoices(ctx, p, f, page)
+		})
+}
+
+// invoiceFilter reads the list filters from the query.
+func invoiceFilter(r *http.Request) (InvoiceFilter, error) {
+	qs := r.URL.Query()
+	f := InvoiceFilter{PeriodLabel: qs.Get("period"), Status: qs.Get("status"), Q: qs.Get("q"), Overdue: qs.Get("overdue") == "true"}
+	if f.Status != "" && !containsStr(invoiceStatuses, f.Status) {
+		return f, apperr.BadRequest("invalid_status", "status must be issued, partially_paid, paid or void.")
+	}
+	var err error
+	for key, dst := range map[string]**uuid.UUID{
+		"branch_id": &f.BranchID, "student_id": &f.StudentID, "batch_id": &f.BatchID, "academic_year_id": &f.AcademicYearID,
+		"class_id": &f.ClassID, "section_id": &f.SectionID,
+	} {
+		if *dst, err = queryUUID(r, key); err != nil {
+			return f, err
+		}
+	}
+	return f, nil
 }
 
 func (h *handler) getInvoice(w http.ResponseWriter, r *http.Request) {
@@ -334,35 +355,10 @@ var (
 )
 
 func (h *handler) listPayments(w http.ResponseWriter, r *http.Request) {
-	qs := r.URL.Query()
-	f := PaymentFilter{Mode: qs.Get("mode"), Status: qs.Get("status"), Q: qs.Get("q")}
-	if f.Mode != "" && !containsStr(paymentModes, f.Mode) {
-		httpx.Error(w, r, apperr.BadRequest("invalid_mode", "Unknown payment mode."))
+	f, err := paymentFilter(r)
+	if err != nil {
+		httpx.Error(w, r, err)
 		return
-	}
-	if f.Status != "" && !containsStr(paymentStatuses, f.Status) {
-		httpx.Error(w, r, apperr.BadRequest("invalid_status", "status must be completed or reversed."))
-		return
-	}
-	var err error
-	for key, dst := range map[string]**uuid.UUID{"branch_id": &f.BranchID, "student_id": &f.StudentID, "invoice_id": &f.InvoiceID} {
-		if *dst, err = queryUUID(r, key); err != nil {
-			httpx.Error(w, r, err)
-			return
-		}
-	}
-	for key, dst := range map[string]**time.Time{"from": &f.From, "to": &f.To} {
-		if v := qs.Get(key); v != "" {
-			d, err := time.Parse(time.DateOnly, v)
-			if err != nil {
-				httpx.Error(w, r, apperr.BadRequest("invalid_"+key, key+" must be a date (YYYY-MM-DD)."))
-				return
-			}
-			if key == "to" {
-				d = d.AddDate(0, 0, 1) // inclusive
-			}
-			*dst = &d
-		}
 	}
 	page, err := httpx.ParsePage(r)
 	if err != nil {
@@ -375,6 +371,50 @@ func (h *handler) listPayments(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.List(w, items, meta)
+}
+
+func (h *handler) listPaymentsCSV(w http.ResponseWriter, r *http.Request) {
+	f, err := paymentFilter(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	p := auth.MustPrincipal(r.Context())
+	httpx.ExportCSV(w, r, httpx.ExportName("payments"), paymentColumns,
+		func(ctx context.Context, page httpx.PageParams) ([]PaymentSummary, httpx.ListMeta, error) {
+			return h.svc.ListPayments(ctx, p, f, page)
+		})
+}
+
+// paymentFilter reads the list filters from the query.
+func paymentFilter(r *http.Request) (PaymentFilter, error) {
+	qs := r.URL.Query()
+	f := PaymentFilter{Mode: qs.Get("mode"), Status: qs.Get("status"), Q: qs.Get("q")}
+	if f.Mode != "" && !containsStr(paymentModes, f.Mode) {
+		return f, apperr.BadRequest("invalid_mode", "Unknown payment mode.")
+	}
+	if f.Status != "" && !containsStr(paymentStatuses, f.Status) {
+		return f, apperr.BadRequest("invalid_status", "status must be completed or reversed.")
+	}
+	var err error
+	for key, dst := range map[string]**uuid.UUID{"branch_id": &f.BranchID, "student_id": &f.StudentID, "invoice_id": &f.InvoiceID} {
+		if *dst, err = queryUUID(r, key); err != nil {
+			return f, err
+		}
+	}
+	for key, dst := range map[string]**time.Time{"from": &f.From, "to": &f.To} {
+		if v := qs.Get(key); v != "" {
+			d, err := time.Parse(time.DateOnly, v)
+			if err != nil {
+				return f, apperr.BadRequest("invalid_"+key, key+" must be a date (YYYY-MM-DD).")
+			}
+			if key == "to" {
+				d = d.AddDate(0, 0, 1) // inclusive
+			}
+			*dst = &d
+		}
+	}
+	return f, nil
 }
 
 func (h *handler) applyLateFees(w http.ResponseWriter, r *http.Request) {
@@ -402,24 +442,10 @@ func (h *handler) sendReminders(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) listDefaulters(w http.ResponseWriter, r *http.Request) {
-	qs := r.URL.Query()
-	f := DefaulterFilter{Q: qs.Get("q")}
-	if v := qs.Get("min_days"); v != "" {
-		n, err := strconv.Atoi(v)
-		if err != nil || n < 0 || n > 3650 {
-			httpx.Error(w, r, apperr.BadRequest("invalid_min_days", "min_days must be a whole number of days (0–3650)."))
-			return
-		}
-		f.MinDays = n
-	}
-	var err error
-	for key, dst := range map[string]**uuid.UUID{
-		"branch_id": &f.BranchID, "academic_year_id": &f.AcademicYearID, "class_id": &f.ClassID, "section_id": &f.SectionID,
-	} {
-		if *dst, err = queryUUID(r, key); err != nil {
-			httpx.Error(w, r, err)
-			return
-		}
+	f, err := defaulterFilter(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
 	}
 	page, err := httpx.ParsePage(r)
 	if err != nil {
@@ -432,6 +458,41 @@ func (h *handler) listDefaulters(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.List(w, items, meta)
+}
+
+func (h *handler) listDefaultersCSV(w http.ResponseWriter, r *http.Request) {
+	f, err := defaulterFilter(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	p := auth.MustPrincipal(r.Context())
+	httpx.ExportCSV(w, r, httpx.ExportName("fee-defaulters"), defaulterColumns,
+		func(ctx context.Context, page httpx.PageParams) ([]Defaulter, httpx.ListMeta, error) {
+			return h.svc.ListDefaulters(ctx, p, f, page)
+		})
+}
+
+// defaulterFilter reads the list filters from the query.
+func defaulterFilter(r *http.Request) (DefaulterFilter, error) {
+	qs := r.URL.Query()
+	f := DefaulterFilter{Q: qs.Get("q")}
+	if v := qs.Get("min_days"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 3650 {
+			return f, apperr.BadRequest("invalid_min_days", "min_days must be a whole number of days (0–3650).")
+		}
+		f.MinDays = n
+	}
+	var err error
+	for key, dst := range map[string]**uuid.UUID{
+		"branch_id": &f.BranchID, "academic_year_id": &f.AcademicYearID, "class_id": &f.ClassID, "section_id": &f.SectionID,
+	} {
+		if *dst, err = queryUUID(r, key); err != nil {
+			return f, err
+		}
+	}
+	return f, nil
 }
 
 // ── Families ─────────────────────────────────────────────────────────────

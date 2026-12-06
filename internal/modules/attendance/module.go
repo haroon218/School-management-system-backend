@@ -33,6 +33,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(view).Get("/sections/{id}", m.h.sectionDay)
 		r.With(mark).Put("/sections/{id}", m.h.mark)
 		r.With(view).Get("/sections/{id}/register", m.h.register)
+		r.With(view).Get("/sections/{id}/register.csv", m.h.register)
 		r.With(view).Get("/students/{id}", m.h.student)
 	})
 	r.Route("/staff-attendance", func(r chi.Router) {

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -137,6 +138,11 @@ func (h *handler) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.MonthlyRegister(r.Context(), auth.MustPrincipal(r.Context()), id, month)
+	if err == nil && strings.HasSuffix(r.URL.Path, ".csv") {
+		name := strings.ToLower(strings.ReplaceAll(out.Section.ClassName+"-"+out.Section.Name, " ", "-"))
+		httpx.SendCSV(w, "attendance-"+name+"-"+out.Month+".csv", registerRows(out))
+		return
+	}
 	reply(w, r, out, err)
 }
 

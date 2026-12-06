@@ -40,6 +40,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(imports).Get("/imports/{id}", m.h.getImport)
 		r.With(imports).Post("/imports/{id}/commit", m.h.commitImport)
 		r.With(view).Get("/", m.h.list)
+		r.With(imports).Get("/export.csv", m.h.export)
 		r.With(create).Post("/", m.h.create)
 		r.With(view).Get("/{id}", m.h.get)
 		r.With(update).Patch("/{id}", m.h.update)

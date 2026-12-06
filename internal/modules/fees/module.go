@@ -72,6 +72,7 @@ func (m *Module) Routes(r chi.Router) {
 	})
 	r.Route("/invoices", func(r chi.Router) {
 		r.With(invView).Get("/", m.h.listInvoices)
+		r.With(invView).Get("/export.csv", m.h.listInvoicesCSV)
 		r.With(invView).Post("/preview", m.h.previewInvoice)
 		r.With(invView).Get("/{id}", m.h.getInvoice)
 		r.With(invCreate).Post("/late-fees", m.h.applyLateFees)
@@ -81,11 +82,13 @@ func (m *Module) Routes(r chi.Router) {
 	payView := auth.Require(httpx.Error, "fees.invoice.view", "fees.payment.create")
 	r.Route("/payments", func(r chi.Router) {
 		r.With(payView).Get("/", m.h.listPayments)
+		r.With(payView).Get("/export.csv", m.h.listPaymentsCSV)
 		r.With(auth.Require(httpx.Error, "fees.payment.create")).Post("/", m.h.createPayment)
 		r.With(payView).Get("/{id}", m.h.getPayment)
 		r.With(auth.Require(httpx.Error, "fees.payment.reverse")).Post("/{id}/reverse", m.h.reversePayment)
 	})
 	r.With(payView).Get("/fee-defaulters", m.h.listDefaulters)
+	r.With(payView).Get("/fee-defaulters/export.csv", m.h.listDefaultersCSV)
 	r.With(auth.Require(httpx.Error, "fees.reminder.send")).Post("/fee-reminders", m.h.sendReminders)
 	r.With(payView).Get("/fee-ledger/students/{id}", m.h.studentLedger)
 	r.With(payView).Get("/fee-ledger/families/{id}", m.h.familyLedger)

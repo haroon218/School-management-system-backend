@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.57.0
+  version: 0.58.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -2193,6 +2193,16 @@ paths:
       parameters: [{ $ref: "#/components/parameters/ID" }]
       responses:
         "200": { description: Batch, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/InvoiceBatch" } } } } } }
+  /api/v1/students/export.csv:
+    get:
+      tags: [students]
+      summary: Export students as CSV (students.student.export)
+      description: "Takes the filters of GET /students (q, status, branch_id, academic_year_id, class_id, section_id). Columns: Admission no, Name, Gender, Date of birth, Class, Section, Roll no, Status."
+      responses:
+        "200": { $ref: "#/components/responses/CsvExport" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /api/v1/invoices:
     get:
       tags: [fees]
@@ -2290,6 +2300,16 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [amount_minor, reason], properties: { amount_minor: { type: integer, format: int64 }, reason: { type: string } } } } } }
       responses:
         "200": { description: Invoice, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Invoice" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/invoices/export.csv:
+    get:
+      tags: [fees]
+      summary: Export invoices as CSV (fees.invoice.view)
+      description: "Takes the filters of GET /invoices. Columns: Invoice no, Admission no, Student, Period, Issued, Due, Gross, Discount, Fine, Net, Paid, Balance, Status."
+      responses:
+        "200": { $ref: "#/components/responses/CsvExport" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
   /api/v1/payments:
     get:
@@ -2399,6 +2419,26 @@ paths:
                   balance_minor: { type: integer, format: int64 }
                   dry_run: { type: boolean }
         default: { $ref: "#/components/responses/Problem" }
+  /api/v1/payments/export.csv:
+    get:
+      tags: [fees]
+      summary: Export payments as CSV (fees.invoice.view or fees.payment.create)
+      description: "Takes the filters of GET /payments. Columns: Receipt no, Paid at (UTC, RFC 3339), Admission no, Student, Amount, Mode, Reference, Status."
+      responses:
+        "200": { $ref: "#/components/responses/CsvExport" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/fee-defaulters/export.csv:
+    get:
+      tags: [fees]
+      summary: Export fee defaulters as CSV (fees.invoice.view or fees.payment.create)
+      description: "Takes the filters of GET /fee-defaulters. Columns: Admission no, Student, Class, Section, Guardian, Guardian phone, Overdue, Oldest due, Days overdue, Invoices."
+      responses:
+        "200": { $ref: "#/components/responses/CsvExport" }
+        "400": { $ref: "#/components/responses/Problem" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /api/v1/fee-defaulters:
     get:
       tags: [fees]
@@ -2682,6 +2722,18 @@ paths:
                       remarks: { type: string, maxLength: 200 }
       responses:
         "200": { description: The saved register, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SectionDay" } } } } } }
+  /api/v1/attendance/sections/{id}/register.csv:
+    get:
+      tags: [attendance]
+      summary: The monthly register as CSV (same access as the register)
+      description: "One row per student: Roll no, Admission no, Student, a column per day (P present, A absent, L late, H half day, LV leave, E excused, - school closed, blank not marked), then the month's counts and Attendance %."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: month, in: query, required: true, schema: { type: string, example: "2026-12" } }
+      responses:
+        "200": { $ref: "#/components/responses/CsvExport" }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /api/v1/attendance/sections/{id}/register:
     get:
       tags: [attendance]
@@ -4930,6 +4982,10 @@ components:
       description: Send `mobile` to receive/send the refresh token in the JSON body instead of a cookie.
       schema: { type: string, enum: [mobile] }
   responses:
+    CsvExport:
+      description: "CSV attachment: UTF-8 with a BOM, CRLF lines, a header row; text cells that a spreadsheet would run as a formula start with an apostrophe; amounts are plain decimals. 422 export_too_large past 20,000 rows (narrow the filters)."
+      content:
+        text/csv: { schema: { type: string } }
     Problem:
       description: Error (RFC 9457)
       content:

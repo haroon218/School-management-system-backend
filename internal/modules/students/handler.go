@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -63,19 +64,10 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, r, err)
 		return
 	}
-	q := r.URL.Query()
-	f := StudentFilter{Q: q.Get("q"), Status: q.Get("status")}
-	if f.Status != "" && !slices.Contains(studentStatuses, f.Status) {
-		httpx.Error(w, r, apperr.BadRequest("invalid_status", "status must be one of active, alumni, left, transferred, suspended."))
+	f, err := studentFilter(r)
+	if err != nil {
+		httpx.Error(w, r, err)
 		return
-	}
-	for key, dst := range map[string]**uuid.UUID{
-		"branch_id": &f.BranchID, "academic_year_id": &f.AcademicYearID, "class_id": &f.ClassID, "section_id": &f.SectionID,
-	} {
-		if *dst, err = queryUUID(r, key); err != nil {
-			httpx.Error(w, r, err)
-			return
-		}
 	}
 	items, meta, err := h.svc.ListStudents(r.Context(), auth.MustPrincipal(r.Context()), f, page)
 	if err != nil {
@@ -83,6 +75,62 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.List(w, items, meta)
+}
+
+// export sends the students list (same filters) as CSV.
+func (h *handler) export(w http.ResponseWriter, r *http.Request) {
+	f, err := studentFilter(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	p := auth.MustPrincipal(r.Context())
+	httpx.ExportCSV(w, r, httpx.ExportName("students"), studentColumns,
+		func(ctx context.Context, page httpx.PageParams) ([]StudentSummary, httpx.ListMeta, error) {
+			return h.svc.ListStudents(ctx, p, f, page)
+		})
+}
+
+func enrolled(s StudentSummary, v func(*EnrollmentRef) string) string {
+	if s.Enrollment == nil {
+		return ""
+	}
+	return v(s.Enrollment)
+}
+
+var studentColumns = []httpx.Column[StudentSummary]{
+	{Header: "Admission no", Value: func(s StudentSummary) string { return s.AdmissionNo }},
+	{Header: "Name", Value: func(s StudentSummary) string { return s.FullName }},
+	{Header: "Gender", Value: func(s StudentSummary) string { return s.Gender }},
+	{Header: "Date of birth", Value: func(s StudentSummary) string { return s.DOB.Format(time.DateOnly) }},
+	{Header: "Class", Value: func(s StudentSummary) string {
+		return enrolled(s, func(e *EnrollmentRef) string { return e.ClassName })
+	}},
+	{Header: "Section", Value: func(s StudentSummary) string {
+		return enrolled(s, func(e *EnrollmentRef) string { return e.SectionName })
+	}},
+	{Header: "Roll no", Value: func(s StudentSummary) string {
+		return enrolled(s, func(e *EnrollmentRef) string { return httpx.CSVText(e.RollNo) })
+	}},
+	{Header: "Status", Value: func(s StudentSummary) string { return s.Status }},
+}
+
+// studentFilter reads the list filters from the query.
+func studentFilter(r *http.Request) (StudentFilter, error) {
+	q := r.URL.Query()
+	f := StudentFilter{Q: q.Get("q"), Status: q.Get("status")}
+	if f.Status != "" && !slices.Contains(studentStatuses, f.Status) {
+		return f, apperr.BadRequest("invalid_status", "status must be one of active, alumni, left, transferred, suspended.")
+	}
+	var err error
+	for key, dst := range map[string]**uuid.UUID{
+		"branch_id": &f.BranchID, "academic_year_id": &f.AcademicYearID, "class_id": &f.ClassID, "section_id": &f.SectionID,
+	} {
+		if *dst, err = queryUUID(r, key); err != nil {
+			return f, err
+		}
+	}
+	return f, nil
 }
 
 func (h *handler) get(w http.ResponseWriter, r *http.Request) {
