@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.66.0
+  version: 0.67.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -289,6 +289,117 @@ paths:
       responses:
         "204": { description: Ended; the client drops its token }
         "422": { description: "not_impersonating", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /api/v1/support/tickets:
+    get:
+      tags: [platform]
+      summary: The school's support tickets, unresolved first (school.support.contact)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/SupportTicket" } } } } } } } } }
+    post:
+      tags: [platform]
+      summary: Raise a support ticket with its first message (school.support.contact)
+      description: "D087. Lands in the console unread, status open."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, category, body]
+              properties:
+                subject: { type: string, maxLength: 150 }
+                category: { type: string, enum: [question, problem, billing, data, idea] }
+                priority: { type: string, enum: [normal, urgent], default: normal }
+                body: { type: string, maxLength: 5000 }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SupportTicketThread" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/support/tickets/{id}:
+    get:
+      tags: [platform]
+      summary: One of the school's tickets with its thread; clears the school's unread flag (school.support.contact)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SupportTicketThread" } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/support/tickets/{id}/messages:
+    post:
+      tags: [platform]
+      summary: Reply from the school; the ticket goes back to Campus OS (open), reopening a resolved one (school.support.contact)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SupportReply" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SupportTicketThread" } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/support/tickets/{id}/resolve:
+    post:
+      tags: [platform]
+      summary: Mark the school's ticket resolved; a later reply reopens it (school.support.contact)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SupportTicketThread" } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/platform/support/tickets:
+    get:
+      tags: [platform]
+      summary: Every school's support tickets (platform.support.manage)
+      description: "Waiting on Campus OS (open) first, then answered, urgent first, latest activity first. counts cover every ticket regardless of the filters; agents are the console staff a ticket can be assigned to."
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [active, open, answered, resolved, unread, all], default: active }, description: "active = open + answered" }
+        - { name: q, in: query, schema: { type: string }, description: "Subject or school name (contains), or the ticket number (#1042)" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      items: { type: array, items: { $ref: "#/components/schemas/SupportTicket" } }
+                      counts: { type: object, properties: { open: { type: integer }, answered: { type: integer }, resolved: { type: integer }, unread: { type: integer }, urgent: { type: integer, description: "Unresolved urgent tickets" } } }
+                      agents: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, role: { type: string, enum: [super_admin, support, billing] } } } }
+  /api/v1/platform/support/tickets/{id}:
+    get:
+      tags: [platform]
+      summary: A ticket with its thread; clears the console's unread flag (platform.support.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SupportTicketThread" } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+    put:
+      tags: [platform]
+      summary: Triage a ticket — status, priority, assignee (platform.support.manage)
+      description: "Omitted fields keep their value. assigned_to must be console staff (422 not_agent); unassign clears it."
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [open, answered, resolved] }
+                priority: { type: string, enum: [normal, urgent] }
+                assigned_to: { type: string, format: uuid }
+                unassign: { type: boolean }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SupportTicketThread" } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/platform/support/tickets/{id}/messages:
+    post:
+      tags: [platform]
+      summary: Answer a ticket; it goes to the school (answered, unread) and is assigned to the agent if nobody has it (platform.support.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SupportReply" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SupportTicketThread" } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /api/v1/platform/tenants/{id}/modules/{code}:
     put:
       tags: [platform]
@@ -5296,6 +5407,35 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    SupportTicket:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        number: { type: integer, description: "Shown as #1001 and up, across every school" }
+        subject: { type: string }
+        category: { type: string, enum: [question, problem, billing, data, idea] }
+        priority: { type: string, enum: [normal, urgent] }
+        status: { type: string, enum: [open, answered, resolved], description: "open = waiting on Campus OS; answered = waiting on the school" }
+        unread: { type: boolean, description: "New messages from the other side, from the reader's point of view" }
+        opened_by: { type: string }
+        messages: { type: integer }
+        last_message_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        resolved_at: { type: [string, "null"], format: date-time }
+        school: { type: object, description: "Console only", properties: { id: { type: string, format: uuid }, name: { type: string }, slug: { type: string } } }
+        assignee: { type: [object, "null"], properties: { id: { type: string, format: uuid }, name: { type: string } } }
+    SupportTicketThread:
+      allOf:
+        - { $ref: "#/components/schemas/SupportTicket" }
+        - type: object
+          properties:
+            thread:
+              type: array
+              items: { type: object, properties: { id: { type: string, format: uuid }, from_platform: { type: boolean }, author: { type: string }, body: { type: string }, created_at: { type: string, format: date-time } } }
+    SupportReply:
+      type: object
+      required: [body]
+      properties: { body: { type: string, maxLength: 5000 } }
     PlatformMoney:
       type: object
       properties:

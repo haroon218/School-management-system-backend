@@ -71,7 +71,7 @@ func RoleTemplates() []RoleTemplate {
 			"admissions.application.decide",
 			"documents.certificate.view", "documents.certificate.issue",
 			"fees.invoice.view", "reports.dashboard.view", "reports.dashboard.teacher", "iam.user.view", "hr.leave.apply", "hr.leave.approve",
-			"payroll.payslip.own")},
+			"payroll.payslip.own", "school.support.contact")},
 		{RoleAccountant, "Accountant", "Fees, payments and finance reports.", append(
 			withPrefix("fees."), "payroll.setup.manage", "payroll.salary.view", "payroll.salary.manage",
 			"payroll.run.view", "payroll.run.manage", "payroll.payslip.own", "payroll.loan.manage",

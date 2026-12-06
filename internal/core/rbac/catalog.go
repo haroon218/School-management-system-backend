@@ -195,4 +195,7 @@ var Catalog = []Def{
 	{Code: "reports.dashboard.teacher", Module: "reports", Description: "See your own teaching day: lessons, registers, marks and homework to check"},
 	// M00 Platform announcements (5.9)
 	{Code: "platform.announcement.manage", Module: "platform", Description: "Post announcements to every school"},
+	// M00 Support tickets (5.11)
+	{Code: "school.support.contact", Module: "school", Description: "Contact Campus OS support and see the school's tickets"},
+	{Code: "platform.support.manage", Module: "platform", Description: "Answer support tickets from every school"},
 }

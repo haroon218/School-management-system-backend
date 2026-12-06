@@ -2085,6 +2085,26 @@ type PlatformSubscription struct {
 	CancelAt           *time.Time  `json:"cancel_at"`
 }
 
+type PlatformSupportTicket struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	Number         int64      `json:"number"`
+	Subject        string     `json:"subject"`
+	Category       string     `json:"category"`
+	Priority       string     `json:"priority"`
+	Status         string     `json:"status"`
+	PlatformUnread bool       `json:"platform_unread"`
+	LastMessageAt  time.Time  `json:"last_message_at"`
+	ResolvedAt     *time.Time `json:"resolved_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	SchoolName     string     `json:"school_name"`
+	SchoolSlug     string     `json:"school_slug"`
+	OpenedByName   string     `json:"opened_by_name"`
+	AssigneeName   *string    `json:"assignee_name"`
+	AssignedTo     *uuid.UUID `json:"assigned_to"`
+	Messages       int64      `json:"messages"`
+}
+
 type PlatformTenantUsage struct {
 	TenantID     uuid.UUID   `json:"tenant_id"`
 	Students     int64       `json:"students"`
@@ -2665,6 +2685,35 @@ type Substitution struct {
 	Reason               *string     `json:"reason"`
 	CreatedBy            *uuid.UUID  `json:"created_by"`
 	CreatedAt            time.Time   `json:"created_at"`
+}
+
+type SupportTicket struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	Number         int64      `json:"number"`
+	Subject        string     `json:"subject"`
+	Category       string     `json:"category"`
+	Priority       string     `json:"priority"`
+	Status         string     `json:"status"`
+	OpenedBy       uuid.UUID  `json:"opened_by"`
+	AssignedTo     *uuid.UUID `json:"assigned_to"`
+	SchoolUnread   bool       `json:"school_unread"`
+	PlatformUnread bool       `json:"platform_unread"`
+	LastMessageAt  time.Time  `json:"last_message_at"`
+	ResolvedAt     *time.Time `json:"resolved_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type SupportTicketMessage struct {
+	ID           uuid.UUID `json:"id"`
+	TenantID     uuid.UUID `json:"tenant_id"`
+	TicketID     uuid.UUID `json:"ticket_id"`
+	AuthorID     uuid.UUID `json:"author_id"`
+	FromPlatform bool      `json:"from_platform"`
+	Body         string    `json:"body"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type SyllabusUnit struct {

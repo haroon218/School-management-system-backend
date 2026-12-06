@@ -789,6 +789,9 @@ type Querier interface {
 	InsertStudentDocument(ctx context.Context, arg InsertStudentDocumentParams) error
 	InsertSubject(ctx context.Context, arg InsertSubjectParams) error
 	InsertSubscription(ctx context.Context, arg InsertSubscriptionParams) error
+	InsertSupportMessage(ctx context.Context, arg InsertSupportMessageParams) error
+	// 5.11 Support tickets (D087). School-side queries run in the school's tenant transaction.
+	InsertSupportTicket(ctx context.Context, arg InsertSupportTicketParams) (int64, error)
 	InsertTeacherAssignment(ctx context.Context, arg InsertTeacherAssignmentParams) error
 	InsertTenant(ctx context.Context, arg InsertTenantParams) error
 	// 5.5 Platform console (D080). Cross-tenant figures come from the owner-rights views in 00058.
@@ -799,6 +802,7 @@ type Querier interface {
 	InsertWeeklyOff(ctx context.Context, arg InsertWeeklyOffParams) error
 	IsPlatformAdmin(ctx context.Context, userID uuid.UUID) (bool, error)
 	IsStaffChild(ctx context.Context, arg IsStaffChildParams) (bool, error)
+	IsSupportAgent(ctx context.Context, userID uuid.UUID) (bool, error)
 	// Inventory (M19, 4.12a, D072). Quantities are numeric(12,3), read and written as float8.
 	IvCategories(ctx context.Context, arg IvCategoriesParams) ([]IvCategoriesRow, error)
 	IvCategoryExists(ctx context.Context, arg IvCategoryExistsParams) (bool, error)
@@ -1112,6 +1116,8 @@ type Querier interface {
 	LnUpdateUnit(ctx context.Context, arg LnUpdateUnitParams) error
 	LockInvoices(ctx context.Context, arg LockInvoicesParams) error
 	MarkFileReady(ctx context.Context, arg MarkFileReadyParams) (int64, error)
+	MarkSupportTicketReadByPlatform(ctx context.Context, arg MarkSupportTicketReadByPlatformParams) error
+	MarkSupportTicketReadBySchool(ctx context.Context, arg MarkSupportTicketReadBySchoolParams) error
 	// Moves an import from one status to the next; 0 rows means it wasn't in `from` (a concurrent or stale request).
 	MoveImportStatus(ctx context.Context, arg MoveImportStatusParams) (int64, error)
 	// Class teachers (with an active membership) of the student's current sections.
@@ -1197,6 +1203,9 @@ type Querier interface {
 	// Each tenant's status as of @at (the latest event at or before it).
 	PlatformStatusAsOf(ctx context.Context, at time.Time) ([]PlatformStatusAsOfRow, error)
 	PlatformStatusEvents(ctx context.Context, tenantID uuid.UUID) ([]PlatformStatusEventsRow, error)
+	PlatformSupportTicketSchool(ctx context.Context, id uuid.UUID) (PlatformSupportTicketSchoolRow, error)
+	// Console (view over every school; D080 style) ─────────────────────────────────────────────────────
+	PlatformSupportTickets(ctx context.Context) ([]PlatformSupportTicket, error)
 	// 5.10 Impersonation (D086) ───────────────────────────────────────────────────────────────────────────
 	// Staff and owners a support admin may view the school as (run in the tenant's transaction).
 	PlatformTenantMembers(ctx context.Context, tenantID uuid.UUID) ([]PlatformTenantMembersRow, error)
@@ -1381,12 +1390,14 @@ type Querier interface {
 	SchoolPublicPlans(ctx context.Context) ([]SchoolPublicPlansRow, error)
 	// 5.7 Subscription page: the school's subscription row and usage against its plan.
 	SchoolSubscription(ctx context.Context, tenantID uuid.UUID) (SchoolSubscriptionRow, error)
+	SchoolSupportTickets(ctx context.Context, tenantID uuid.UUID) ([]SchoolSupportTicketsRow, error)
 	SchoolUsage(ctx context.Context, arg SchoolUsageParams) (SchoolUsageRow, error)
 	// ── Guardians ───────────────────────────────────────────────────────────
 	SearchGuardians(ctx context.Context, arg SearchGuardiansParams) ([]SearchGuardiansRow, error)
 	SetAcademicYearStatus(ctx context.Context, arg SetAcademicYearStatusParams) error
 	SetEmployeeStatus(ctx context.Context, arg SetEmployeeStatusParams) error
 	SetSectionClassTeacher(ctx context.Context, arg SetSectionClassTeacherParams) error
+	SetSupportTicketStatus(ctx context.Context, arg SetSupportTicketStatusParams) error
 	// The student and their active siblings (sharing any guardian), eldest admission first.
 	SiblingOrder(ctx context.Context, arg SiblingOrderParams) ([]uuid.UUID, error)
 	SlugExists(ctx context.Context, slug string) (bool, error)
@@ -1422,6 +1433,10 @@ type Querier interface {
 	StudentsSection(ctx context.Context, arg StudentsSectionParams) (StudentsSectionRow, error)
 	// Lookups into M02/M03 for placement checks.
 	StudentsYear(ctx context.Context, arg StudentsYearParams) (StudentsYearRow, error)
+	SupportAgents(ctx context.Context) ([]SupportAgentsRow, error)
+	SupportMessages(ctx context.Context, arg SupportMessagesParams) ([]SupportMessagesRow, error)
+	SupportTicket(ctx context.Context, arg SupportTicketParams) (SupportTicketRow, error)
+	SupportTicketStatusForUpdate(ctx context.Context, arg SupportTicketStatusForUpdateParams) (SupportTicketStatusForUpdateRow, error)
 	TenantFeatureOverrides(ctx context.Context, tenantID uuid.UUID) ([]TenantFeatureOverridesRow, error)
 	TenantImpersonations(ctx context.Context, tenantID uuid.UUID) ([]TenantImpersonationsRow, error)
 	// 5.8 Feature flags (D084) ─────────────────────────────────────────────────────────────────────────────
@@ -1491,6 +1506,7 @@ type Querier interface {
 	TrVehicleUsed(ctx context.Context, arg TrVehicleUsedParams) (bool, error)
 	TrYear(ctx context.Context, arg TrYearParams) (TrYearRow, error)
 	TrYearHasRoutes(ctx context.Context, arg TrYearHasRoutesParams) (bool, error)
+	TriageSupportTicket(ctx context.Context, arg TriageSupportTicketParams) error
 	TtAbsentStaff(ctx context.Context, arg TtAbsentStaffParams) ([]TtAbsentStaffRow, error)
 	TtActiveEmployees(ctx context.Context, arg TtActiveEmployeesParams) ([]TtActiveEmployeesRow, error)
 	TtArchivePublished(ctx context.Context, arg TtArchivePublishedParams) error
@@ -1575,6 +1591,7 @@ type Querier interface {
 	UpdateSection(ctx context.Context, arg UpdateSectionParams) error
 	UpdateStudent(ctx context.Context, arg UpdateStudentParams) error
 	UpdateSubject(ctx context.Context, arg UpdateSubjectParams) error
+	UpdateSupportTicketAfterMessage(ctx context.Context, arg UpdateSupportTicketAfterMessageParams) error
 	UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error
 	UpsertClassSubject(ctx context.Context, arg UpsertClassSubjectParams) error
 	UpsertElectiveGroup(ctx context.Context, arg UpsertElectiveGroupParams) (uuid.UUID, error)

@@ -53,4 +53,16 @@ func (m *Module) Routes(r chi.Router) {
 	r.With(imp).Post("/platform/tenants/{id}/impersonate", m.h.impersonate)
 	// Any impersonation session may end itself (the only write it can make).
 	r.Post("/impersonation/end", m.h.endImpersonation)
+	// Support tickets (5.11, D087): schools raise them, the console triages and replies.
+	sup := auth.Require(httpx.Error, "school.support.contact")
+	r.With(sup).Get("/support/tickets", m.h.schoolTickets)
+	r.With(sup).Post("/support/tickets", m.h.openTicket)
+	r.With(sup).Get("/support/tickets/{id}", m.h.schoolTicket)
+	r.With(sup).Post("/support/tickets/{id}/messages", m.h.schoolReply)
+	r.With(sup).Post("/support/tickets/{id}/resolve", m.h.resolveTicket)
+	desk := auth.Require(httpx.Error, "platform.support.manage")
+	r.With(desk).Get("/platform/support/tickets", m.h.supportInbox)
+	r.With(desk).Get("/platform/support/tickets/{id}", m.h.supportTicket)
+	r.With(desk).Post("/platform/support/tickets/{id}/messages", m.h.supportReply)
+	r.With(desk).Put("/platform/support/tickets/{id}", m.h.triageTicket)
 }
