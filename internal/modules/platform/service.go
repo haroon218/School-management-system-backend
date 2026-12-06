@@ -18,7 +18,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
 )
 
-// Service implements sign-up.
+// Service implements sign-up and the platform console.
 type Service struct {
 	db       *pgxpool.Pool
 	identity Identity
@@ -105,6 +105,11 @@ func (s *Service) Signup(ctx context.Context, req SignupRequest, m audit.Meta) (
 			if _, ok := database.IsUniqueViolation(err); ok {
 				return apperr.Conflict("slug_taken", "This address is already taken. Please choose another.")
 			}
+			return err
+		}
+		if err := q.InsertTenantStatusEvent(ctx, sqlc.InsertTenantStatusEventParams{
+			ID: uuid.Must(uuid.NewV7()), TenantID: tenantID, ToStatus: StatusTrial,
+		}); err != nil {
 			return err
 		}
 		// From here on every write is a tenant table → RLS needs app.tenant_id.

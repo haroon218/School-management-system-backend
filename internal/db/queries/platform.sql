@@ -13,3 +13,71 @@ VALUES (@id, @slug, @name, 'trial', @plan_id, @trial_ends_at, @country, @currenc
 -- name: InsertSubscription :exec
 INSERT INTO subscriptions (id, tenant_id, plan_id, status, billing_cycle, current_period_start, current_period_end)
 VALUES (@id, @tenant_id, @plan_id, 'trialing', 'monthly', @period_start, @period_end);
+
+-- 5.5 Platform console (D080). Cross-tenant figures come from the owner-rights views in 00058.
+
+-- name: InsertTenantStatusEvent :exec
+INSERT INTO tenant_status_events (id, tenant_id, from_status, to_status, reason, changed_by)
+VALUES (@id, @tenant_id, sqlc.narg('from_status'), @to_status, sqlc.narg('reason'), sqlc.narg('changed_by'));
+
+-- name: PlatformTenants :many
+SELECT t.id, t.slug::text AS slug, t.name, t.status, t.country::text AS country, t.currency::text AS currency,
+       t.trial_ends_at, t.created_at,
+       p.code AS plan_code, p.name AS plan_name, p.price_monthly_minor, p.price_yearly_minor,
+       p.currency::text AS plan_currency,
+       COALESCE(s.billing_cycle, 'monthly')::text AS billing_cycle,
+       COALESCE(s.status, '')::text AS subscription_status,
+       s.current_period_end,
+       COALESCE(u.students, 0)::bigint AS students, COALESCE(u.staff, 0)::bigint AS staff,
+       COALESCE(u.branches, 0)::bigint AS branches, COALESCE(u.users, 0)::bigint AS users,
+       COALESCE(u.last_active_at, 'epoch')::timestamptz AS last_active_at -- epoch = never
+FROM tenants t
+JOIN plans p ON p.id = t.plan_id
+LEFT JOIN platform_subscriptions s ON s.tenant_id = t.id
+LEFT JOIN platform_tenant_usage u ON u.tenant_id = t.id
+WHERE t.deleted_at IS NULL
+ORDER BY t.created_at DESC, t.id;
+
+-- name: PlatformTenantStatus :one
+SELECT status FROM tenants WHERE id = @id AND deleted_at IS NULL FOR UPDATE;
+
+-- name: PlatformSetTenantStatus :exec
+UPDATE tenants SET status = @status WHERE id = @id;
+
+-- name: PlatformSetTenantPlan :exec
+UPDATE tenants SET plan_id = @plan_id WHERE id = @id;
+
+-- name: PlatformSetSubscriptionStatus :exec
+UPDATE subscriptions SET status = @status
+WHERE id = (SELECT s.id FROM subscriptions s WHERE s.tenant_id = @tenant_id::uuid ORDER BY s.created_at DESC LIMIT 1);
+
+-- name: PlatformSetSubscriptionPlan :exec
+UPDATE subscriptions SET plan_id = @plan_id, billing_cycle = @billing_cycle
+WHERE id = (SELECT s.id FROM subscriptions s WHERE s.tenant_id = @tenant_id::uuid ORDER BY s.created_at DESC LIMIT 1);
+
+-- name: PlatformPlans :many
+SELECT id, code, name, price_monthly_minor, price_yearly_minor, currency::text AS currency, is_public, sort
+FROM plans ORDER BY sort, code;
+
+-- name: PlatformPlanByCode :one
+SELECT id, code FROM plans WHERE code = @code;
+
+-- name: PlatformStatusEvents :many
+SELECT e.id, e.from_status, e.to_status, e.reason, e.created_at, u.full_name AS changed_by_name
+FROM tenant_status_events e
+LEFT JOIN users u ON u.id = e.changed_by
+WHERE e.tenant_id = @tenant_id
+ORDER BY e.created_at DESC, e.id DESC;
+
+-- Each tenant's status as of @at (the latest event at or before it).
+-- name: PlatformStatusAsOf :many
+SELECT DISTINCT ON (tenant_id) tenant_id, to_status
+FROM tenant_status_events
+WHERE created_at <= @at
+ORDER BY tenant_id, created_at DESC, id DESC;
+
+-- name: PlatformEventsSince :many
+SELECT tenant_id, from_status, to_status, created_at
+FROM tenant_status_events
+WHERE created_at >= @since
+ORDER BY created_at;

@@ -2038,6 +2038,25 @@ type PlatformAdmin struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type PlatformSubscription struct {
+	TenantID           uuid.UUID   `json:"tenant_id"`
+	PlanID             uuid.UUID   `json:"plan_id"`
+	Status             string      `json:"status"`
+	BillingCycle       string      `json:"billing_cycle"`
+	CurrentPeriodStart pgtype.Date `json:"current_period_start"`
+	CurrentPeriodEnd   pgtype.Date `json:"current_period_end"`
+	CancelAt           *time.Time  `json:"cancel_at"`
+}
+
+type PlatformTenantUsage struct {
+	TenantID     uuid.UUID   `json:"tenant_id"`
+	Students     int64       `json:"students"`
+	Staff        int64       `json:"staff"`
+	Branches     int64       `json:"branches"`
+	Users        int64       `json:"users"`
+	LastActiveAt interface{} `json:"last_active_at"`
+}
+
 type PostalLog struct {
 	ID            uuid.UUID   `json:"id"`
 	TenantID      uuid.UUID   `json:"tenant_id"`
@@ -2692,6 +2711,17 @@ type TenantMembership struct {
 	JoinedAt    *time.Time `json:"joined_at"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
+type TenantStatusEvent struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	FromStatus *string    `json:"from_status"`
+	ToStatus   string     `json:"to_status"`
+	Reason     *string    `json:"reason"`
+	ChangedBy  *uuid.UUID `json:"changed_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 type Term struct {

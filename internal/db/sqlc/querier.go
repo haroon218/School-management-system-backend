@@ -6,6 +6,7 @@ package sqlc
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -782,6 +783,8 @@ type Querier interface {
 	InsertSubscription(ctx context.Context, arg InsertSubscriptionParams) error
 	InsertTeacherAssignment(ctx context.Context, arg InsertTeacherAssignmentParams) error
 	InsertTenant(ctx context.Context, arg InsertTenantParams) error
+	// 5.5 Platform console (D080). Cross-tenant figures come from the owner-rights views in 00058.
+	InsertTenantStatusEvent(ctx context.Context, arg InsertTenantStatusEventParams) error
 	InsertTerm(ctx context.Context, arg InsertTermParams) error
 	InsertUser(ctx context.Context, arg InsertUserParams) error
 	InsertUserRole(ctx context.Context, arg InsertUserRoleParams) error
@@ -1169,6 +1172,18 @@ type Querier interface {
 	// An employee's payslips from paid or locked runs in [from, to], with the tax withheld on each.
 	PlTaxMonths(ctx context.Context, arg PlTaxMonthsParams) ([]PlTaxMonthsRow, error)
 	PlTaxSlabs(ctx context.Context, arg PlTaxSlabsParams) ([]TaxSlab, error)
+	PlatformEventsSince(ctx context.Context, since time.Time) ([]PlatformEventsSinceRow, error)
+	PlatformPlanByCode(ctx context.Context, code string) (PlatformPlanByCodeRow, error)
+	PlatformPlans(ctx context.Context) ([]PlatformPlansRow, error)
+	PlatformSetSubscriptionPlan(ctx context.Context, arg PlatformSetSubscriptionPlanParams) error
+	PlatformSetSubscriptionStatus(ctx context.Context, arg PlatformSetSubscriptionStatusParams) error
+	PlatformSetTenantPlan(ctx context.Context, arg PlatformSetTenantPlanParams) error
+	PlatformSetTenantStatus(ctx context.Context, arg PlatformSetTenantStatusParams) error
+	// Each tenant's status as of @at (the latest event at or before it).
+	PlatformStatusAsOf(ctx context.Context, at time.Time) ([]PlatformStatusAsOfRow, error)
+	PlatformStatusEvents(ctx context.Context, tenantID uuid.UUID) ([]PlatformStatusEventsRow, error)
+	PlatformTenantStatus(ctx context.Context, id uuid.UUID) (string, error)
+	PlatformTenants(ctx context.Context) ([]PlatformTenantsRow, error)
 	PoAddReceived(ctx context.Context, arg PoAddReceivedParams) error
 	PoDelete(ctx context.Context, arg PoDeleteParams) error
 	PoDeleteLines(ctx context.Context, arg PoDeleteLinesParams) error

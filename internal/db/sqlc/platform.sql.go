@@ -94,6 +94,366 @@ func (q *Queries) InsertTenant(ctx context.Context, arg InsertTenantParams) erro
 	return err
 }
 
+const insertTenantStatusEvent = `-- name: InsertTenantStatusEvent :exec
+
+INSERT INTO tenant_status_events (id, tenant_id, from_status, to_status, reason, changed_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertTenantStatusEventParams struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	FromStatus *string    `json:"from_status"`
+	ToStatus   string     `json:"to_status"`
+	Reason     *string    `json:"reason"`
+	ChangedBy  *uuid.UUID `json:"changed_by"`
+}
+
+// 5.5 Platform console (D080). Cross-tenant figures come from the owner-rights views in 00058.
+func (q *Queries) InsertTenantStatusEvent(ctx context.Context, arg InsertTenantStatusEventParams) error {
+	_, err := q.db.Exec(ctx, insertTenantStatusEvent,
+		arg.ID,
+		arg.TenantID,
+		arg.FromStatus,
+		arg.ToStatus,
+		arg.Reason,
+		arg.ChangedBy,
+	)
+	return err
+}
+
+const platformEventsSince = `-- name: PlatformEventsSince :many
+SELECT tenant_id, from_status, to_status, created_at
+FROM tenant_status_events
+WHERE created_at >= $1
+ORDER BY created_at
+`
+
+type PlatformEventsSinceRow struct {
+	TenantID   uuid.UUID `json:"tenant_id"`
+	FromStatus *string   `json:"from_status"`
+	ToStatus   string    `json:"to_status"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+func (q *Queries) PlatformEventsSince(ctx context.Context, since time.Time) ([]PlatformEventsSinceRow, error) {
+	rows, err := q.db.Query(ctx, platformEventsSince, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlatformEventsSinceRow{}
+	for rows.Next() {
+		var i PlatformEventsSinceRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.FromStatus,
+			&i.ToStatus,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const platformPlanByCode = `-- name: PlatformPlanByCode :one
+SELECT id, code FROM plans WHERE code = $1
+`
+
+type PlatformPlanByCodeRow struct {
+	ID   uuid.UUID `json:"id"`
+	Code string    `json:"code"`
+}
+
+func (q *Queries) PlatformPlanByCode(ctx context.Context, code string) (PlatformPlanByCodeRow, error) {
+	row := q.db.QueryRow(ctx, platformPlanByCode, code)
+	var i PlatformPlanByCodeRow
+	err := row.Scan(&i.ID, &i.Code)
+	return i, err
+}
+
+const platformPlans = `-- name: PlatformPlans :many
+SELECT id, code, name, price_monthly_minor, price_yearly_minor, currency::text AS currency, is_public, sort
+FROM plans ORDER BY sort, code
+`
+
+type PlatformPlansRow struct {
+	ID                uuid.UUID `json:"id"`
+	Code              string    `json:"code"`
+	Name              string    `json:"name"`
+	PriceMonthlyMinor int64     `json:"price_monthly_minor"`
+	PriceYearlyMinor  int64     `json:"price_yearly_minor"`
+	Currency          string    `json:"currency"`
+	IsPublic          bool      `json:"is_public"`
+	Sort              int32     `json:"sort"`
+}
+
+func (q *Queries) PlatformPlans(ctx context.Context) ([]PlatformPlansRow, error) {
+	rows, err := q.db.Query(ctx, platformPlans)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlatformPlansRow{}
+	for rows.Next() {
+		var i PlatformPlansRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Name,
+			&i.PriceMonthlyMinor,
+			&i.PriceYearlyMinor,
+			&i.Currency,
+			&i.IsPublic,
+			&i.Sort,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const platformSetSubscriptionPlan = `-- name: PlatformSetSubscriptionPlan :exec
+UPDATE subscriptions SET plan_id = $1, billing_cycle = $2
+WHERE id = (SELECT s.id FROM subscriptions s WHERE s.tenant_id = $3::uuid ORDER BY s.created_at DESC LIMIT 1)
+`
+
+type PlatformSetSubscriptionPlanParams struct {
+	PlanID       uuid.UUID `json:"plan_id"`
+	BillingCycle string    `json:"billing_cycle"`
+	TenantID     uuid.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) PlatformSetSubscriptionPlan(ctx context.Context, arg PlatformSetSubscriptionPlanParams) error {
+	_, err := q.db.Exec(ctx, platformSetSubscriptionPlan, arg.PlanID, arg.BillingCycle, arg.TenantID)
+	return err
+}
+
+const platformSetSubscriptionStatus = `-- name: PlatformSetSubscriptionStatus :exec
+UPDATE subscriptions SET status = $1
+WHERE id = (SELECT s.id FROM subscriptions s WHERE s.tenant_id = $2::uuid ORDER BY s.created_at DESC LIMIT 1)
+`
+
+type PlatformSetSubscriptionStatusParams struct {
+	Status   string    `json:"status"`
+	TenantID uuid.UUID `json:"tenant_id"`
+}
+
+func (q *Queries) PlatformSetSubscriptionStatus(ctx context.Context, arg PlatformSetSubscriptionStatusParams) error {
+	_, err := q.db.Exec(ctx, platformSetSubscriptionStatus, arg.Status, arg.TenantID)
+	return err
+}
+
+const platformSetTenantPlan = `-- name: PlatformSetTenantPlan :exec
+UPDATE tenants SET plan_id = $1 WHERE id = $2
+`
+
+type PlatformSetTenantPlanParams struct {
+	PlanID uuid.UUID `json:"plan_id"`
+	ID     uuid.UUID `json:"id"`
+}
+
+func (q *Queries) PlatformSetTenantPlan(ctx context.Context, arg PlatformSetTenantPlanParams) error {
+	_, err := q.db.Exec(ctx, platformSetTenantPlan, arg.PlanID, arg.ID)
+	return err
+}
+
+const platformSetTenantStatus = `-- name: PlatformSetTenantStatus :exec
+UPDATE tenants SET status = $1 WHERE id = $2
+`
+
+type PlatformSetTenantStatusParams struct {
+	Status string    `json:"status"`
+	ID     uuid.UUID `json:"id"`
+}
+
+func (q *Queries) PlatformSetTenantStatus(ctx context.Context, arg PlatformSetTenantStatusParams) error {
+	_, err := q.db.Exec(ctx, platformSetTenantStatus, arg.Status, arg.ID)
+	return err
+}
+
+const platformStatusAsOf = `-- name: PlatformStatusAsOf :many
+SELECT DISTINCT ON (tenant_id) tenant_id, to_status
+FROM tenant_status_events
+WHERE created_at <= $1
+ORDER BY tenant_id, created_at DESC, id DESC
+`
+
+type PlatformStatusAsOfRow struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ToStatus string    `json:"to_status"`
+}
+
+// Each tenant's status as of @at (the latest event at or before it).
+func (q *Queries) PlatformStatusAsOf(ctx context.Context, at time.Time) ([]PlatformStatusAsOfRow, error) {
+	rows, err := q.db.Query(ctx, platformStatusAsOf, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlatformStatusAsOfRow{}
+	for rows.Next() {
+		var i PlatformStatusAsOfRow
+		if err := rows.Scan(&i.TenantID, &i.ToStatus); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const platformStatusEvents = `-- name: PlatformStatusEvents :many
+SELECT e.id, e.from_status, e.to_status, e.reason, e.created_at, u.full_name AS changed_by_name
+FROM tenant_status_events e
+LEFT JOIN users u ON u.id = e.changed_by
+WHERE e.tenant_id = $1
+ORDER BY e.created_at DESC, e.id DESC
+`
+
+type PlatformStatusEventsRow struct {
+	ID            uuid.UUID `json:"id"`
+	FromStatus    *string   `json:"from_status"`
+	ToStatus      string    `json:"to_status"`
+	Reason        *string   `json:"reason"`
+	CreatedAt     time.Time `json:"created_at"`
+	ChangedByName *string   `json:"changed_by_name"`
+}
+
+func (q *Queries) PlatformStatusEvents(ctx context.Context, tenantID uuid.UUID) ([]PlatformStatusEventsRow, error) {
+	rows, err := q.db.Query(ctx, platformStatusEvents, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlatformStatusEventsRow{}
+	for rows.Next() {
+		var i PlatformStatusEventsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FromStatus,
+			&i.ToStatus,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.ChangedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const platformTenantStatus = `-- name: PlatformTenantStatus :one
+SELECT status FROM tenants WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+`
+
+func (q *Queries) PlatformTenantStatus(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, platformTenantStatus, id)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
+const platformTenants = `-- name: PlatformTenants :many
+SELECT t.id, t.slug::text AS slug, t.name, t.status, t.country::text AS country, t.currency::text AS currency,
+       t.trial_ends_at, t.created_at,
+       p.code AS plan_code, p.name AS plan_name, p.price_monthly_minor, p.price_yearly_minor,
+       p.currency::text AS plan_currency,
+       COALESCE(s.billing_cycle, 'monthly')::text AS billing_cycle,
+       COALESCE(s.status, '')::text AS subscription_status,
+       s.current_period_end,
+       COALESCE(u.students, 0)::bigint AS students, COALESCE(u.staff, 0)::bigint AS staff,
+       COALESCE(u.branches, 0)::bigint AS branches, COALESCE(u.users, 0)::bigint AS users,
+       COALESCE(u.last_active_at, 'epoch')::timestamptz AS last_active_at -- epoch = never
+FROM tenants t
+JOIN plans p ON p.id = t.plan_id
+LEFT JOIN platform_subscriptions s ON s.tenant_id = t.id
+LEFT JOIN platform_tenant_usage u ON u.tenant_id = t.id
+WHERE t.deleted_at IS NULL
+ORDER BY t.created_at DESC, t.id
+`
+
+type PlatformTenantsRow struct {
+	ID                 uuid.UUID   `json:"id"`
+	Slug               string      `json:"slug"`
+	Name               string      `json:"name"`
+	Status             string      `json:"status"`
+	Country            string      `json:"country"`
+	Currency           string      `json:"currency"`
+	TrialEndsAt        *time.Time  `json:"trial_ends_at"`
+	CreatedAt          time.Time   `json:"created_at"`
+	PlanCode           string      `json:"plan_code"`
+	PlanName           string      `json:"plan_name"`
+	PriceMonthlyMinor  int64       `json:"price_monthly_minor"`
+	PriceYearlyMinor   int64       `json:"price_yearly_minor"`
+	PlanCurrency       string      `json:"plan_currency"`
+	BillingCycle       string      `json:"billing_cycle"`
+	SubscriptionStatus string      `json:"subscription_status"`
+	CurrentPeriodEnd   pgtype.Date `json:"current_period_end"`
+	Students           int64       `json:"students"`
+	Staff              int64       `json:"staff"`
+	Branches           int64       `json:"branches"`
+	Users              int64       `json:"users"`
+	LastActiveAt       time.Time   `json:"last_active_at"`
+}
+
+func (q *Queries) PlatformTenants(ctx context.Context) ([]PlatformTenantsRow, error) {
+	rows, err := q.db.Query(ctx, platformTenants)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlatformTenantsRow{}
+	for rows.Next() {
+		var i PlatformTenantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Name,
+			&i.Status,
+			&i.Country,
+			&i.Currency,
+			&i.TrialEndsAt,
+			&i.CreatedAt,
+			&i.PlanCode,
+			&i.PlanName,
+			&i.PriceMonthlyMinor,
+			&i.PriceYearlyMinor,
+			&i.PlanCurrency,
+			&i.BillingCycle,
+			&i.SubscriptionStatus,
+			&i.CurrentPeriodEnd,
+			&i.Students,
+			&i.Staff,
+			&i.Branches,
+			&i.Users,
+			&i.LastActiveAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const slugExists = `-- name: SlugExists :one
 SELECT EXISTS (SELECT 1 FROM tenants WHERE slug = $1 AND deleted_at IS NULL)
 `

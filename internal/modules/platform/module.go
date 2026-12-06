@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/deps"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
 )
@@ -24,5 +25,13 @@ func (m *Module) PublicRoutes(r chi.Router) {
 	r.With(httpx.RateLimit(60, time.Minute)).Get("/public/slug-available", m.h.slugAvailable)
 }
 
-// Routes: the platform console (Phase 5) mounts here, behind platform.* permissions.
-func (m *Module) Routes(chi.Router) {}
+// Routes mounts the platform console (5.5), behind platform.* permissions — only platform-admin sessions hold them.
+func (m *Module) Routes(r chi.Router) {
+	view := auth.Require(httpx.Error, "platform.tenant.view")
+	r.With(view).Get("/platform/analytics", m.h.analytics)
+	r.With(view).Get("/platform/plans", m.h.plans)
+	r.With(view).Get("/platform/tenants", m.h.listTenants)
+	r.With(view).Get("/platform/tenants/{id}", m.h.tenant)
+	r.With(auth.Require(httpx.Error, "platform.tenant.manage")).Post("/platform/tenants/{id}/status", m.h.changeStatus)
+	r.With(auth.Require(httpx.Error, "platform.plan.manage")).Put("/platform/tenants/{id}/plan", m.h.changePlan)
+}

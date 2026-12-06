@@ -1,5 +1,5 @@
-// Package platform implements M00 Platform: public school sign-up and slug checks.
-// (Platform console — tenant list, plans, impersonation — arrives in Phase 5.)
+// Package platform implements M00 Platform: public school sign-up and slug checks, and the platform
+// console (5.5): the tenant list with usage, lifecycle and plan changes, and SaaS analytics.
 package platform
 
 import (
