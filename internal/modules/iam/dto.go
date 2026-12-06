@@ -1,6 +1,10 @@
 package iam
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 type loginRequest struct {
 	Login      string `json:"login" validate:"required,max=254"`
@@ -52,6 +56,8 @@ type TenantSummary struct {
 	Timezone string    `json:"timezone"`
 	BrandHue *int      `json:"brand_hue"`
 	Status   string    `json:"status"`
+	// TrialEndsAt is set while the school is on a trial (and kept after), for the trial banner.
+	TrialEndsAt *time.Time `json:"trial_ends_at"`
 }
 
 // TenantRef is a school the user can switch to.

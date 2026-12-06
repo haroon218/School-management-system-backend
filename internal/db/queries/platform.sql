@@ -81,3 +81,9 @@ SELECT tenant_id, from_status, to_status, created_at
 FROM tenant_status_events
 WHERE created_at >= @since
 ORDER BY created_at;
+
+-- Trials whose trial period is over (5.6 expiry job).
+-- name: PlatformExpiredTrials :many
+SELECT id FROM tenants
+WHERE status = 'trial' AND trial_ends_at IS NOT NULL AND trial_ends_at <= @now::timestamptz AND deleted_at IS NULL
+ORDER BY trial_ends_at;

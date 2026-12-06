@@ -161,6 +161,33 @@ func (q *Queries) PlatformEventsSince(ctx context.Context, since time.Time) ([]P
 	return items, nil
 }
 
+const platformExpiredTrials = `-- name: PlatformExpiredTrials :many
+SELECT id FROM tenants
+WHERE status = 'trial' AND trial_ends_at IS NOT NULL AND trial_ends_at <= $1::timestamptz AND deleted_at IS NULL
+ORDER BY trial_ends_at
+`
+
+// Trials whose trial period is over (5.6 expiry job).
+func (q *Queries) PlatformExpiredTrials(ctx context.Context, now time.Time) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, platformExpiredTrials, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const platformPlanByCode = `-- name: PlatformPlanByCode :one
 SELECT id, code FROM plans WHERE code = $1
 `

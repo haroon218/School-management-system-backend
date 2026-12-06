@@ -93,7 +93,7 @@ func TestPlatformConsole(t *testing.T) {
 	// Sign-up recorded the first lifecycle event.
 	var d platformTenantDTO
 	expect(t, api.do("GET", "/platform/tenants/"+idA.String(), admin, nil, &d), http.StatusOK, "detail")
-	if len(d.History) != 1 || d.History[0].To != "trial" || d.History[0].From != nil || len(d.NextStatuses) != 3 {
+	if len(d.History) != 1 || d.History[0].To != "trial" || d.History[0].From != nil || len(d.NextStatuses) != 4 {
 		t.Fatalf("detail: %+v", d)
 	}
 
@@ -110,12 +110,17 @@ func TestPlatformConsole(t *testing.T) {
 
 	// Rules: same status, impossible moves, and suspensions need a reason.
 	expect(t, api.do("POST", "/platform/tenants/"+idA.String()+"/status", admin, map[string]string{"status": "active"}, nil), http.StatusConflict, "no change")
-	expect(t, api.do("POST", "/platform/tenants/"+idB.String()+"/status", admin, map[string]string{"status": "past_due"}, nil), http.StatusUnprocessableEntity, "trial → past_due")
 	expect(t, api.do("POST", "/platform/tenants/"+idB.String()+"/status", admin, map[string]string{"status": "suspended"}, nil), http.StatusUnprocessableEntity, "no reason")
 	expect(t, api.do("POST", "/platform/tenants/"+idB.String()+"/status", admin, map[string]string{"status": "suspended", "reason": "Abuse report"}, &d), http.StatusOK, "suspend")
 	if d.Status != "suspended" || d.Sub != "trialing" || d.History[0].Reason == nil || *d.History[0].Reason != "Abuse report" {
 		t.Fatalf("suspended: %+v", d)
 	}
+	expect(t, api.do("POST", "/platform/tenants/"+idB.String()+"/status", admin, map[string]string{"status": "past_due"}, nil), http.StatusUnprocessableEntity, "suspended → past_due")
+	// A suspended school can't sign in or refresh (5.6); reactivating lets it back in.
+	expect(t, api.do("POST", "/auth/login", "", map[string]string{"login": "b@console.test", "password": "correct-horse-1"}, nil), http.StatusForbidden, "suspended login")
+	expect(t, api.do("POST", "/platform/tenants/"+idB.String()+"/status", admin, map[string]string{"status": "active"}, nil), http.StatusOK, "reactivate")
+	expect(t, api.do("POST", "/auth/login", "", map[string]string{"login": "b@console.test", "password": "correct-horse-1"}, nil), http.StatusOK, "login after reactivation")
+	expect(t, api.do("POST", "/platform/tenants/"+idB.String()+"/status", admin, map[string]string{"status": "suspended", "reason": "Abuse report"}, nil), http.StatusOK, "suspend again")
 	expect(t, api.do("GET", "/platform/tenants/"+uuid.NewString(), admin, nil, nil), http.StatusNotFound, "unknown tenant")
 
 	// Analytics.

@@ -21,6 +21,8 @@ type Queue struct {
 	log     *slog.Logger
 	workers *river.Workers
 	client  *river.Client[pgx.Tx]
+	// periodic jobs, added by modules before Build.
+	periodic []*river.PeriodicJob
 	// PollInterval overrides River's fallback fetch poll (tests use a short one).
 	PollInterval time.Duration
 	MaxWorkers   int
@@ -34,12 +36,23 @@ func New(pool *pgxpool.Pool, log *slog.Logger) *Queue {
 // Register adds a worker. Call before Build.
 func Register[T river.JobArgs](q *Queue, w river.Worker[T]) { river.AddWorker(q.workers, w) }
 
+// Every runs a job on a fixed interval (and once when the queue starts). The scheduler runs on the elected
+// leader only, so one instance inserts it however many API instances are running. Workers must be
+// idempotent: a restart can run the job early. Call before Build.
+func Every[T river.JobArgs](q *Queue, interval time.Duration, args T) {
+	q.periodic = append(q.periodic, river.NewPeriodicJob(river.PeriodicInterval(interval),
+		func() (river.JobArgs, *river.InsertOpts) { return args, nil },
+		&river.PeriodicJobOpts{ID: args.Kind(), RunOnStart: true}))
+}
+
 // Build creates the River client.
 func (q *Queue) Build() error {
 	cfg := &river.Config{
 		Logger:  q.log,
 		Workers: q.workers,
 		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: q.MaxWorkers}},
+
+		PeriodicJobs: q.periodic,
 	}
 	if q.PollInterval > 0 {
 		cfg.FetchPollInterval, cfg.FetchCooldown = q.PollInterval, q.PollInterval/2

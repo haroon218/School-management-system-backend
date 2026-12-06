@@ -457,7 +457,7 @@ func (s *Service) loadTenantContext(ctx context.Context, tx pgx.Tx, p *auth.Prin
 	}
 	res.Tenant = &TenantSummary{
 		ID: t.ID, Slug: t.Slug, Name: t.Name, Currency: strings.TrimSpace(t.Currency),
-		Locale: t.Locale, Timezone: t.Timezone, BrandHue: hue, Status: t.Status,
+		Locale: t.Locale, Timezone: t.Timezone, BrandHue: hue, Status: t.Status, TrialEndsAt: t.TrialEndsAt,
 	}
 	branches, err := q.ListBranchesSummary(ctx, p.TenantID)
 	if err != nil {

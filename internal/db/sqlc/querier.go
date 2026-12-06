@@ -1173,6 +1173,8 @@ type Querier interface {
 	PlTaxMonths(ctx context.Context, arg PlTaxMonthsParams) ([]PlTaxMonthsRow, error)
 	PlTaxSlabs(ctx context.Context, arg PlTaxSlabsParams) ([]TaxSlab, error)
 	PlatformEventsSince(ctx context.Context, since time.Time) ([]PlatformEventsSinceRow, error)
+	// Trials whose trial period is over (5.6 expiry job).
+	PlatformExpiredTrials(ctx context.Context, now time.Time) ([]uuid.UUID, error)
 	PlatformPlanByCode(ctx context.Context, code string) (PlatformPlanByCodeRow, error)
 	PlatformPlans(ctx context.Context) ([]PlatformPlansRow, error)
 	PlatformSetSubscriptionPlan(ctx context.Context, arg PlatformSetSubscriptionPlanParams) error

@@ -114,7 +114,7 @@ RETURNING user_id;
 
 -- ── /me ─────────────────────────────────────────────────────────────────
 -- name: GetTenantSummary :one
-SELECT id, slug, name, currency, locale, timezone, brand_hue, status
+SELECT id, slug, name, currency, locale, timezone, brand_hue, status, trial_ends_at
 FROM tenants WHERE id = @id AND deleted_at IS NULL;
 
 -- name: ListBranchesSummary :many

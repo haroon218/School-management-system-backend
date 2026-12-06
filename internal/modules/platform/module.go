@@ -8,6 +8,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/deps"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
+	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 )
 
 // Module wires the platform module.
@@ -16,6 +17,8 @@ type Module struct{ h *handler }
 // New builds the module. identity (IAM) and setup (School) are adapted in internal/app.
 func New(d deps.Deps, identity Identity, setup Setup) *Module {
 	svc := &Service{db: d.DB, identity: identity, setup: setup, clock: d.Clock}
+	jobs.Register(d.Jobs, &expireTrialsWorker{svc: svc})
+	jobs.Every(d.Jobs, expireEvery, expireTrialsArgs{})
 	return &Module{h: &handler{svc: svc, clock: d.Clock, secureCookie: d.Cfg.CookieSecure}}
 }
 

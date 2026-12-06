@@ -109,19 +109,20 @@ func (q *Queries) GetRefreshTokenByHash(ctx context.Context, tokenHash []byte) (
 }
 
 const getTenantSummary = `-- name: GetTenantSummary :one
-SELECT id, slug, name, currency, locale, timezone, brand_hue, status
+SELECT id, slug, name, currency, locale, timezone, brand_hue, status, trial_ends_at
 FROM tenants WHERE id = $1 AND deleted_at IS NULL
 `
 
 type GetTenantSummaryRow struct {
-	ID       uuid.UUID `json:"id"`
-	Slug     string    `json:"slug"`
-	Name     string    `json:"name"`
-	Currency string    `json:"currency"`
-	Locale   string    `json:"locale"`
-	Timezone string    `json:"timezone"`
-	BrandHue *int16    `json:"brand_hue"`
-	Status   string    `json:"status"`
+	ID          uuid.UUID  `json:"id"`
+	Slug        string     `json:"slug"`
+	Name        string     `json:"name"`
+	Currency    string     `json:"currency"`
+	Locale      string     `json:"locale"`
+	Timezone    string     `json:"timezone"`
+	BrandHue    *int16     `json:"brand_hue"`
+	Status      string     `json:"status"`
+	TrialEndsAt *time.Time `json:"trial_ends_at"`
 }
 
 // ── /me ─────────────────────────────────────────────────────────────────
@@ -137,6 +138,7 @@ func (q *Queries) GetTenantSummary(ctx context.Context, id uuid.UUID) (GetTenant
 		&i.Timezone,
 		&i.BrandHue,
 		&i.Status,
+		&i.TrialEndsAt,
 	)
 	return i, err
 }

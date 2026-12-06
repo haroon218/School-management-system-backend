@@ -30,7 +30,7 @@ const (
 // transitions is what the platform console may move a tenant to from each status. "purged" is the
 // data-deletion job's alone (not an API move).
 var transitions = map[string][]string{
-	StatusTrial:     {StatusActive, StatusSuspended, StatusCancelled},
+	StatusTrial:     {StatusActive, StatusPastDue, StatusSuspended, StatusCancelled},
 	StatusActive:    {StatusPastDue, StatusSuspended, StatusCancelled},
 	StatusPastDue:   {StatusActive, StatusSuspended, StatusCancelled},
 	StatusSuspended: {StatusActive, StatusCancelled},
@@ -152,7 +152,16 @@ func (s *Service) ChangeStatus(ctx context.Context, p *auth.Principal, id uuid.U
 		return TenantDetail{}, apperr.Validation([]apperr.FieldError{{Field: "reason", Code: "required",
 			Message: "Say why the school is being suspended or cancelled."}})
 	}
-	err := database.WithTenantTx(ctx, s.db, id, func(ctx context.Context, tx pgx.Tx) error {
+	if err := s.move(ctx, id, req.Status, reason, &p.UserID, m); err != nil {
+		return TenantDetail{}, err
+	}
+	return s.Tenant(ctx, id)
+}
+
+// move changes one tenant's status in its own transaction: the allowed-move check, the tenant and
+// subscription rows, the history event and the tenant's audit log. by is nil for system moves.
+func (s *Service) move(ctx context.Context, id uuid.UUID, to, reason string, by *uuid.UUID, m audit.Meta) error {
+	return database.WithTenantTx(ctx, s.db, id, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlc.New(tx)
 		from, err := q.PlatformTenantStatus(ctx, id)
 		if database.IsNoRows(err) {
@@ -160,16 +169,16 @@ func (s *Service) ChangeStatus(ctx context.Context, p *auth.Principal, id uuid.U
 		} else if err != nil {
 			return err
 		}
-		if from == req.Status {
+		if from == to {
 			return apperr.Conflict("no_change", "The school is already "+strings.ReplaceAll(from, "_", " ")+".")
 		}
-		if !slices.Contains(transitions[from], req.Status) {
-			return apperr.Rule("invalid_transition", "A "+strings.ReplaceAll(from, "_", " ")+" school can't be moved to "+strings.ReplaceAll(req.Status, "_", " ")+".")
+		if !slices.Contains(transitions[from], to) {
+			return apperr.Rule("invalid_transition", "A "+strings.ReplaceAll(from, "_", " ")+" school can't be moved to "+strings.ReplaceAll(to, "_", " ")+".")
 		}
-		if err := q.PlatformSetTenantStatus(ctx, sqlc.PlatformSetTenantStatusParams{ID: id, Status: req.Status}); err != nil {
+		if err := q.PlatformSetTenantStatus(ctx, sqlc.PlatformSetTenantStatusParams{ID: id, Status: to}); err != nil {
 			return err
 		}
-		if sub := subscriptionStatus[req.Status]; sub != "" {
+		if sub := subscriptionStatus[to]; sub != "" {
 			if err := q.PlatformSetSubscriptionStatus(ctx, sqlc.PlatformSetSubscriptionStatusParams{TenantID: id, Status: sub}); err != nil {
 				return err
 			}
@@ -179,19 +188,15 @@ func (s *Service) ChangeStatus(ctx context.Context, p *auth.Principal, id uuid.U
 			why = &reason
 		}
 		if err := q.InsertTenantStatusEvent(ctx, sqlc.InsertTenantStatusEventParams{
-			ID: uuid.Must(uuid.NewV7()), TenantID: id, FromStatus: &from, ToStatus: req.Status, Reason: why, ChangedBy: &p.UserID,
+			ID: uuid.Must(uuid.NewV7()), TenantID: id, FromStatus: &from, ToStatus: to, Reason: why, ChangedBy: by,
 		}); err != nil {
 			return err
 		}
 		return audit.Write(ctx, tx, audit.Entry{
-			TenantID: id, ActorID: &p.UserID, Action: "platform.tenant.status", EntityType: "tenant", EntityID: &id,
-			Before: map[string]any{"status": from}, After: map[string]any{"status": req.Status, "reason": why},
+			TenantID: id, ActorID: by, Action: "platform.tenant.status", EntityType: "tenant", EntityID: &id,
+			Before: map[string]any{"status": from}, After: map[string]any{"status": to, "reason": why},
 		}, m)
 	})
-	if err != nil {
-		return TenantDetail{}, err
-	}
-	return s.Tenant(ctx, id)
 }
 
 // ChangePlan moves a tenant to another plan and/or billing cycle.
