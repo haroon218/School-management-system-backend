@@ -2339,6 +2339,38 @@ type StockMovement struct {
 	UpdatedAt     time.Time      `json:"updated_at"`
 }
 
+type StoreSale struct {
+	ID         uuid.UUID   `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	BranchID   uuid.UUID   `json:"branch_id"`
+	SaleNo     string      `json:"sale_no"`
+	StoreID    uuid.UUID   `json:"store_id"`
+	StudentID  *uuid.UUID  `json:"student_id"`
+	BuyerName  *string     `json:"buyer_name"`
+	SaleDate   pgtype.Date `json:"sale_date"`
+	Payment    string      `json:"payment"`
+	TotalMinor int64       `json:"total_minor"`
+	EntryID    uuid.UUID   `json:"entry_id"`
+	InvoiceID  *uuid.UUID  `json:"invoice_id"`
+	Notes      *string     `json:"notes"`
+	CreatedBy  *uuid.UUID  `json:"created_by"`
+	CreatedAt  time.Time   `json:"created_at"`
+	UpdatedAt  time.Time   `json:"updated_at"`
+}
+
+type StoreSaleLine struct {
+	ID             uuid.UUID      `json:"id"`
+	TenantID       uuid.UUID      `json:"tenant_id"`
+	SaleID         uuid.UUID      `json:"sale_id"`
+	LineNo         int16          `json:"line_no"`
+	ItemID         uuid.UUID      `json:"item_id"`
+	Qty            pgtype.Numeric `json:"qty"`
+	UnitPriceMinor int64          `json:"unit_price_minor"`
+	AmountMinor    int64          `json:"amount_minor"`
+	CreatedAt      time.Time      `json:"created_at"`
+	UpdatedAt      time.Time      `json:"updated_at"`
+}
+
 type Student struct {
 	ID             uuid.UUID   `json:"id"`
 	TenantID       uuid.UUID   `json:"tenant_id"`

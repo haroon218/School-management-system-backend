@@ -189,4 +189,5 @@ var Catalog = []Def{
 	{Code: "inventory.manage", Module: "inventory", Description: "Set up items, categories, units and stores"},
 	{Code: "inventory.stock", Module: "inventory", Description: "Receive, issue, transfer and adjust stock"},
 	{Code: "inventory.purchase", Module: "inventory", Description: "Raise, place, cancel and close purchase orders"},
+	{Code: "inventory.sell", Module: "inventory", Description: "Sell store items to students for cash or on the fee account"},
 }

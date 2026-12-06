@@ -14,10 +14,10 @@ type Module struct {
 	h       *handler
 }
 
-// New builds the module; numbers gives stock entries and orders their numbers, bills raises vendor bills
-// for goods received.
-func New(d deps.Deps, numbers Numbers, bills Bills) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, bills: bills}
+// New builds the module; numbers gives entries, orders and sales their numbers, bills raises vendor bills
+// for goods received, fees and ledger take store sales on account or in cash.
+func New(d deps.Deps, numbers Numbers, bills Bills, fees Fees, ledger Ledger) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, bills: bills, fees: fees, ledger: ledger}
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 
@@ -26,10 +26,11 @@ func (m *Module) PublicRoutes(chi.Router) {}
 
 // Routes mounts /inventory.
 func (m *Module) Routes(r chi.Router) {
-	view := auth.Require(httpx.Error, permView, permManage, permStock, permPurchase)
+	view := auth.Require(httpx.Error, permView, permManage, permStock, permPurchase, permSell)
 	manage := auth.Require(httpx.Error, permManage)
 	stock := auth.Require(httpx.Error, permStock)
 	purchase := auth.Require(httpx.Error, permPurchase)
+	sell := auth.Require(httpx.Error, permSell)
 	r.Route("/inventory", func(r chi.Router) {
 		r.With(view).Get("/categories", m.h.categories)
 		r.With(manage).Post("/categories", m.h.createCategory)
@@ -64,5 +65,10 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(purchase).Post("/purchase-orders/{id}/cancel", m.h.poAction("cancel"))
 		r.With(purchase).Post("/purchase-orders/{id}/close", m.h.poAction("close"))
 		r.With(stock).Post("/purchase-orders/{id}/receive", m.h.receivePO)
+		r.With(view).Get("/sales", m.h.sales)
+		r.With(sell).Post("/sales", m.h.createSale)
+		r.With(view).Get("/sales/{id}", m.h.sale)
 	})
+	// Families: their own children's purchases.
+	r.Get("/my/store-purchases", m.h.myPurchases)
 }

@@ -1318,6 +1318,14 @@ type Querier interface {
 	SoftDeleteFile(ctx context.Context, arg SoftDeleteFileParams) (int64, error)
 	SoftDeleteRoom(ctx context.Context, arg SoftDeleteRoomParams) error
 	SoftDeleteSubject(ctx context.Context, arg SoftDeleteSubjectParams) error
+	SsInsert(ctx context.Context, arg SsInsertParams) error
+	SsInsertLine(ctx context.Context, arg SsInsertLineParams) error
+	SsLines(ctx context.Context, arg SsLinesParams) ([]SsLinesRow, error)
+	SsList(ctx context.Context, arg SsListParams) ([]SsListRow, error)
+	// A guardian's children's store purchases, newest first.
+	SsMyPurchases(ctx context.Context, arg SsMyPurchasesParams) ([]SsMyPurchasesRow, error)
+	// School store sales (M19, 4.13, D074).
+	SsStudent(ctx context.Context, arg SsStudentParams) (SsStudentRow, error)
 	StartInvoiceBatch(ctx context.Context, arg StartInvoiceBatchParams) (int64, error)
 	// The student's category structure if there is one, else the class default.
 	StructureFor(ctx context.Context, arg StructureForParams) (uuid.UUID, error)

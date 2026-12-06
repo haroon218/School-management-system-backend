@@ -162,7 +162,7 @@ func (h *handler) closeYear(w http.ResponseWriter, r *http.Request) {
 var (
 	journalStatuses = map[string]bool{"draft": true, "pending": true, "posted": true, "rejected": true, "reversed": true}
 	sourceTypes     = map[string]bool{"manual": true, "fee_invoice": true, "fee_payment": true, "fee_reversal": true,
-		"fee_credit": true, "payroll": true, "expense": true, "income": true, "closing": true, "reversal": true}
+		"fee_credit": true, "payroll": true, "expense": true, "income": true, "closing": true, "reversal": true, "store_sale": true}
 )
 
 func (h *handler) journals(w http.ResponseWriter, r *http.Request) {

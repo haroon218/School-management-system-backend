@@ -69,3 +69,12 @@ func TestReceivedStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestLineAmount(t *testing.T) {
+	if got := lineAmount(2000, 45000); got != 90000 {
+		t.Errorf("2 × 450 = %d", got)
+	}
+	if got := lineAmount(1500, 333); got != 500 { // 499.5 rounds half away from zero
+		t.Errorf("1.5 × 3.33 = %d", got)
+	}
+}

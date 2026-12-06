@@ -336,3 +336,29 @@ func (a purchaseBills) RaisePurchaseBill(ctx context.Context, tx pgx.Tx, tenantI
 	return a.RaiseBill(ctx, tx, tenantID, by, accounts.RaisedBill{BranchID: b.BranchID, VendorID: b.VendorID, On: b.On,
 		Reference: b.Reference, Memo: b.Memo, SourceType: "purchase_order", SourceID: b.OrderID, Lines: lines})
 }
+
+// storeFees invoices school store sales to the student's fee account (D074).
+type storeFees struct{ *fees.Service }
+
+var _ inventory.Fees = storeFees{}
+
+func (a storeFees) ChargeStoreSale(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID,
+	c inventory.StoreCharge) (uuid.UUID, string, error) {
+	return a.ChargeStudent(ctx, tx, tenantID, by, fees.Charge{StudentID: c.StudentID, HeadCode: "STORE",
+		HeadName: "School store", Description: c.Description, AmountMinor: c.AmountMinor, Label: "Store " + c.SaleNo,
+		IssueDate: c.On, DueDays: 14})
+}
+
+// storeLedger posts cash store sales: Dr Cash / Cr School store sales (D074).
+type storeLedger struct{ *accounts.Service }
+
+var _ inventory.Ledger = storeLedger{}
+
+func (a storeLedger) PostCashSale(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, s inventory.CashSale) error {
+	id := s.SaleID
+	return a.PostAuto(ctx, tx, tenantID, by, accounts.AutoEntry{BranchID: s.BranchID, On: s.On, SourceType: "store_sale",
+		SourceID: &id, Memo: s.Memo, Lines: []accounts.AutoLine{
+			{Key: accounts.KeyCash, DebitMinor: s.AmountMinor},
+			{Key: accounts.KeyStoreSales, CreditMinor: s.AmountMinor},
+		}})
+}

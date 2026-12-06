@@ -38,6 +38,7 @@ var sequenceKinds = []struct{ kind, prefix string }{
 	{"complaint", "CMP-"},
 	{"stock_entry", "STK-"},
 	{"purchase_order", "PO-"},
+	{"store_sale", "SAL-"},
 }
 
 // SequenceKind values accepted by NextNumber (must match the number_sequences.kind CHECK).

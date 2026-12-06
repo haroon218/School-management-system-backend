@@ -47,6 +47,7 @@ const (
 	KeyFeeDiscounts      = "fee_discounts"
 	KeyDeductionsPayable = "deductions_payable"
 	KeyInventory         = "inventory"
+	KeyStoreSales        = "store_sales"
 )
 
 type seedAccount struct {
@@ -79,6 +80,7 @@ var defaultChart = []seedAccount{
 	{"4100", "Fee income", "4000", TypeIncome, KeyFeeIncome, false},
 	{"4200", "Late fee fines", "4000", TypeIncome, KeyFineIncome, false},
 	{"4300", "Other income", "4000", TypeIncome, KeyOtherIncome, false},
+	{"4400", "School store sales", "4000", TypeIncome, KeyStoreSales, false},
 	{"5000", "Expenses", "", TypeExpense, "", true},
 	{"5100", "Salaries and wages", "5000", TypeExpense, KeySalariesExpense, false},
 	{"5200", "Utilities", "5000", TypeExpense, "", false},

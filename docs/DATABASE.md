@@ -320,7 +320,8 @@ Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 **purchase_orders** (D073) — `branch_id` (the store's), `po_no` (PO-, UQ tenant), `vendor_id → vendors`, `store_id`, `order_date`, `expected_date?` (≥ order_date), `status CHECK(draft|ordered|partial|received|closed|cancelled)`, `notes?`, `created_by?`, `ordered_at?`, `closed_at?`
 **purchase_order_lines** (D073) — `po_id` (cascade), `line_no`, `item_id` (UQ per order), `qty numeric(12,3) > 0`, `unit_cost_minor`, `received_qty numeric(12,3)`
 **stock_entries** gains (D073) `purchase_order_id?` and `bill_id? → expense_bills` — a goods receipt is a `receive` entry tied to its order and the pending bill it raised
-**store_sales** / **store_sale_lines** — sale to student (`charge_to text CHECK(cash|fee_ledger)`)
+**store_sales** (D074) — `branch_id` (the store's), `sale_no` (SAL-, UQ tenant), `store_id`, `student_id?`, `buyer_name?` (one of the two), `sale_date`, `payment CHECK(cash|fee_ledger)` (fee_ledger needs a student and an invoice), `total_minor`, `entry_id → stock_entries` (the issue), `invoice_id? → invoices`, `notes?`, `created_by?`
+**store_sale_lines** (D074) — `sale_id`, `line_no`, `item_id` (UQ per sale), `qty numeric(12,3) > 0`, `unit_price_minor`, `amount_minor`
 **assets** — `item_id?`, `asset_tag`, `name`, `purchase_date`, `cost_minor`, `depreciation_method`, `useful_life_months`, `location_room_id?`, `assigned_employee_id?`, `status`
 
 ## M20 Front Office
