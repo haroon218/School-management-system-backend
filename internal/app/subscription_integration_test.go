@@ -44,7 +44,12 @@ func TestPlanLimitsAndSubscription(t *testing.T) {
 			Key         string
 			Used, Limit int64
 		}
-		Plans []struct{ Code string }
+		Plans   []struct{ Code string }
+		Modules []struct {
+			Code    string
+			InPlan  bool `json:"in_plan"`
+			Enabled bool
+		}
 	}
 	expect(t, a.do("GET", "/school/subscription", tok, nil, &sub), http.StatusOK, "subscription")
 	if sub.Status != "trial" || sub.Plan.Code != "trial" || sub.BillingCycle != "monthly" || len(sub.Usage) != 4 {
@@ -55,6 +60,9 @@ func TestPlanLimitsAndSubscription(t *testing.T) {
 	}
 	if u := sub.Usage[3]; u.Key != "sms_credits" || u.Limit != -1 {
 		t.Fatalf("sms meter: %+v", u)
+	}
+	if len(sub.Modules) != 25 || !sub.Modules[16].InPlan || !sub.Modules[16].Enabled {
+		t.Fatalf("modules: %+v", sub.Modules)
 	}
 	if len(sub.Plans) != 3 || sub.Plans[0].Code != "starter" {
 		t.Fatalf("public plans: %+v", sub.Plans)

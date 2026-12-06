@@ -10,6 +10,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
+	"github.com/haroon218/school-management-system-backend/internal/core/features"
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
 )
 
@@ -45,6 +46,18 @@ type SubscriptionResponse struct {
 	Usage              []UsageMeter `json:"usage"`
 	Staff              int64        `json:"staff"`
 	Plans              []PlanOffer  `json:"plans"`
+	// Modules is every product module: whether the plan includes it and whether the school can use it
+	// (an enabled module outside the plan is an add-on switched on by Campus OS; D084).
+	Modules []SchoolModule `json:"modules"`
+}
+
+// SchoolModule is one product module for this school.
+type SchoolModule struct {
+	Code    string `json:"code"`
+	Name    string `json:"name"`
+	Core    bool   `json:"core"`
+	InPlan  bool   `json:"in_plan"`
+	Enabled bool   `json:"enabled"`
 }
 
 // limits reads a plan's limits jsonb (missing keys = unlimited).
@@ -104,6 +117,15 @@ func (s *Service) Subscription(ctx context.Context, p *auth.Principal) (Subscrip
 		}
 		for i, k := range usageKeys {
 			out.Usage[i] = UsageMeter{Key: k, Used: used[k], Limit: lim[k]}
+		}
+		on, err := features.Load(ctx, q, p.TenantID)
+		if err != nil {
+			return err
+		}
+		out.Modules = make([]SchoolModule, len(features.Modules))
+		for i, m := range features.Modules {
+			out.Modules[i] = SchoolModule{Code: m.Code, Name: m.Name, Core: m.Core,
+				InPlan: m.Core || features.InPlan(sub.PlanFeatures, m.Code), Enabled: on[m.Code]}
 		}
 		for i, pl := range plans {
 			out.Plans[i] = PlanOffer{Code: pl.Code, Name: pl.Name, PriceMonthlyMinor: pl.PriceMonthlyMinor,
