@@ -21,7 +21,7 @@ File uploads (S3) and PDF downloads (Gotenberg) are off unless you add those ser
 
 ## 1. Database (Neon)
 
-1. Create a project (region close to your users, e.g. Singapore). Keep the default database `neondb`.
+1. Create a project (put the API in the same region, e.g. Neon us-east-2 ↔ Render Ohio). Keep the default database `neondb`.
 2. **SQL Editor** → paste `deploy/neon-setup.sql` with two strong passwords in place of `CHANGE-ME-…` → Run.
 3. Copy the connection string from **Connect**, with *Connection pooling* **off** (direct; the job queue uses
    `LISTEN/NOTIFY`). Make two URLs from it by swapping the user and password:

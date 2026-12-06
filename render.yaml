@@ -5,7 +5,7 @@ services:
     name: edvora-api
     runtime: docker
     plan: free
-    region: singapore
+    region: ohio  # next to the Neon database (us-east-2)
     dockerfilePath: ./deploy/Dockerfile
     dockerContext: .
     healthCheckPath: /healthz
