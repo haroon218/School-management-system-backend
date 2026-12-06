@@ -58,6 +58,8 @@ type TenantSummary struct {
 	Status   string    `json:"status"`
 	// TrialEndsAt is set while the school is on a trial (and kept after), for the trial banner.
 	TrialEndsAt *time.Time `json:"trial_ends_at"`
+	// Modules are the product modules the school's plan enables (M00–M24), for hiding the rest (D084).
+	Modules []string `json:"modules"`
 }
 
 // TenantRef is a school the user can switch to.

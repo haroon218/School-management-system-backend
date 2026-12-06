@@ -81,3 +81,17 @@ func (h *handler) changePlan(w http.ResponseWriter, r *http.Request) {
 	t, err := h.svc.ChangePlan(r.Context(), auth.MustPrincipal(r.Context()), id, req, audit.MetaFrom(r))
 	reply(w, r, t, err)
 }
+
+func (h *handler) setModule(w http.ResponseWriter, r *http.Request) {
+	id, err := tenantID(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req ModuleRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	t, err := h.svc.SetModule(r.Context(), auth.MustPrincipal(r.Context()), id, chi.URLParam(r, "code"), req, audit.MetaFrom(r))
+	reply(w, r, t, err)
+}

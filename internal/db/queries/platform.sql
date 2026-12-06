@@ -87,3 +87,24 @@ ORDER BY created_at;
 SELECT id FROM tenants
 WHERE status = 'trial' AND trial_ends_at IS NOT NULL AND trial_ends_at <= @now::timestamptz AND deleted_at IS NULL
 ORDER BY trial_ends_at;
+
+-- 5.8 Feature flags (D084) ─────────────────────────────────────────────────────────────────────────────
+
+-- name: TenantPlanFeatures :one
+SELECT p.features FROM tenants t JOIN plans p ON p.id = t.plan_id WHERE t.id = @id;
+
+-- name: TenantFeatureOverrides :many
+SELECT f.module, f.enabled, f.reason, f.updated_at, u.full_name AS set_by_name
+FROM tenant_features f
+LEFT JOIN users u ON u.id = f.set_by
+WHERE f.tenant_id = @tenant_id
+ORDER BY f.module;
+
+-- name: UpsertTenantFeature :exec
+INSERT INTO tenant_features (tenant_id, module, enabled, reason, set_by)
+VALUES (@tenant_id, @module, @enabled, @reason, @set_by)
+ON CONFLICT (tenant_id, module) DO UPDATE
+SET enabled = EXCLUDED.enabled, reason = EXCLUDED.reason, set_by = EXCLUDED.set_by;
+
+-- name: DeleteTenantFeature :execrows
+DELETE FROM tenant_features WHERE tenant_id = @tenant_id AND module = @module;

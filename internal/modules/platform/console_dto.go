@@ -67,6 +67,34 @@ type TenantDetail struct {
 	TenantSummary
 	History      []StatusEvent `json:"history"`
 	NextStatuses []string      `json:"next_statuses"`
+	// Modules is every product module with whether the school can use it, and why (5.8, D084).
+	Modules []ModuleState `json:"modules"`
+}
+
+// ModuleState is one product module for one school.
+type ModuleState struct {
+	Code    string `json:"code"`
+	Name    string `json:"name"`
+	Core    bool   `json:"core"`
+	InPlan  bool   `json:"in_plan"`
+	Enabled bool   `json:"enabled"`
+	// Override is the console's per-school switch, or null when the plan decides.
+	Override *ModuleOverride `json:"override"`
+}
+
+// ModuleOverride is a per-school switch set from the console.
+type ModuleOverride struct {
+	Enabled bool      `json:"enabled"`
+	Reason  *string   `json:"reason"`
+	By      *string   `json:"set_by"`
+	At      time.Time `json:"updated_at"`
+}
+
+// ModuleRequest is PUT /platform/tenants/{id}/modules/{code}: enabled true/false overrides the plan,
+// null hands the module back to the plan.
+type ModuleRequest struct {
+	Enabled *bool  `json:"enabled"`
+	Reason  string `json:"reason" validate:"max=500"`
 }
 
 // StatusRequest is POST /platform/tenants/{id}/status.

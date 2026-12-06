@@ -15,6 +15,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
+	"github.com/haroon218/school-management-system-backend/internal/core/features"
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
 )
 
@@ -142,7 +143,82 @@ func (s *Service) Tenant(ctx context.Context, id uuid.UUID) (TenantDetail, error
 	if next, ok := transitions[d.Status]; ok {
 		d.NextStatuses = next
 	}
+	if d.Modules, err = s.modules(ctx, id); err != nil {
+		return TenantDetail{}, err
+	}
 	return d, nil
+}
+
+// modules is every product module for one school: in its plan, overridden, and the result.
+func (s *Service) modules(ctx context.Context, id uuid.UUID) ([]ModuleState, error) {
+	var out []ModuleState
+	err := database.WithTenantTx(ctx, s.db, id, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		plan, err := q.TenantPlanFeatures(ctx, id)
+		if err != nil {
+			return err
+		}
+		rows, err := q.TenantFeatureOverrides(ctx, id)
+		if err != nil {
+			return err
+		}
+		over := map[string]*ModuleOverride{}
+		flags := map[string]bool{}
+		for _, r := range rows {
+			over[r.Module] = &ModuleOverride{Enabled: r.Enabled, Reason: r.Reason, By: r.SetByName, At: r.UpdatedAt}
+			flags[r.Module] = r.Enabled
+		}
+		on := features.Effective(plan, flags)
+		out = make([]ModuleState, len(features.Modules))
+		for i, m := range features.Modules {
+			out[i] = ModuleState{Code: m.Code, Name: m.Name, Core: m.Core, InPlan: m.Core || features.InPlan(plan, m.Code),
+				Enabled: on[m.Code], Override: over[m.Code]}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// SetModule switches a module on or off for one school, or (enabled nil) hands it back to the plan.
+// Sessions pick the change up when their access token refreshes.
+func (s *Service) SetModule(ctx context.Context, p *auth.Principal, id uuid.UUID, code string, req ModuleRequest, m audit.Meta) (TenantDetail, error) {
+	mod, ok := features.ByCode(code)
+	if !ok {
+		return TenantDetail{}, apperr.NotFound("module")
+	}
+	if mod.Core {
+		return TenantDetail{}, apperr.Rule("core_module", mod.Name+" is part of every plan and can't be switched off.")
+	}
+	reason := strings.TrimSpace(req.Reason)
+	var why *string
+	if reason != "" {
+		why = &reason
+	}
+	err := database.WithTenantTx(ctx, s.db, id, func(ctx context.Context, tx pgx.Tx) error {
+		q := sqlc.New(tx)
+		if _, err := q.PlatformTenantStatus(ctx, id); database.IsNoRows(err) {
+			return apperr.NotFound("tenant")
+		} else if err != nil {
+			return err
+		}
+		after := map[string]any{"module": code, "enabled": req.Enabled, "reason": why}
+		if req.Enabled == nil {
+			if _, err := q.DeleteTenantFeature(ctx, sqlc.DeleteTenantFeatureParams{TenantID: id, Module: code}); err != nil {
+				return err
+			}
+		} else if err := q.UpsertTenantFeature(ctx, sqlc.UpsertTenantFeatureParams{
+			TenantID: id, Module: code, Enabled: *req.Enabled, Reason: why, SetBy: &p.UserID,
+		}); err != nil {
+			return err
+		}
+		return audit.Write(ctx, tx, audit.Entry{
+			TenantID: id, ActorID: &p.UserID, Action: "platform.tenant.module", EntityType: "tenant", EntityID: &id, After: after,
+		}, m)
+	})
+	if err != nil {
+		return TenantDetail{}, err
+	}
+	return s.Tenant(ctx, id)
 }
 
 // ChangeStatus moves a tenant through its lifecycle, records the move and mirrors it on the subscription.

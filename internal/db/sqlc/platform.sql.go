@@ -13,6 +13,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteTenantFeature = `-- name: DeleteTenantFeature :execrows
+DELETE FROM tenant_features WHERE tenant_id = $1 AND module = $2
+`
+
+type DeleteTenantFeatureParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	Module   string    `json:"module"`
+}
+
+func (q *Queries) DeleteTenantFeature(ctx context.Context, arg DeleteTenantFeatureParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTenantFeature, arg.TenantID, arg.Module)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getPlanByCode = `-- name: GetPlanByCode :one
 
 SELECT id, code, name, limits FROM plans WHERE code = $1
@@ -490,4 +507,85 @@ func (q *Queries) SlugExists(ctx context.Context, slug string) (bool, error) {
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const tenantFeatureOverrides = `-- name: TenantFeatureOverrides :many
+SELECT f.module, f.enabled, f.reason, f.updated_at, u.full_name AS set_by_name
+FROM tenant_features f
+LEFT JOIN users u ON u.id = f.set_by
+WHERE f.tenant_id = $1
+ORDER BY f.module
+`
+
+type TenantFeatureOverridesRow struct {
+	Module    string    `json:"module"`
+	Enabled   bool      `json:"enabled"`
+	Reason    *string   `json:"reason"`
+	UpdatedAt time.Time `json:"updated_at"`
+	SetByName *string   `json:"set_by_name"`
+}
+
+func (q *Queries) TenantFeatureOverrides(ctx context.Context, tenantID uuid.UUID) ([]TenantFeatureOverridesRow, error) {
+	rows, err := q.db.Query(ctx, tenantFeatureOverrides, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TenantFeatureOverridesRow{}
+	for rows.Next() {
+		var i TenantFeatureOverridesRow
+		if err := rows.Scan(
+			&i.Module,
+			&i.Enabled,
+			&i.Reason,
+			&i.UpdatedAt,
+			&i.SetByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tenantPlanFeatures = `-- name: TenantPlanFeatures :one
+
+SELECT p.features FROM tenants t JOIN plans p ON p.id = t.plan_id WHERE t.id = $1
+`
+
+// 5.8 Feature flags (D084) ─────────────────────────────────────────────────────────────────────────────
+func (q *Queries) TenantPlanFeatures(ctx context.Context, id uuid.UUID) ([]string, error) {
+	row := q.db.QueryRow(ctx, tenantPlanFeatures, id)
+	var features []string
+	err := row.Scan(&features)
+	return features, err
+}
+
+const upsertTenantFeature = `-- name: UpsertTenantFeature :exec
+INSERT INTO tenant_features (tenant_id, module, enabled, reason, set_by)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, module) DO UPDATE
+SET enabled = EXCLUDED.enabled, reason = EXCLUDED.reason, set_by = EXCLUDED.set_by
+`
+
+type UpsertTenantFeatureParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	Module   string     `json:"module"`
+	Enabled  bool       `json:"enabled"`
+	Reason   *string    `json:"reason"`
+	SetBy    *uuid.UUID `json:"set_by"`
+}
+
+func (q *Queries) UpsertTenantFeature(ctx context.Context, arg UpsertTenantFeatureParams) error {
+	_, err := q.db.Exec(ctx, upsertTenantFeature,
+		arg.TenantID,
+		arg.Module,
+		arg.Enabled,
+		arg.Reason,
+		arg.SetBy,
+	)
+	return err
 }

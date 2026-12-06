@@ -18,6 +18,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
+	"github.com/haroon218/school-management-system-backend/internal/core/features"
 	"github.com/haroon218/school-management-system-backend/internal/core/logger"
 	"github.com/haroon218/school-management-system-backend/internal/core/mailer"
 	"github.com/haroon218/school-management-system-backend/internal/core/rbac"
@@ -236,7 +237,12 @@ func (s *Service) principal(ctx context.Context, userID uuid.UUID, tenantID *uui
 		for i, c := range codes {
 			perms[i] = rbac.Permission(c)
 		}
-		p.Perms = rbac.NewSet(perms...)
+		// Only the modules the school's plan (and its overrides) enable (D084).
+		mods, err := features.Load(ctx, q, *tenantID)
+		if err != nil {
+			return err
+		}
+		p.Perms = rbac.NewSet(mods.Filter(perms)...)
 
 		scopes, err := q.ListMembershipBranchScopes(ctx, sqlc.ListMembershipBranchScopesParams{TenantID: *tenantID, MembershipID: mb.ID})
 		if err != nil {
@@ -463,6 +469,11 @@ func (s *Service) loadTenantContext(ctx context.Context, tx pgx.Tx, p *auth.Prin
 		ID: t.ID, Slug: t.Slug, Name: t.Name, Currency: strings.TrimSpace(t.Currency),
 		Locale: t.Locale, Timezone: t.Timezone, BrandHue: hue, Status: t.Status, TrialEndsAt: t.TrialEndsAt,
 	}
+	mods, err := features.Load(ctx, q, p.TenantID)
+	if err != nil {
+		return err
+	}
+	res.Tenant.Modules = mods.Codes()
 	branches, err := q.ListBranchesSummary(ctx, p.TenantID)
 	if err != nil {
 		return err

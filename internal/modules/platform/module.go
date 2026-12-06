@@ -37,4 +37,5 @@ func (m *Module) Routes(r chi.Router) {
 	r.With(view).Get("/platform/tenants/{id}", m.h.tenant)
 	r.With(auth.Require(httpx.Error, "platform.tenant.manage")).Post("/platform/tenants/{id}/status", m.h.changeStatus)
 	r.With(auth.Require(httpx.Error, "platform.plan.manage")).Put("/platform/tenants/{id}/plan", m.h.changePlan)
+	r.With(auth.Require(httpx.Error, "platform.plan.manage")).Put("/platform/tenants/{id}/modules/{code}", m.h.setModule)
 }

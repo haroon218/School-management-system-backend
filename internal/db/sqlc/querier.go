@@ -387,6 +387,7 @@ type Querier interface {
 	DeleteStudentDocument(ctx context.Context, arg DeleteStudentDocumentParams) error
 	DeleteStudentGuardian(ctx context.Context, arg DeleteStudentGuardianParams) (int64, error)
 	DeleteTeacherAssignment(ctx context.Context, arg DeleteTeacherAssignmentParams) error
+	DeleteTenantFeature(ctx context.Context, arg DeleteTenantFeatureParams) (int64, error)
 	DeleteTerms(ctx context.Context, arg DeleteTermsParams) error
 	DeleteWeeklyOffs(ctx context.Context, arg DeleteWeeklyOffsParams) error
 	DiscountTypeInUse(ctx context.Context, arg DiscountTypeInUseParams) (bool, error)
@@ -1405,6 +1406,9 @@ type Querier interface {
 	StudentsSection(ctx context.Context, arg StudentsSectionParams) (StudentsSectionRow, error)
 	// Lookups into M02/M03 for placement checks.
 	StudentsYear(ctx context.Context, arg StudentsYearParams) (StudentsYearRow, error)
+	TenantFeatureOverrides(ctx context.Context, tenantID uuid.UUID) ([]TenantFeatureOverridesRow, error)
+	// 5.8 Feature flags (D084) ─────────────────────────────────────────────────────────────────────────────
+	TenantPlanFeatures(ctx context.Context, id uuid.UUID) ([]string, error)
 	// Assignments with student, route and stop (branch_ids NULL = all). active_on keeps those riding that day.
 	TrAssignmentList(ctx context.Context, arg TrAssignmentListParams) ([]TrAssignmentListRow, error)
 	TrBoardings(ctx context.Context, arg TrBoardingsParams) ([]TrBoardingsRow, error)
@@ -1560,6 +1564,7 @@ type Querier interface {
 	UpsertPermissions(ctx context.Context, arg UpsertPermissionsParams) error
 	UpsertSetting(ctx context.Context, arg UpsertSettingParams) error
 	UpsertStudentGuardian(ctx context.Context, arg UpsertStudentGuardianParams) error
+	UpsertTenantFeature(ctx context.Context, arg UpsertTenantFeatureParams) error
 	UseCredit(ctx context.Context, arg UseCreditParams) error
 	VerifyStudentDocument(ctx context.Context, arg VerifyStudentDocumentParams) error
 	VoidInvoice(ctx context.Context, arg VoidInvoiceParams) (int64, error)

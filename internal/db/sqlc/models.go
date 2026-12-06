@@ -2697,6 +2697,16 @@ type Tenant struct {
 	Contact        []byte     `json:"contact"`
 }
 
+type TenantFeature struct {
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	Module    string     `json:"module"`
+	Enabled   bool       `json:"enabled"`
+	Reason    *string    `json:"reason"`
+	SetBy     *uuid.UUID `json:"set_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
 type TenantMembership struct {
 	ID          uuid.UUID  `json:"id"`
 	TenantID    uuid.UUID  `json:"tenant_id"`

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.62.1
+  version: 0.63.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -158,6 +158,7 @@ paths:
                         properties:
                           history: { type: array, description: "Lifecycle moves, newest first", items: { type: object, properties: { id: { type: string, format: uuid }, from_status: { type: string, nullable: true }, to_status: { type: string }, reason: { type: string, nullable: true }, changed_by: { type: string, nullable: true }, created_at: { type: string, format: date-time } } } }
                           next_statuses: { type: array, items: { type: string }, description: "Statuses the console can move this school to" }
+                          modules: { type: array, items: { $ref: "#/components/schemas/PlatformModuleState" } }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
   /api/v1/platform/tenants/{id}/status:
@@ -191,10 +192,32 @@ paths:
                         properties:
                           history: { type: array, description: "Lifecycle moves, newest first", items: { type: object, properties: { id: { type: string, format: uuid }, from_status: { type: string, nullable: true }, to_status: { type: string }, reason: { type: string, nullable: true }, changed_by: { type: string, nullable: true }, created_at: { type: string, format: date-time } } } }
                           next_statuses: { type: array, items: { type: string }, description: "Statuses the console can move this school to" }
+                          modules: { type: array, items: { $ref: "#/components/schemas/PlatformModuleState" } }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }  # no_change
         "422": { $ref: "#/components/responses/Problem" }  # invalid_transition, or reason missing
+  /api/v1/platform/tenants/{id}/modules/{code}:
+    put:
+      tags: [platform]
+      summary: Switch a module on or off for one school, or hand it back to the plan (platform.plan.manage)
+      description: "D084. Core modules (M00–M04, M23) can't be switched (422 core_module). Signed-in users pick the change up when their access token refreshes."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: code, in: path, required: true, schema: { type: string, example: M16 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: [boolean, "null"], description: "true/false overrides the plan; null removes the override" }
+                reason: { type: string, maxLength: 500 }
+      responses:
+        "200": { description: "The school after the change (same shape as GET /platform/tenants/{id})" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /api/v1/platform/tenants/{id}/plan:
     put:
       tags: [platform]
@@ -225,6 +248,7 @@ paths:
                         properties:
                           history: { type: array, description: "Lifecycle moves, newest first", items: { type: object, properties: { id: { type: string, format: uuid }, from_status: { type: string, nullable: true }, to_status: { type: string }, reason: { type: string, nullable: true }, changed_by: { type: string, nullable: true }, created_at: { type: string, format: date-time } } } }
                           next_statuses: { type: array, items: { type: string }, description: "Statuses the console can move this school to" }
+                          modules: { type: array, items: { $ref: "#/components/schemas/PlatformModuleState" } }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }  # Unknown plan
@@ -5183,6 +5207,7 @@ components:
       properties:
         amount_minor: { type: integer, format: int64 }
         currency: { type: string }
+    PlatformModuleState: { type: object, properties: { code: { type: string }, name: { type: string }, core: { type: boolean }, in_plan: { type: boolean }, enabled: { type: boolean }, override: { type: [object, "null"], properties: { enabled: { type: boolean }, reason: { type: [string, "null"] }, set_by: { type: [string, "null"] }, updated_at: { type: string, format: date-time } } } } }
     PlatformTenant: { type: object, properties: { id: { type: string, format: uuid }, slug: { type: string }, name: { type: string }, status: { type: string, enum: [trial, active, past_due, suspended, cancelled, purged] }, country: { type: string }, currency: { type: string }, plan: { type: object, properties: { code: { type: string }, name: { type: string } } }, billing_cycle: { type: string, enum: [monthly, yearly] }, subscription_status: { type: string }, current_period_end: { type: string, format: date, nullable: true }, trial_ends_at: { type: string, format: date-time, nullable: true }, mrr: { $ref: "#/components/schemas/PlatformMoney" }, usage: { type: object, properties: { students: { type: integer }, staff: { type: integer }, branches: { type: integer }, users: { type: integer } } }, last_active_at: { type: string, format: date-time, nullable: true, description: "Newest sign-in of anyone in the school" }, created_at: { type: string, format: date-time } } }
     Borrower:
       type: object
@@ -8508,6 +8533,7 @@ components:
                 brand_hue: { type: [integer, "null"], minimum: 0, maximum: 360 }
                 status: { type: string, enum: [trial, active, past_due, suspended], description: "suspended = read-only: reads work, writes get 403 tenant_read_only (D082). Cancelled schools can't sign in (403 tenant_inactive)" }
                 trial_ends_at: { type: [string, "null"], format: date-time, description: "When the trial ends (ended); trials past it move to past_due within the hour" }
+                modules: { type: array, items: { type: string, example: M08 }, description: "Product modules the school can use (plan + console overrides, D084); permissions of other modules are dropped from the session" }
         tenants: { type: array, items: { $ref: "#/components/schemas/TenantRef" } }
         permissions: { type: array, items: { type: string } }
         branches:
