@@ -34,6 +34,8 @@ func (m *Module) Routes(r chi.Router) {
 	// Any member may read the profile (app header, branding); editing needs school.profile.update.
 	r.Get("/school", m.h.getProfile)
 	r.With(req("school.profile.update")).Patch("/school", m.h.updateProfile)
+	// Plan, billing and usage: for those who run the school's account (5.7).
+	r.With(req("school.profile.update")).Get("/school/subscription", m.h.subscription)
 
 	r.Route("/branches", func(r chi.Router) {
 		r.With(req("school.branch.view")).Get("/", m.h.listBranches)

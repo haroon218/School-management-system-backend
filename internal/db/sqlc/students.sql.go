@@ -1279,6 +1279,26 @@ func (q *Queries) StudentsBranchExists(ctx context.Context, arg StudentsBranchEx
 	return exists, err
 }
 
+const studentsCapacity = `-- name: StudentsCapacity :one
+SELECT COALESCE((p.limits->>'students')::int, -1)::int AS max_students,
+       (SELECT count(*) FROM students s WHERE s.tenant_id = t.id AND s.status = 'active' AND s.deleted_at IS NULL)::int AS active
+FROM tenants t JOIN plans p ON p.id = t.plan_id
+WHERE t.id = $1
+`
+
+type StudentsCapacityRow struct {
+	MaxStudents int32 `json:"max_students"`
+	Active      int32 `json:"active"`
+}
+
+// Plan capacity for new students (M00 rule: 402 plan_limit_reached). max_students -1 = unlimited.
+func (q *Queries) StudentsCapacity(ctx context.Context, tenantID uuid.UUID) (StudentsCapacityRow, error) {
+	row := q.db.QueryRow(ctx, studentsCapacity, tenantID)
+	var i StudentsCapacityRow
+	err := row.Scan(&i.MaxStudents, &i.Active)
+	return i, err
+}
+
 const studentsClassBranch = `-- name: StudentsClassBranch :one
 SELECT branch_id FROM classes WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL
 `

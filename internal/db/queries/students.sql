@@ -264,3 +264,10 @@ WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: DeleteStudentDocument :exec
 DELETE FROM student_documents WHERE tenant_id = @tenant_id AND id = @id;
+
+-- Plan capacity for new students (M00 rule: 402 plan_limit_reached). max_students -1 = unlimited.
+-- name: StudentsCapacity :one
+SELECT COALESCE((p.limits->>'students')::int, -1)::int AS max_students,
+       (SELECT count(*) FROM students s WHERE s.tenant_id = t.id AND s.status = 'active' AND s.deleted_at IS NULL)::int AS active
+FROM tenants t JOIN plans p ON p.id = t.plan_id
+WHERE t.id = @tenant_id;

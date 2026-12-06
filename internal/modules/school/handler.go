@@ -51,6 +51,11 @@ func (h *handler) getProfile(w http.ResponseWriter, r *http.Request) {
 	respond(w, r, http.StatusOK, out, err)
 }
 
+func (h *handler) subscription(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.Subscription(r.Context(), auth.MustPrincipal(r.Context()))
+	respond(w, r, http.StatusOK, out, err)
+}
+
 func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request) {
 	var req profileUpdateRequest
 	if !httpx.DecodeAndValidate(w, r, &req) {

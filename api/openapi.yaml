@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.61.0
+  version: 0.62.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -560,6 +560,32 @@ paths:
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SchoolProfile" } } } } } }
         "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/school/subscription:
+    get:
+      tags: [school]
+      summary: The school's plan, billing and usage (school.profile.update)
+      description: "Usage against the plan's limits (-1 = unlimited): active students, active branches, storage (files, MB rounded up) and SMS credits this calendar month in the school's time zone. Adding a student over the limit is refused with 402 plan_limit_reached (also on CSV import and admissions); branches likewise. plans = the public plans to compare."
+      responses:
+        "200":
+          description: Subscription
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      status: { type: string }
+                      trial_ends_at: { type: [string, "null"], format: date-time }
+                      plan: { type: object, properties: { code: { type: string }, name: { type: string }, price_monthly_minor: { type: integer }, price_yearly_minor: { type: integer }, currency: { type: string }, limits: { type: object, additionalProperties: { type: integer } }, features: { type: array, items: { type: string } } } }
+                      billing_cycle: { type: string, enum: [monthly, yearly] }
+                      subscription_status: { type: string }
+                      current_period_end: { type: [string, "null"], format: date }
+                      usage: { type: array, items: { type: object, properties: { key: { type: string, enum: [students, branches, storage_mb, sms_credits] }, used: { type: integer }, limit: { type: integer, description: "-1 = unlimited" } } } }
+                      staff: { type: integer }
+                      plans: { type: array, items: { type: object, properties: { code: { type: string }, name: { type: string }, price_monthly_minor: { type: integer }, price_yearly_minor: { type: integer }, currency: { type: string }, limits: { type: object, additionalProperties: { type: integer } }, features: { type: array, items: { type: string } } } } }
+        "403": { $ref: "#/components/responses/Problem" }
   /api/v1/branches:
     get:
       tags: [school]

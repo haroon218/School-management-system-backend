@@ -1471,6 +1471,137 @@ func (q *Queries) NextNumber(ctx context.Context, arg NextNumberParams) (NextNum
 	return i, err
 }
 
+const schoolPublicPlans = `-- name: SchoolPublicPlans :many
+SELECT code, name, price_monthly_minor, price_yearly_minor, currency::text AS currency, limits, features
+FROM plans WHERE is_public ORDER BY sort, code
+`
+
+type SchoolPublicPlansRow struct {
+	Code              string   `json:"code"`
+	Name              string   `json:"name"`
+	PriceMonthlyMinor int64    `json:"price_monthly_minor"`
+	PriceYearlyMinor  int64    `json:"price_yearly_minor"`
+	Currency          string   `json:"currency"`
+	Limits            []byte   `json:"limits"`
+	Features          []string `json:"features"`
+}
+
+func (q *Queries) SchoolPublicPlans(ctx context.Context) ([]SchoolPublicPlansRow, error) {
+	rows, err := q.db.Query(ctx, schoolPublicPlans)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SchoolPublicPlansRow{}
+	for rows.Next() {
+		var i SchoolPublicPlansRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Name,
+			&i.PriceMonthlyMinor,
+			&i.PriceYearlyMinor,
+			&i.Currency,
+			&i.Limits,
+			&i.Features,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const schoolSubscription = `-- name: SchoolSubscription :one
+SELECT t.status, t.trial_ends_at, t.timezone, p.code AS plan_code, p.name AS plan_name, p.price_monthly_minor,
+       p.price_yearly_minor, p.currency::text AS plan_currency, p.limits AS plan_limits, p.features AS plan_features,
+       COALESCE(s.billing_cycle, 'monthly')::text AS billing_cycle, COALESCE(s.status, '')::text AS subscription_status,
+       s.current_period_end
+FROM tenants t
+JOIN plans p ON p.id = t.plan_id
+LEFT JOIN LATERAL (
+    SELECT sub.billing_cycle, sub.status, sub.current_period_end FROM subscriptions sub
+    WHERE sub.tenant_id = t.id ORDER BY sub.created_at DESC LIMIT 1
+) s ON true
+WHERE t.id = $1::uuid AND t.deleted_at IS NULL
+`
+
+type SchoolSubscriptionRow struct {
+	Status             string      `json:"status"`
+	TrialEndsAt        *time.Time  `json:"trial_ends_at"`
+	Timezone           string      `json:"timezone"`
+	PlanCode           string      `json:"plan_code"`
+	PlanName           string      `json:"plan_name"`
+	PriceMonthlyMinor  int64       `json:"price_monthly_minor"`
+	PriceYearlyMinor   int64       `json:"price_yearly_minor"`
+	PlanCurrency       string      `json:"plan_currency"`
+	PlanLimits         []byte      `json:"plan_limits"`
+	PlanFeatures       []string    `json:"plan_features"`
+	BillingCycle       string      `json:"billing_cycle"`
+	SubscriptionStatus string      `json:"subscription_status"`
+	CurrentPeriodEnd   pgtype.Date `json:"current_period_end"`
+}
+
+// 5.7 Subscription page: the school's subscription row and usage against its plan.
+func (q *Queries) SchoolSubscription(ctx context.Context, tenantID uuid.UUID) (SchoolSubscriptionRow, error) {
+	row := q.db.QueryRow(ctx, schoolSubscription, tenantID)
+	var i SchoolSubscriptionRow
+	err := row.Scan(
+		&i.Status,
+		&i.TrialEndsAt,
+		&i.Timezone,
+		&i.PlanCode,
+		&i.PlanName,
+		&i.PriceMonthlyMinor,
+		&i.PriceYearlyMinor,
+		&i.PlanCurrency,
+		&i.PlanLimits,
+		&i.PlanFeatures,
+		&i.BillingCycle,
+		&i.SubscriptionStatus,
+		&i.CurrentPeriodEnd,
+	)
+	return i, err
+}
+
+const schoolUsage = `-- name: SchoolUsage :one
+SELECT
+    (SELECT count(*) FROM students WHERE tenant_id = $1::uuid AND status = 'active' AND deleted_at IS NULL)::bigint AS students,
+    (SELECT count(*) FROM branches WHERE tenant_id = $1::uuid AND status = 'active' AND deleted_at IS NULL)::bigint AS branches,
+    (SELECT count(*) FROM employees WHERE tenant_id = $1::uuid AND status IN ('active', 'on_leave') AND deleted_at IS NULL)::bigint AS staff,
+    (SELECT COALESCE(sum(size_bytes), 0) FROM files WHERE tenant_id = $1::uuid AND deleted_at IS NULL)::bigint AS storage_bytes,
+    (SELECT COALESCE(sum(GREATEST(cost_units, 1)), 0) FROM notification_deliveries
+     WHERE tenant_id = $1::uuid AND channel = 'sms' AND status <> 'failed' AND created_at >= $2::timestamptz)::bigint AS sms_this_month
+`
+
+type SchoolUsageParams struct {
+	TenantID   uuid.UUID `json:"tenant_id"`
+	MonthStart time.Time `json:"month_start"`
+}
+
+type SchoolUsageRow struct {
+	Students     int64 `json:"students"`
+	Branches     int64 `json:"branches"`
+	Staff        int64 `json:"staff"`
+	StorageBytes int64 `json:"storage_bytes"`
+	SmsThisMonth int64 `json:"sms_this_month"`
+}
+
+func (q *Queries) SchoolUsage(ctx context.Context, arg SchoolUsageParams) (SchoolUsageRow, error) {
+	row := q.db.QueryRow(ctx, schoolUsage, arg.TenantID, arg.MonthStart)
+	var i SchoolUsageRow
+	err := row.Scan(
+		&i.Students,
+		&i.Branches,
+		&i.Staff,
+		&i.StorageBytes,
+		&i.SmsThisMonth,
+	)
+	return i, err
+}
+
 const setAcademicYearStatus = `-- name: SetAcademicYearStatus :exec
 UPDATE academic_years SET status = $1, updated_by = $2 WHERE tenant_id = $3 AND id = $4
 `

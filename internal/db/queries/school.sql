@@ -273,3 +273,30 @@ WHERE ev.tenant_id = @tenant_id AND ev.status <> 'cancelled'
   AND (sqlc.narg(branch_id)::uuid IS NULL OR ev.branch_id = sqlc.narg(branch_id)::uuid)
   AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR ev.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
 ORDER BY ev.starts_at;
+
+-- 5.7 Subscription page: the school's subscription row and usage against its plan.
+-- name: SchoolSubscription :one
+SELECT t.status, t.trial_ends_at, t.timezone, p.code AS plan_code, p.name AS plan_name, p.price_monthly_minor,
+       p.price_yearly_minor, p.currency::text AS plan_currency, p.limits AS plan_limits, p.features AS plan_features,
+       COALESCE(s.billing_cycle, 'monthly')::text AS billing_cycle, COALESCE(s.status, '')::text AS subscription_status,
+       s.current_period_end
+FROM tenants t
+JOIN plans p ON p.id = t.plan_id
+LEFT JOIN LATERAL (
+    SELECT sub.billing_cycle, sub.status, sub.current_period_end FROM subscriptions sub
+    WHERE sub.tenant_id = t.id ORDER BY sub.created_at DESC LIMIT 1
+) s ON true
+WHERE t.id = @tenant_id::uuid AND t.deleted_at IS NULL;
+
+-- name: SchoolUsage :one
+SELECT
+    (SELECT count(*) FROM students WHERE tenant_id = @tenant_id::uuid AND status = 'active' AND deleted_at IS NULL)::bigint AS students,
+    (SELECT count(*) FROM branches WHERE tenant_id = @tenant_id::uuid AND status = 'active' AND deleted_at IS NULL)::bigint AS branches,
+    (SELECT count(*) FROM employees WHERE tenant_id = @tenant_id::uuid AND status IN ('active', 'on_leave') AND deleted_at IS NULL)::bigint AS staff,
+    (SELECT COALESCE(sum(size_bytes), 0) FROM files WHERE tenant_id = @tenant_id::uuid AND deleted_at IS NULL)::bigint AS storage_bytes,
+    (SELECT COALESCE(sum(GREATEST(cost_units, 1)), 0) FROM notification_deliveries
+     WHERE tenant_id = @tenant_id::uuid AND channel = 'sms' AND status <> 'failed' AND created_at >= @month_start::timestamptz)::bigint AS sms_this_month;
+
+-- name: SchoolPublicPlans :many
+SELECT code, name, price_monthly_minor, price_yearly_minor, currency::text AS currency, limits, features
+FROM plans WHERE is_public ORDER BY sort, code;

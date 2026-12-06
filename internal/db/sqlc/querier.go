@@ -1362,6 +1362,10 @@ type Querier interface {
 	// Combined bank and cash balance up to a date.
 	RpMoneyBalance(ctx context.Context, arg RpMoneyBalanceParams) (int64, error)
 	RuleDiscountTypes(ctx context.Context, tenantID uuid.UUID) ([]RuleDiscountTypesRow, error)
+	SchoolPublicPlans(ctx context.Context) ([]SchoolPublicPlansRow, error)
+	// 5.7 Subscription page: the school's subscription row and usage against its plan.
+	SchoolSubscription(ctx context.Context, tenantID uuid.UUID) (SchoolSubscriptionRow, error)
+	SchoolUsage(ctx context.Context, arg SchoolUsageParams) (SchoolUsageRow, error)
 	// ── Guardians ───────────────────────────────────────────────────────────
 	SearchGuardians(ctx context.Context, arg SearchGuardiansParams) ([]SearchGuardiansRow, error)
 	SetAcademicYearStatus(ctx context.Context, arg SetAcademicYearStatusParams) error
@@ -1394,6 +1398,8 @@ type Querier interface {
 	StudentDocumentFile(ctx context.Context, arg StudentDocumentFileParams) (bool, error)
 	StudentGrantedDiscounts(ctx context.Context, arg StudentGrantedDiscountsParams) ([]StudentGrantedDiscountsRow, error)
 	StudentsBranchExists(ctx context.Context, arg StudentsBranchExistsParams) (bool, error)
+	// Plan capacity for new students (M00 rule: 402 plan_limit_reached). max_students -1 = unlimited.
+	StudentsCapacity(ctx context.Context, tenantID uuid.UUID) (StudentsCapacityRow, error)
 	StudentsClassBranch(ctx context.Context, arg StudentsClassBranchParams) (uuid.UUID, error)
 	StudentsHouseBranch(ctx context.Context, arg StudentsHouseBranchParams) (uuid.UUID, error)
 	StudentsSection(ctx context.Context, arg StudentsSectionParams) (StudentsSectionRow, error)

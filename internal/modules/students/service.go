@@ -289,6 +289,13 @@ func (s *Service) admit(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth
 	if err := checkHouse(ctx, q, p.TenantID, pr.houseID, branchID); err != nil {
 		return uuid.Nil, err
 	}
+	// The plan caps active students (M00: 402 plan_limit_reached). Counted inside tx, so an import sees the
+	// rows it has added so far.
+	if cap, err := q.StudentsCapacity(ctx, p.TenantID); err != nil {
+		return uuid.Nil, err
+	} else if cap.MaxStudents >= 0 && cap.Active >= cap.MaxStudents {
+		return uuid.Nil, apperr.PlanLimit("students")
+	}
 	admNo := ""
 	if in.AdmissionNo != nil && strings.TrimSpace(*in.AdmissionNo) != "" {
 		admNo = strings.ToUpper(strings.TrimSpace(*in.AdmissionNo))
