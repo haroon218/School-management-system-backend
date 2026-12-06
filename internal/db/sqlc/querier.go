@@ -169,6 +169,23 @@ type Querier interface {
 	AggSetState(ctx context.Context, arg AggSetStateParams) error
 	AggUpdate(ctx context.Context, arg AggUpdateParams) error
 	ArchiveStudent(ctx context.Context, arg ArchiveStudentParams) error
+	AsCategories(ctx context.Context, tenantID uuid.UUID) ([]string, error)
+	// Straight-line assets at the caller's branches, locked, with what has been charged so far.
+	AsDepreciable(ctx context.Context, arg AsDepreciableParams) ([]AsDepreciableRow, error)
+	AsDepreciationRows(ctx context.Context, arg AsDepreciationRowsParams) ([]AsDepreciationRowsRow, error)
+	AsDispose(ctx context.Context, arg AsDisposeParams) error
+	AsEmployee(ctx context.Context, arg AsEmployeeParams) (AsEmployeeRow, error)
+	AsHasDepreciation(ctx context.Context, arg AsHasDepreciationParams) (bool, error)
+	AsInsert(ctx context.Context, arg AsInsertParams) error
+	AsInsertDepreciation(ctx context.Context, arg AsInsertDepreciationParams) error
+	AsInsertMove(ctx context.Context, arg AsInsertMoveParams) error
+	AsList(ctx context.Context, arg AsListParams) ([]AsListRow, error)
+	AsLock(ctx context.Context, arg AsLockParams) (AsLockRow, error)
+	AsMoves(ctx context.Context, arg AsMovesParams) ([]AsMovesRow, error)
+	// Fixed assets (M19, 4.14, D075).
+	AsRoom(ctx context.Context, arg AsRoomParams) (uuid.UUID, error)
+	AsSetPlace(ctx context.Context, arg AsSetPlaceParams) error
+	AsUpdate(ctx context.Context, arg AsUpdateParams) error
 	// A cancelled leave takes its `leave` marks back off (other marks stay).
 	AttClearStaffLeave(ctx context.Context, arg AttClearStaffLeaveParams) error
 	AttDailyCounts(ctx context.Context, arg AttDailyCountsParams) ([]AttDailyCountsRow, error)

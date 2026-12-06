@@ -322,7 +322,9 @@ Copy status gains `on_hold`. Setting `library.policy` (branch-overridable).
 **stock_entries** gains (D073) `purchase_order_id?` and `bill_id? → expense_bills` — a goods receipt is a `receive` entry tied to its order and the pending bill it raised
 **store_sales** (D074) — `branch_id` (the store's), `sale_no` (SAL-, UQ tenant), `store_id`, `student_id?`, `buyer_name?` (one of the two), `sale_date`, `payment CHECK(cash|fee_ledger)` (fee_ledger needs a student and an invoice), `total_minor`, `entry_id → stock_entries` (the issue), `invoice_id? → invoices`, `notes?`, `created_by?`
 **store_sale_lines** (D074) — `sale_id`, `line_no`, `item_id` (UQ per sale), `qty numeric(12,3) > 0`, `unit_price_minor`, `amount_minor`
-**assets** — `item_id?`, `asset_tag`, `name`, `purchase_date`, `cost_minor`, `depreciation_method`, `useful_life_months`, `location_room_id?`, `assigned_employee_id?`, `status`
+**assets** (D075) — `branch_id`, `asset_tag` (AST-, UQ tenant), `name`, `category`, `serial_no?`, `vendor_id? → vendors`, `purchase_date`, `cost_minor > 0`, `salvage_minor` (≤ cost), `depreciation_method CHECK(straight_line|none)`, `useful_life_months?` (set exactly when straight_line), `room_id?`, `employee_id?`, `status CHECK(in_use|in_store|under_repair|disposed)`, `disposed_on?` (set exactly when disposed), `disposal_value_minor?`, `disposal_note?`, `notes?`, `created_by?`
+**asset_moves** (D075) — `asset_id` (cascade), `moved_on`, `status`, `room_id?`, `employee_id?`, `note?`, `created_by?`
+**asset_depreciation** (D075) — `asset_id`, `month` (first day, UQ per asset), `amount_minor`, `created_by?`
 
 ## M20 Front Office
 **visitors** (D063) — `branch_id`, `name`, `phone?`, `purpose CHECK(meeting|parent|admission|delivery|vendor|interview|official|other)`, `purpose_note?`, `to_meet?`, `employee_id?`, `id_proof?`, `people 1–50`, `badge_no?`, `photo_file_id?`, `in_at`, `out_at?` (≥ in_at), `notes?`

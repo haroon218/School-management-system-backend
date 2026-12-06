@@ -48,6 +48,8 @@ const (
 	KeyDeductionsPayable = "deductions_payable"
 	KeyInventory         = "inventory"
 	KeyStoreSales        = "store_sales"
+	KeyDepreciation      = "depreciation"
+	KeyAccumDepreciation = "accumulated_depreciation"
 )
 
 type seedAccount struct {
@@ -65,6 +67,7 @@ var defaultChart = []seedAccount{
 	{"1300", "Staff loans and advances", "1000", TypeAsset, KeyStaffLoans, false},
 	{"1400", "Prepayments and deposits", "1000", TypeAsset, "", false},
 	{"1500", "Fixed assets", "1000", TypeAsset, "", false},
+	{"1590", "Accumulated depreciation", "1000", TypeAsset, KeyAccumDepreciation, false},
 	{"1600", "Inventory (stores)", "1000", TypeAsset, KeyInventory, false},
 	{"2000", "Liabilities", "", TypeLiability, "", true},
 	{"2100", "Salaries payable", "2000", TypeLiability, KeySalariesPayable, false},
@@ -89,6 +92,7 @@ var defaultChart = []seedAccount{
 	{"5500", "Stationery and supplies", "5000", TypeExpense, "", false},
 	{"5600", "Transport", "5000", TypeExpense, "", false},
 	{"5700", "Fee discounts and write-offs", "5000", TypeExpense, KeyFeeDiscounts, false},
+	{"5800", "Depreciation", "5000", TypeExpense, KeyDepreciation, false},
 	{"5900", "Miscellaneous expenses", "5000", TypeExpense, "", false},
 }
 

@@ -57,6 +57,8 @@ type CashSale struct {
 // Ledger posts cash sales (Accounts, adapted in internal/app).
 type Ledger interface {
 	PostCashSale(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, s CashSale) error
+	// PostDepreciation posts a branch's depreciation for a month (D075).
+	PostDepreciation(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, d Depreciation) error
 }
 
 // SaleLine is an item sold.

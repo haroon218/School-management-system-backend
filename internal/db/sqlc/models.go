@@ -230,6 +230,57 @@ type AssessmentType struct {
 	UpdatedAt     time.Time      `json:"updated_at"`
 }
 
+type Asset struct {
+	ID                 uuid.UUID   `json:"id"`
+	TenantID           uuid.UUID   `json:"tenant_id"`
+	BranchID           uuid.UUID   `json:"branch_id"`
+	AssetTag           string      `json:"asset_tag"`
+	Name               string      `json:"name"`
+	Category           string      `json:"category"`
+	SerialNo           *string     `json:"serial_no"`
+	VendorID           *uuid.UUID  `json:"vendor_id"`
+	PurchaseDate       pgtype.Date `json:"purchase_date"`
+	CostMinor          int64       `json:"cost_minor"`
+	SalvageMinor       int64       `json:"salvage_minor"`
+	DepreciationMethod string      `json:"depreciation_method"`
+	UsefulLifeMonths   *int32      `json:"useful_life_months"`
+	RoomID             *uuid.UUID  `json:"room_id"`
+	EmployeeID         *uuid.UUID  `json:"employee_id"`
+	Status             string      `json:"status"`
+	DisposedOn         pgtype.Date `json:"disposed_on"`
+	DisposalValueMinor *int64      `json:"disposal_value_minor"`
+	DisposalNote       *string     `json:"disposal_note"`
+	Notes              *string     `json:"notes"`
+	CreatedBy          *uuid.UUID  `json:"created_by"`
+	CreatedAt          time.Time   `json:"created_at"`
+	UpdatedAt          time.Time   `json:"updated_at"`
+}
+
+type AssetDepreciation struct {
+	ID          uuid.UUID   `json:"id"`
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	AssetID     uuid.UUID   `json:"asset_id"`
+	Month       pgtype.Date `json:"month"`
+	AmountMinor int64       `json:"amount_minor"`
+	CreatedBy   *uuid.UUID  `json:"created_by"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+}
+
+type AssetMove struct {
+	ID         uuid.UUID   `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	AssetID    uuid.UUID   `json:"asset_id"`
+	MovedOn    pgtype.Date `json:"moved_on"`
+	Status     string      `json:"status"`
+	RoomID     *uuid.UUID  `json:"room_id"`
+	EmployeeID *uuid.UUID  `json:"employee_id"`
+	Note       *string     `json:"note"`
+	CreatedBy  *uuid.UUID  `json:"created_by"`
+	CreatedAt  time.Time   `json:"created_at"`
+	UpdatedAt  time.Time   `json:"updated_at"`
+}
+
 type AttendanceDaySession struct {
 	ID             uuid.UUID   `json:"id"`
 	TenantID       uuid.UUID   `json:"tenant_id"`

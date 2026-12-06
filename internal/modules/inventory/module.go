@@ -15,7 +15,8 @@ type Module struct {
 }
 
 // New builds the module; numbers gives entries, orders and sales their numbers, bills raises vendor bills
-// for goods received, fees and ledger take store sales on account or in cash.
+// for goods received, fees and ledger take store sales on account or in cash
+// (ledger also posts asset depreciation).
 func New(d deps.Deps, numbers Numbers, bills Bills, fees Fees, ledger Ledger) *Module {
 	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, bills: bills, fees: fees, ledger: ledger}
 	return &Module{Service: svc, h: &handler{svc: svc}}
@@ -31,6 +32,7 @@ func (m *Module) Routes(r chi.Router) {
 	stock := auth.Require(httpx.Error, permStock)
 	purchase := auth.Require(httpx.Error, permPurchase)
 	sell := auth.Require(httpx.Error, permSell)
+	assets := auth.Require(httpx.Error, permAssets)
 	r.Route("/inventory", func(r chi.Router) {
 		r.With(view).Get("/categories", m.h.categories)
 		r.With(manage).Post("/categories", m.h.createCategory)
@@ -68,6 +70,14 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(view).Get("/sales", m.h.sales)
 		r.With(sell).Post("/sales", m.h.createSale)
 		r.With(view).Get("/sales/{id}", m.h.sale)
+		r.With(assets).Get("/assets", m.h.assets)
+		r.With(assets).Post("/assets", m.h.createAsset)
+		r.With(assets).Get("/assets/categories", m.h.assetCategories)
+		r.With(assets).Post("/assets/depreciation", m.h.runDepreciation)
+		r.With(assets).Get("/assets/{id}", m.h.asset)
+		r.With(assets).Put("/assets/{id}", m.h.updateAsset)
+		r.With(assets).Post("/assets/{id}/move", m.h.moveAsset)
+		r.With(assets).Post("/assets/{id}/dispose", m.h.disposeAsset)
 	})
 	// Families: their own children's purchases.
 	r.Get("/my/store-purchases", m.h.myPurchases)

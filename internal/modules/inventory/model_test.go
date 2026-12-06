@@ -1,6 +1,9 @@
 package inventory
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestMove(t *testing.T) {
 	c := func(v int64) *int64 { return &v }
@@ -76,5 +79,35 @@ func TestLineAmount(t *testing.T) {
 	}
 	if got := lineAmount(1500, 333); got != 500 { // 499.5 rounds half away from zero
 		t.Errorf("1.5 × 3.33 = %d", got)
+	}
+}
+
+func TestDepreciation(t *testing.T) {
+	// 100,000 over 3 months: 33,333 + 33,333 + 33,334.
+	var sum int64
+	for n := 0; n < 3; n++ {
+		sum += monthlyCharge(100000, 3, n)
+	}
+	if monthlyCharge(100000, 3, 0) != 33333 || monthlyCharge(100000, 3, 2) != 33334 || sum != 100000 {
+		t.Fatalf("charges: sum %d", sum)
+	}
+	if monthlyCharge(100000, 3, 3) != 0 {
+		t.Fatal("past the life")
+	}
+	d := func(s string) time.Time { v, _ := time.Parse(time.DateOnly, s); return v }
+	// Bought 15 Jan: charged from February; through April that's Feb, Mar, Apr.
+	got := dueMonths(d("2026-01-15"), 12, 0, d("2026-04-30"), nil)
+	if len(got) != 3 || !got[0].Equal(d("2026-02-01")) || !got[2].Equal(d("2026-04-01")) {
+		t.Fatalf("due: %v", got)
+	}
+	// One done already; disposed in April stops before April.
+	disposed := d("2026-04-10")
+	got = dueMonths(d("2026-01-15"), 12, 1, d("2026-06-30"), &disposed)
+	if len(got) != 1 || !got[0].Equal(d("2026-03-01")) {
+		t.Fatalf("due after disposal: %v", got)
+	}
+	// End of life.
+	if got := dueMonths(d("2026-01-15"), 2, 0, d("2027-01-01"), nil); len(got) != 2 {
+		t.Fatalf("life: %v", got)
 	}
 }

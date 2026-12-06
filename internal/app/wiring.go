@@ -349,7 +349,7 @@ func (a storeFees) ChargeStoreSale(ctx context.Context, tx pgx.Tx, tenantID uuid
 		IssueDate: c.On, DueDays: 14})
 }
 
-// storeLedger posts cash store sales: Dr Cash / Cr School store sales (D074).
+// storeLedger posts cash store sales: Dr Cash / Cr School store sales (D074), and asset depreciation.
 type storeLedger struct{ *accounts.Service }
 
 var _ inventory.Ledger = storeLedger{}
@@ -360,5 +360,15 @@ func (a storeLedger) PostCashSale(ctx context.Context, tx pgx.Tx, tenantID uuid.
 		SourceID: &id, Memo: s.Memo, Lines: []accounts.AutoLine{
 			{Key: accounts.KeyCash, DebitMinor: s.AmountMinor},
 			{Key: accounts.KeyStoreSales, CreditMinor: s.AmountMinor},
+		}})
+}
+
+// PostDepreciation posts a month's depreciation for a branch on the month's last day: Dr Depreciation /
+// Cr Accumulated depreciation (D075).
+func (a storeLedger) PostDepreciation(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, d inventory.Depreciation) error {
+	return a.PostAuto(ctx, tx, tenantID, by, accounts.AutoEntry{BranchID: d.BranchID, On: d.Month.AddDate(0, 1, -1),
+		SourceType: "depreciation", Memo: "Depreciation " + d.Month.Format("January 2006"), Lines: []accounts.AutoLine{
+			{Key: accounts.KeyDepreciation, DebitMinor: d.AmountMinor},
+			{Key: accounts.KeyAccumDepreciation, CreditMinor: d.AmountMinor},
 		}})
 }
