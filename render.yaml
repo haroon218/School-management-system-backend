@@ -1,0 +1,44 @@
+# Render Blueprint for a free demo of the API (Dashboard → New → Blueprint → pick this repo).
+# The database is external (Neon free Postgres); see docs/DEPLOY.md.
+services:
+  - type: web
+    name: edvora-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./deploy/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: HTTP_ADDR
+        value: ":8080"
+      - key: PORT
+        value: "8080"
+      - key: LOG_LEVEL
+        value: info
+      - key: MIGRATE_ON_START
+        value: "true"
+      - key: DB_MAX_CONNS
+        value: "5"
+      - key: DB_MIN_CONNS
+        value: "0"
+      # Browser → Vercel rewrite → Render's proxy → API.
+      - key: TRUSTED_PROXY_HOPS
+        value: "2"
+      # Runtime role (sms_app): Row-Level Security applies. Use Neon's DIRECT (non-pooled) URL.
+      - key: DATABASE_URL
+        sync: false
+      # Owner role (sms_owner): runs migrations on start.
+      - key: MIGRATION_DATABASE_URL
+        sync: false
+      # base64 of 32 random bytes: openssl rand -base64 32
+      - key: JWT_PRIVATE_KEY_B64
+        sync: false
+      # The web app's URL, e.g. https://edvora-app.vercel.app
+      - key: APP_BASE_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
