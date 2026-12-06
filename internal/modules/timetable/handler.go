@@ -298,3 +298,18 @@ func (h *handler) lookups(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.Lookups(r.Context(), auth.MustPrincipal(r.Context()), branch, year)
 	reply(w, r, http.StatusOK, out, err)
 }
+
+func (h *handler) myTimetable(w http.ResponseWriter, r *http.Request) {
+	id, err := queryUUID(r, "student_id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	date, err := queryDate(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.MyTimetable(r.Context(), auth.MustPrincipal(r.Context()), id, date)
+	reply(w, r, http.StatusOK, out, err)
+}

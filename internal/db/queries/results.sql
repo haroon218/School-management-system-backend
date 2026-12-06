@@ -215,3 +215,30 @@ ORDER BY branch_id NULLS LAST LIMIT 1;
 
 -- name: ResExamState :one
 SELECT computed_at, published_at FROM exams WHERE tenant_id = @tenant_id AND id = @id;
+
+-- ── Families ──
+
+-- name: ResGuardianOf :one
+SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+               JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+               WHERE sg.tenant_id = @tenant_id AND sg.student_id = @student_id AND g.user_id = @user_id)::bool;
+
+-- name: ResMyList :many
+-- A student's published results, latest first.
+SELECT r.id, (r.exam_id IS NOT NULL)::bool AS is_exam, COALESCE(x.name, a.name)::text AS title, y.name AS year_name,
+       c.name AS class_name, (r.percentage * 100)::bigint AS pct_x100, COALESCE(r.grade, '')::text AS grade, r.result,
+       COALESCE(r.section_rank, 0)::int AS section_rank, r.published_at
+FROM results r
+JOIN enrollments en ON en.id = r.enrollment_id
+JOIN classes c ON c.id = r.class_id
+LEFT JOIN exams x ON x.id = r.exam_id
+LEFT JOIN result_aggregations a ON a.id = r.aggregation_id
+JOIN academic_years y ON y.id = COALESCE(x.academic_year_id, a.academic_year_id)
+WHERE r.tenant_id = @tenant_id AND en.student_id = @student_id AND r.published_at IS NOT NULL
+ORDER BY r.published_at DESC;
+
+-- name: ResOwner :one
+-- The student a result belongs to and whether it's published.
+SELECT en.student_id, (r.published_at IS NOT NULL)::bool AS published
+FROM results r JOIN enrollments en ON en.id = r.enrollment_id
+WHERE r.tenant_id = @tenant_id AND r.id = @id;

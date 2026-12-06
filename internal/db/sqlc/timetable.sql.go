@@ -176,6 +176,53 @@ func (q *Queries) TtBranchTeachers(ctx context.Context, arg TtBranchTeachersPara
 	return items, nil
 }
 
+const ttChildSection = `-- name: TtChildSection :one
+
+SELECT st.id AS student_id, st.full_name, sec.id AS section_id, sec.name AS section_name, c.name AS class_name,
+       c.branch_id
+FROM students st
+JOIN enrollments en ON en.student_id = st.id AND en.status = 'active' AND en.section_id IS NOT NULL
+JOIN sections sec ON sec.id = en.section_id
+JOIN classes c ON c.id = sec.class_id
+WHERE st.tenant_id = $1 AND st.id = $2 AND st.deleted_at IS NULL
+  AND EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+              JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+              WHERE sg.tenant_id = $1 AND sg.student_id = st.id AND g.user_id = $3)
+ORDER BY en.enrolled_on DESC LIMIT 1
+`
+
+type TtChildSectionParams struct {
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	StudentID uuid.UUID  `json:"student_id"`
+	UserID    *uuid.UUID `json:"user_id"`
+}
+
+type TtChildSectionRow struct {
+	StudentID   uuid.UUID `json:"student_id"`
+	FullName    string    `json:"full_name"`
+	SectionID   uuid.UUID `json:"section_id"`
+	SectionName string    `json:"section_name"`
+	ClassName   string    `json:"class_name"`
+	BranchID    uuid.UUID `json:"branch_id"`
+}
+
+// ── Families ──
+// The section a guardian's child is in now (latest active enrolment with a section); no rows when the caller isn't
+// an active guardian of the student.
+func (q *Queries) TtChildSection(ctx context.Context, arg TtChildSectionParams) (TtChildSectionRow, error) {
+	row := q.db.QueryRow(ctx, ttChildSection, arg.TenantID, arg.StudentID, arg.UserID)
+	var i TtChildSectionRow
+	err := row.Scan(
+		&i.StudentID,
+		&i.FullName,
+		&i.SectionID,
+		&i.SectionName,
+		&i.ClassName,
+		&i.BranchID,
+	)
+	return i, err
+}
+
 const ttConflicts = `-- name: TtConflicts :many
 SELECT a.weekday, a.period_id, k.kind::text AS kind, os.id AS other_section_id, os.name AS other_section_name,
        oc.name AS other_class_name, bp.name AS other_period_name
@@ -313,7 +360,7 @@ func (q *Queries) TtDeleteTimetable(ctx context.Context, arg TtDeleteTimetablePa
 const ttEffectiveSlots = `-- name: TtEffectiveSlots :many
 WITH cur AS (
     SELECT DISTINCT ON (section_id) id FROM timetables
-    WHERE tenant_id = $1 AND status IN ('published', 'archived') AND effective_from <= $6::date
+    WHERE tenant_id = $1 AND status IN ('published', 'archived') AND effective_from <= $7::date
     ORDER BY section_id, version DESC
 )
 SELECT sl.id, sl.timetable_id, sl.weekday, sl.period_id, p.name AS period_name,
@@ -336,6 +383,7 @@ WHERE sl.tenant_id = $1
   AND ($3::uuid IS NULL OR sl.room_id = $3)
   AND ($4::uuid IS NULL OR t.branch_id = $4)
   AND ($5::smallint IS NULL OR sl.weekday = $5)
+  AND ($6::uuid IS NULL OR t.section_id = $6)
 ORDER BY sl.weekday, p.start_time, c.name, sec.name
 `
 
@@ -345,6 +393,7 @@ type TtEffectiveSlotsParams struct {
 	RoomID     *uuid.UUID  `json:"room_id"`
 	BranchID   *uuid.UUID  `json:"branch_id"`
 	Weekday    *int16      `json:"weekday"`
+	SectionID  *uuid.UUID  `json:"section_id"`
 	Date       pgtype.Date `json:"date"`
 }
 
@@ -377,6 +426,7 @@ func (q *Queries) TtEffectiveSlots(ctx context.Context, arg TtEffectiveSlotsPara
 		arg.RoomID,
 		arg.BranchID,
 		arg.Weekday,
+		arg.SectionID,
 		arg.Date,
 	)
 	if err != nil {
@@ -509,6 +559,25 @@ func (q *Queries) TtGetSubstitution(ctx context.Context, arg TtGetSubstitutionPa
 		&i.Reason,
 	)
 	return i, err
+}
+
+const ttGuardianOf = `-- name: TtGuardianOf :one
+SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+               JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+               WHERE sg.tenant_id = $1 AND sg.student_id = $2 AND g.user_id = $3)::bool
+`
+
+type TtGuardianOfParams struct {
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	StudentID uuid.UUID  `json:"student_id"`
+	UserID    *uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) TtGuardianOf(ctx context.Context, arg TtGuardianOfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, ttGuardianOf, arg.TenantID, arg.StudentID, arg.UserID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const ttInsertSchedule = `-- name: TtInsertSchedule :exec

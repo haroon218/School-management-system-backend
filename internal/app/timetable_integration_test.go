@@ -336,4 +336,50 @@ func TestTimetable(t *testing.T) {
 		t.Fatalf("t1 tomorrow follows v2: %+v", week)
 	}
 	expect(t, a.do("DELETE", aPath+"/draft", tok, nil, &tt), 200, "discard (none)")
+
+	// A family sees their child's section timetable for the week, with today's cover.
+	expect(t, a.do("POST", "/timetable/substitutions", tok, sub(t3), nil), 200, "cover again")
+	var bilal studentDTO
+	expect(t, a.do("POST", "/students", tok, map[string]any{
+		"branch_id": branch, "first_name": "Bilal", "dob": "2018-01-01", "gender": "male",
+		"enrollment": map[string]any{"academic_year_id": year, "class_id": cls.ID, "section_id": secA.ID},
+		"guardians": []map[string]any{{"relationship": "mother", "is_primary_contact": true,
+			"guardian": map[string]any{"full_name": "Hina", "phone": "+923001110001", "email": "hina@tt.test"}}},
+	}, &bilal), 201, "bilal")
+	expect(t, a.do("POST", "/guardians/"+bilal.Guardians[0].GuardianID.String()+"/portal-invite", tok, nil, nil), 200, "invite")
+	var sess struct {
+		AccessToken string `json:"access_token"`
+	}
+	expect(t, a.do("POST", "/auth/accept-invite", "", map[string]string{"token": a.mail.lastToken(t, "hina@tt.test"),
+		"password": "parent-pass-1"}, &sess), 200, "accept")
+	var mine struct {
+		Section *struct {
+			ID        uuid.UUID
+			ClassName string `json:"class_name"`
+		}
+		Slots []struct {
+			SectionID   uuid.UUID `json:"section_id"`
+			SubjectName string    `json:"subject_name"`
+		}
+		Substitutions []struct {
+			SubstituteEmployeeName string `json:"substitute_employee_name"`
+		}
+	}
+	my := "/my/timetable?student_id=" + bilal.ID.String()
+	expect(t, a.do("GET", my+"&date="+today, sess.AccessToken, nil, &mine), 200, "my timetable")
+	if mine.Section == nil || mine.Section.ID != secA.ID || len(mine.Slots) == 0 || len(mine.Substitutions) != 1 ||
+		mine.Substitutions[0].SubstituteEmployeeName != "Chand" {
+		t.Fatalf("my timetable: %+v", mine)
+	}
+	for _, sl := range mine.Slots {
+		if sl.SectionID != secA.ID {
+			t.Fatalf("other section's slot: %+v", sl)
+		}
+	}
+	expect(t, a.do("GET", my+"&date="+tomorrow, sess.AccessToken, nil, &mine), 200, "my timetable v2")
+	if len(mine.Slots) != 1 || mine.Slots[0].SubjectName != "Maths" {
+		t.Fatalf("my timetable v2: %+v", mine)
+	}
+	expect(t, a.do("GET", "/my/timetable?student_id="+st.ID.String(), sess.AccessToken, nil, nil), 404, "not my child")
+	expect(t, a.do("GET", "/my/timetable", sess.AccessToken, nil, nil), 400, "student required")
 }

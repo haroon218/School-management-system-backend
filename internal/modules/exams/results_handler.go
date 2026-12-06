@@ -309,3 +309,45 @@ func (h *handler) promotion(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.Promotion(r.Context(), auth.MustPrincipal(r.Context()), id)
 	reply(w, r, http.StatusOK, out, err)
 }
+
+// ── Families ─────────────────────────────────────────────────────────────
+
+func (h *handler) myResults(w http.ResponseWriter, r *http.Request) {
+	id, err := queryUUID(r, "student_id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.MyResults(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) myResult(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Result")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.MyResult(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) myReportCard(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Result")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.MyReportCard(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) myReportCardPDF(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Result")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	b, name, err := h.svc.MyReportCardPDF(r.Context(), auth.MustPrincipal(r.Context()), id)
+	sendPDF(w, r, b, name, err)
+}

@@ -656,6 +656,27 @@ func (q *Queries) ResExisting(ctx context.Context, arg ResExistingParams) ([]Res
 	return items, nil
 }
 
+const resGuardianOf = `-- name: ResGuardianOf :one
+
+SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+               JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+               WHERE sg.tenant_id = $1 AND sg.student_id = $2 AND g.user_id = $3)::bool
+`
+
+type ResGuardianOfParams struct {
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	StudentID uuid.UUID  `json:"student_id"`
+	UserID    *uuid.UUID `json:"user_id"`
+}
+
+// ── Families ──
+func (q *Queries) ResGuardianOf(ctx context.Context, arg ResGuardianOfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, resGuardianOf, arg.TenantID, arg.StudentID, arg.UserID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const resInsertSubjects = `-- name: ResInsertSubjects :exec
 INSERT INTO result_subjects (id, tenant_id, result_id, subject_id, mode, obtained, max, pass_marks, percentage, grade,
                              grade_point, is_pass, status)
@@ -810,6 +831,94 @@ func (q *Queries) ResList(ctx context.Context, arg ResListParams) ([]ResListRow,
 		return nil, err
 	}
 	return items, nil
+}
+
+const resMyList = `-- name: ResMyList :many
+SELECT r.id, (r.exam_id IS NOT NULL)::bool AS is_exam, COALESCE(x.name, a.name)::text AS title, y.name AS year_name,
+       c.name AS class_name, (r.percentage * 100)::bigint AS pct_x100, COALESCE(r.grade, '')::text AS grade, r.result,
+       COALESCE(r.section_rank, 0)::int AS section_rank, r.published_at
+FROM results r
+JOIN enrollments en ON en.id = r.enrollment_id
+JOIN classes c ON c.id = r.class_id
+LEFT JOIN exams x ON x.id = r.exam_id
+LEFT JOIN result_aggregations a ON a.id = r.aggregation_id
+JOIN academic_years y ON y.id = COALESCE(x.academic_year_id, a.academic_year_id)
+WHERE r.tenant_id = $1 AND en.student_id = $2 AND r.published_at IS NOT NULL
+ORDER BY r.published_at DESC
+`
+
+type ResMyListParams struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	StudentID uuid.UUID `json:"student_id"`
+}
+
+type ResMyListRow struct {
+	ID          uuid.UUID  `json:"id"`
+	IsExam      bool       `json:"is_exam"`
+	Title       string     `json:"title"`
+	YearName    string     `json:"year_name"`
+	ClassName   string     `json:"class_name"`
+	PctX100     int64      `json:"pct_x100"`
+	Grade       string     `json:"grade"`
+	Result      string     `json:"result"`
+	SectionRank int32      `json:"section_rank"`
+	PublishedAt *time.Time `json:"published_at"`
+}
+
+// A student's published results, latest first.
+func (q *Queries) ResMyList(ctx context.Context, arg ResMyListParams) ([]ResMyListRow, error) {
+	rows, err := q.db.Query(ctx, resMyList, arg.TenantID, arg.StudentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ResMyListRow{}
+	for rows.Next() {
+		var i ResMyListRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IsExam,
+			&i.Title,
+			&i.YearName,
+			&i.ClassName,
+			&i.PctX100,
+			&i.Grade,
+			&i.Result,
+			&i.SectionRank,
+			&i.PublishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const resOwner = `-- name: ResOwner :one
+SELECT en.student_id, (r.published_at IS NOT NULL)::bool AS published
+FROM results r JOIN enrollments en ON en.id = r.enrollment_id
+WHERE r.tenant_id = $1 AND r.id = $2
+`
+
+type ResOwnerParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type ResOwnerRow struct {
+	StudentID uuid.UUID `json:"student_id"`
+	Published bool      `json:"published"`
+}
+
+// The student a result belongs to and whether it's published.
+func (q *Queries) ResOwner(ctx context.Context, arg ResOwnerParams) (ResOwnerRow, error) {
+	row := q.db.QueryRow(ctx, resOwner, arg.TenantID, arg.ID)
+	var i ResOwnerRow
+	err := row.Scan(&i.StudentID, &i.Published)
+	return i, err
 }
 
 const resPublish = `-- name: ResPublish :exec

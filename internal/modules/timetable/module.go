@@ -52,4 +52,6 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(sub).Post("/substitutions", m.h.substitute)
 		r.With(sub).Delete("/substitutions/{id}", m.h.removeSubstitution)
 	})
+	// Families: their own child's class timetable (guardianship is checked per child).
+	r.Get("/my/timetable", m.h.myTimetable)
 }

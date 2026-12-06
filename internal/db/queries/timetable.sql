@@ -148,6 +148,7 @@ WHERE sl.tenant_id = @tenant_id
   AND (sqlc.narg(room_id)::uuid IS NULL OR sl.room_id = sqlc.narg(room_id))
   AND (sqlc.narg(branch_id)::uuid IS NULL OR t.branch_id = sqlc.narg(branch_id))
   AND (sqlc.narg(weekday)::smallint IS NULL OR sl.weekday = sqlc.narg(weekday))
+  AND (sqlc.narg(section_id)::uuid IS NULL OR t.section_id = sqlc.narg(section_id))
 ORDER BY sl.weekday, p.start_time, c.name, sec.name;
 
 -- name: TtSlotsByIDs :many
@@ -294,3 +295,25 @@ SELECT ta.section_id, ta.subject_id, ta.employee_id FROM teacher_assignments ta
 JOIN sections s ON s.id = ta.section_id JOIN classes c ON c.id = s.class_id
 WHERE ta.tenant_id = @tenant_id AND ta.academic_year_id = @academic_year_id AND c.branch_id = @branch_id
 ORDER BY ta.role = 'primary' DESC;
+
+-- ── Families ──
+
+-- name: TtChildSection :one
+-- The section a guardian's child is in now (latest active enrolment with a section); no rows when the caller isn't
+-- an active guardian of the student.
+SELECT st.id AS student_id, st.full_name, sec.id AS section_id, sec.name AS section_name, c.name AS class_name,
+       c.branch_id
+FROM students st
+JOIN enrollments en ON en.student_id = st.id AND en.status = 'active' AND en.section_id IS NOT NULL
+JOIN sections sec ON sec.id = en.section_id
+JOIN classes c ON c.id = sec.class_id
+WHERE st.tenant_id = @tenant_id AND st.id = @student_id AND st.deleted_at IS NULL
+  AND EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+              JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+              WHERE sg.tenant_id = @tenant_id AND sg.student_id = st.id AND g.user_id = @user_id)
+ORDER BY en.enrolled_on DESC LIMIT 1;
+
+-- name: TtGuardianOf :one
+SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+               JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+               WHERE sg.tenant_id = @tenant_id AND sg.student_id = @student_id AND g.user_id = @user_id)::bool;

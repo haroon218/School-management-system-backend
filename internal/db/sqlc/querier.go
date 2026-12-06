@@ -1295,9 +1295,15 @@ type Querier interface {
 	ResDeleteSubjects(ctx context.Context, arg ResDeleteSubjectsParams) error
 	ResExamState(ctx context.Context, arg ResExamStateParams) (ResExamStateRow, error)
 	ResExisting(ctx context.Context, arg ResExistingParams) ([]ResExistingRow, error)
+	// ── Families ──
+	ResGuardianOf(ctx context.Context, arg ResGuardianOfParams) (bool, error)
 	ResInsertSubjects(ctx context.Context, arg ResInsertSubjectsParams) error
 	// ── Reading results ────────────────────────────────────────────────────
 	ResList(ctx context.Context, arg ResListParams) ([]ResListRow, error)
+	// A student's published results, latest first.
+	ResMyList(ctx context.Context, arg ResMyListParams) ([]ResMyListRow, error)
+	// The student a result belongs to and whether it's published.
+	ResOwner(ctx context.Context, arg ResOwnerParams) (ResOwnerRow, error)
 	ResPublish(ctx context.Context, arg ResPublishParams) error
 	ResSetExamState(ctx context.Context, arg ResSetExamStateParams) error
 	ResSetRemarks(ctx context.Context, arg ResSetRemarksParams) error
@@ -1434,6 +1440,10 @@ type Querier interface {
 	TtBranchRooms(ctx context.Context, arg TtBranchRoomsParams) ([]uuid.UUID, error)
 	// Active staff of a branch who teach (an assignment in an open year or a timetable slot), with their subjects.
 	TtBranchTeachers(ctx context.Context, arg TtBranchTeachersParams) ([]TtBranchTeachersRow, error)
+	// ── Families ──
+	// The section a guardian's child is in now (latest active enrolment with a section); no rows when the caller isn't
+	// an active guardian of the student.
+	TtChildSection(ctx context.Context, arg TtChildSectionParams) (TtChildSectionRow, error)
 	// Slots of a timetable that clash with another section's published timetable (open years only): the same
 	// teacher or room on the same weekday in overlapping times.
 	TtConflicts(ctx context.Context, arg TtConflictsParams) ([]TtConflictsRow, error)
@@ -1448,6 +1458,7 @@ type Querier interface {
 	TtEmployee(ctx context.Context, arg TtEmployeeParams) (TtEmployeeRow, error)
 	TtGetSchedule(ctx context.Context, arg TtGetScheduleParams) (TtGetScheduleRow, error)
 	TtGetSubstitution(ctx context.Context, arg TtGetSubstitutionParams) (TtGetSubstitutionRow, error)
+	TtGuardianOf(ctx context.Context, arg TtGuardianOfParams) (bool, error)
 	TtInsertSchedule(ctx context.Context, arg TtInsertScheduleParams) error
 	// uuid.Nil in subject/employee/room ids means "none".
 	TtInsertSlots(ctx context.Context, arg TtInsertSlotsParams) error

@@ -83,4 +83,9 @@ func (m *Module) Routes(r chi.Router) {
 			r.With(manageResults).Post("/{id}/results/"+a, m.h.examResultAction(a))
 		}
 	})
+	// Families: their own children's published results and report cards (guardianship is checked per child).
+	r.Get("/my/results", m.h.myResults)
+	r.Get("/my/results/{id}", m.h.myResult)
+	r.Get("/my/results/{id}/report-card", m.h.myReportCard)
+	r.Get("/my/results/{id}/report-card.pdf", m.h.myReportCardPDF)
 }

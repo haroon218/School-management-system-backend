@@ -85,16 +85,25 @@ func TestResults(t *testing.T) {
 	expect(t, a.do("PUT", "/classes/"+cls.ID.String()+"/curriculum", tok, map[string]any{"academic_year_id": year,
 		"subjects": []map[string]any{{"subject_id": maths.ID}, {"subject_id": eng.ID}, {"subject_id": art.ID}}}, nil), 200, "curriculum")
 	studentIDs := map[string]uuid.UUID{}
+	var aliGuardian uuid.UUID
 	for _, s := range []struct {
 		name string
 		sec  uuid.UUID
 	}{{"Ali", secA.ID}, {"Sara", secA.ID}, {"Omar", secB.ID}, {"Zara", secB.ID}} {
-		var st struct{ ID uuid.UUID }
-		expect(t, a.do("POST", "/students", tok, map[string]any{
+		var st studentDTO
+		body := map[string]any{
 			"branch_id": branch, "first_name": s.name, "dob": "2018-01-01", "gender": "male",
 			"enrollment": map[string]any{"academic_year_id": year, "class_id": cls.ID, "section_id": s.sec},
-		}, &st), 201, s.name)
+		}
+		if s.name == "Ali" {
+			body["guardians"] = []map[string]any{{"relationship": "father", "is_primary_contact": true,
+				"guardian": map[string]any{"full_name": "Raza Ahmed", "phone": "+923001110000", "email": "raza@res.test"}}}
+		}
+		expect(t, a.do("POST", "/students", tok, body, &st), 201, s.name)
 		studentIDs[s.name] = st.ID
+		if s.name == "Ali" {
+			aliGuardian = st.Guardians[0].GuardianID
+		}
 	}
 
 	// Ayesha is a class teacher (section A) with a login.
@@ -374,5 +383,44 @@ func TestResults(t *testing.T) {
 		}
 	}
 	expect(t, a.do("GET", "/exams/"+final+"/report-cards.pdf", tok, nil, nil), 400, "section required")
+
+	// Ali's father sees the published mid-term only (the aggregation is computed but not published).
+	expect(t, a.do("POST", "/guardians/"+aliGuardian.String()+"/portal-invite", tok, nil, nil), 200, "portal invite")
+	var sess struct {
+		AccessToken string `json:"access_token"`
+	}
+	expect(t, a.do("POST", "/auth/accept-invite", "", map[string]string{"token": a.mail.lastToken(t, "raza@res.test"),
+		"password": "parent-pass-1"}, &sess), 200, "accept")
+	ptok := sess.AccessToken
+	var mine []struct {
+		ID         uuid.UUID
+		Kind       string
+		Title      string
+		Percentage float64
+		Grade      string
+	}
+	expect(t, a.do("GET", "/my/results?student_id="+studentIDs["Ali"].String(), ptok, nil, &mine), 200, "my results")
+	if len(mine) != 1 || mine[0].ID.String() != ali || mine[0].Kind != "exam" || mine[0].Title != "Mid-term" {
+		t.Fatalf("my results: %+v", mine)
+	}
+	var myOne resultDTO
+	expect(t, a.do("GET", "/my/results/"+ali, ptok, nil, &myOne), 200, "my result")
+	if myOne.FullName != "Ali" || len(myOne.Subjects) == 0 {
+		t.Fatalf("my result: %+v", myOne)
+	}
+	expect(t, a.do("GET", "/my/results/"+ali+"/report-card", ptok, nil, &card), 200, "my report card")
+	if card.Title != "Mid-term" || card.Result.FullName != "Ali" {
+		t.Fatalf("my card: %+v", card)
+	}
+	if rec := a.do("GET", "/my/results/"+ali+"/report-card.pdf", ptok, nil, nil); rec.Code != 200 || !strings.HasPrefix(rec.Body.String(), "%PDF") {
+		t.Fatalf("my card pdf: %d", rec.Code)
+	}
+	expect(t, a.do("GET", "/exams/aggregations/"+aid+"/results", tok, nil, &rs), 200, "agg results")
+	expect(t, a.do("GET", "/my/results/"+rs.byName()["Ali"].ID.String(), ptok, nil, nil), 404, "unpublished")
+	expect(t, a.do("GET", "/my/results/"+omar, ptok, nil, nil), 404, "not my child's")
+	expect(t, a.do("GET", "/my/results?student_id="+studentIDs["Omar"].String(), ptok, nil, nil), 404, "not my child")
+	expect(t, a.do("GET", "/my/results", ptok, nil, nil), 400, "student required")
+	expect(t, a.do("GET", "/exams/results/"+ali, ptok, nil, nil), 403, "staff route")
+
 	expect(t, a.do("DELETE", "/exams/aggregations/"+aid, tok, nil, nil), 204, "delete")
 }
