@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.62.0
+  version: 0.62.1
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -563,7 +563,7 @@ paths:
   /api/v1/school/subscription:
     get:
       tags: [school]
-      summary: The school's plan, billing and usage (school.profile.update)
+      summary: The school's plan, billing and usage (school.subscription.view)
       description: "Usage against the plan's limits (-1 = unlimited): active students, active branches, storage (files, MB rounded up) and SMS credits this calendar month in the school's time zone. Adding a student over the limit is refused with 402 plan_limit_reached (also on CSV import and admissions); branches likewise. plans = the public plans to compare."
       responses:
         "200":
