@@ -171,6 +171,27 @@ func (q *Queries) AttGetSession(ctx context.Context, arg AttGetSessionParams) (A
 	return i, err
 }
 
+const attGuardianOf = `-- name: AttGuardianOf :one
+
+SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+               JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+               WHERE sg.tenant_id = $1 AND sg.student_id = $2 AND g.user_id = $3)::bool
+`
+
+type AttGuardianOfParams struct {
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	StudentID uuid.UUID  `json:"student_id"`
+	UserID    *uuid.UUID `json:"user_id"`
+}
+
+// ── Families ──
+func (q *Queries) AttGuardianOf(ctx context.Context, arg AttGuardianOfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, attGuardianOf, arg.TenantID, arg.StudentID, arg.UserID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const attInsertSession = `-- name: AttInsertSession :exec
 INSERT INTO attendance_sessions (id, tenant_id, branch_id, academic_year_id, section_id, date, period_id, subject_id,
                                  taken_by, taken_at, updated_by)
@@ -699,6 +720,51 @@ func (q *Queries) AttStudentAbsences(ctx context.Context, arg AttStudentAbsences
 	items := []AttStudentAbsencesRow{}
 	for rows.Next() {
 		var i AttStudentAbsencesRow
+		if err := rows.Scan(&i.Date, &i.Status, &i.Remarks); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const attStudentDays = `-- name: AttStudentDays :many
+SELECT r.date, r.status, r.remarks FROM attendance_records r JOIN attendance_day_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = $1 AND r.student_id = $2 AND r.date BETWEEN $3 AND $4
+ORDER BY r.date
+`
+
+type AttStudentDaysParams struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	StudentID uuid.UUID   `json:"student_id"`
+	FromDate  pgtype.Date `json:"from_date"`
+	ToDate    pgtype.Date `json:"to_date"`
+}
+
+type AttStudentDaysRow struct {
+	Date    pgtype.Date `json:"date"`
+	Status  string      `json:"status"`
+	Remarks *string     `json:"remarks"`
+}
+
+// A student's day-level marks in a date range.
+func (q *Queries) AttStudentDays(ctx context.Context, arg AttStudentDaysParams) ([]AttStudentDaysRow, error) {
+	rows, err := q.db.Query(ctx, attStudentDays,
+		arg.TenantID,
+		arg.StudentID,
+		arg.FromDate,
+		arg.ToDate,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AttStudentDaysRow{}
+	for rows.Next() {
+		var i AttStudentDaysRow
 		if err := rows.Scan(&i.Date, &i.Status, &i.Remarks); err != nil {
 			return nil, err
 		}

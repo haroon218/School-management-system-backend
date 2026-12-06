@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.54.0
+  version: 0.55.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -4525,6 +4525,14 @@ paths:
     get: { tags: [library], summary: Most borrowed titles (default the last 90 days), parameters: [{ name: from, in: query, schema: { type: string, format: date } }, { name: to, in: query, schema: { type: string, format: date } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { book_id: { type: string, format: uuid }, title: { type: string }, authors: { type: array, items: { type: string } }, issues: { type: integer } } } } } } } } } } }
   /api/v1/my/library:
     get: { tags: [library], summary: "A child's loans and reservations (guardians)", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { issues: { type: array, items: { $ref: "#/components/schemas/BookIssue" } }, history: { type: array, items: { $ref: "#/components/schemas/BookIssue" } }, reservations: { type: array, items: { $ref: "#/components/schemas/BookReservation" } } } } } } } } } } }
+  /api/v1/my/fees:
+    get: { tags: [fees], summary: "A child's fee account: balance, overdue, recent invoices and receipts (guardians)", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyFees" } } } } } }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/my/fees/invoices/{id}:
+    get: { tags: [fees], summary: "One of a child's invoices with its lines (guardians)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Invoice" } } } } } }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/my/fees/payments/{id}:
+    get: { tags: [fees], summary: "One of a child's receipts (guardians)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Payment" } } } } } }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/my/attendance:
+    get: { tags: [attendance], summary: "A child's marks for a month and the year so far (guardians)", parameters: [{ name: student_id, in: query, required: true, schema: { type: string, format: uuid } }, { name: month, in: query, description: "YYYY-MM; default this month", schema: { type: string, pattern: "^\\d{4}-\\d{2}$" } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyAttendance" } } } } } }, "400": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
   /api/v1/transport/crew:
     get: { tags: [transport], summary: Drivers and conductors, parameters: [{ name: role, in: query, schema: { type: string, enum: [driver, conductor] } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/TransportCrew" } } } } } } } } }
     post: { tags: [transport], summary: Put an employee on the transport crew (D061), requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/TransportCrewInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportCrew" } } } } } }, "409": { $ref: "#/components/responses/Problem" } } }
@@ -6769,6 +6777,8 @@ components:
               slot: { $ref: "#/components/schemas/TimetableSlot" }
               teacher_absent: { type: boolean }
               substitution: { allOf: [{ $ref: "#/components/schemas/SubLesson" }], nullable: true }
+    MyFees: { type: object, properties: { student: { type: object, properties: { id: { type: string, format: uuid }, full_name: { type: string }, admission_no: { type: string } } }, balance_minor: { type: integer, format: int64, description: "Owed; negative = advance" }, available_credit_minor: { type: integer, format: int64 }, overdue_minor: { type: integer, format: int64 }, next_due: { type: [string, "null"], format: date }, invoices: { type: array, items: { $ref: "#/components/schemas/InvoiceSummary" } }, payments: { type: array, items: { $ref: "#/components/schemas/PaymentSummary" } } } }
+    MyAttendance: { type: object, properties: { student_id: { type: string, format: uuid }, full_name: { type: string }, month: { type: string }, today: { type: [string, "null"] }, days: { type: array, items: { type: object, properties: { date: { type: string, format: date }, status: { type: string, enum: [present, absent, late, half_day, leave, excused] }, remarks: { type: [string, "null"] } } } }, counts: { $ref: "#/components/schemas/AttendanceCounts" }, percentage: { type: [number, "null"] }, year: { type: object, properties: { academic_year: { type: [object, "null"], properties: { id: { type: string, format: uuid }, name: { type: string }, status: { type: string } } }, counts: { $ref: "#/components/schemas/AttendanceCounts" }, percentage: { type: [number, "null"] } } } } }
     AttendanceCounts: { type: object, properties: { present: { type: integer }, absent: { type: integer }, late: { type: integer }, half_day: { type: integer }, leave: { type: integer }, excused: { type: integer }, total: { type: integer } } }
     AttendanceSection:
       type: object

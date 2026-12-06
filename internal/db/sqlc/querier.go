@@ -192,6 +192,8 @@ type Querier interface {
 	// Every section of a branch whose academic year covers the date, with its active headcount and register.
 	AttDailySections(ctx context.Context, arg AttDailySectionsParams) ([]AttDailySectionsRow, error)
 	AttGetSession(ctx context.Context, arg AttGetSessionParams) (AttGetSessionRow, error)
+	// ── Families ──
+	AttGuardianOf(ctx context.Context, arg AttGuardianOfParams) (bool, error)
 	AttInsertSession(ctx context.Context, arg AttInsertSessionParams) error
 	// Whether the user is the section's class teacher or teaches a subject in it.
 	AttIsSectionTeacher(ctx context.Context, arg AttIsSectionTeacherParams) (bool, error)
@@ -213,6 +215,8 @@ type Querier interface {
 	AttStudent(ctx context.Context, arg AttStudentParams) (AttStudentRow, error)
 	// Latest days the student was not simply present.
 	AttStudentAbsences(ctx context.Context, arg AttStudentAbsencesParams) ([]AttStudentAbsencesRow, error)
+	// A student's day-level marks in a date range.
+	AttStudentDays(ctx context.Context, arg AttStudentDaysParams) ([]AttStudentDaysRow, error)
 	AttStudentMonthly(ctx context.Context, arg AttStudentMonthlyParams) ([]AttStudentMonthlyRow, error)
 	// The student's enrolled years, latest first.
 	AttStudentYears(ctx context.Context, arg AttStudentYearsParams) ([]AttStudentYearsRow, error)
@@ -516,6 +520,8 @@ type Querier interface {
 	FeesClassBranch(ctx context.Context, arg FeesClassBranchParams) (uuid.UUID, error)
 	// The student's active enrollment in an active (open) year, for one-off charges (D060).
 	FeesCurrentEnrollment(ctx context.Context, arg FeesCurrentEnrollmentParams) (FeesCurrentEnrollmentRow, error)
+	// ── Families ──
+	FeesGuardianOf(ctx context.Context, arg FeesGuardianOfParams) (bool, error)
 	FeesHeadByCode(ctx context.Context, arg FeesHeadByCodeParams) (uuid.UUID, error)
 	// The student's hostel stays in the year with the room's monthly fee (D070), for the HOSTEL invoice line.
 	FeesHostelSpans(ctx context.Context, arg FeesHostelSpansParams) ([]FeesHostelSpansRow, error)

@@ -39,4 +39,6 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(auth.Require(httpx.Error, "attendance.staff.view", "attendance.staff.manage")).Get("/", m.h.staffDay)
 		r.With(auth.Require(httpx.Error, "attendance.staff.manage")).Put("/", m.h.markStaff)
 	})
+	// Families: their own children's attendance (guardianship is checked per child).
+	r.Get("/my/attendance", m.h.myAttendance)
 }

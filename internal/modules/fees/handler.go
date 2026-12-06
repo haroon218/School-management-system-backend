@@ -433,3 +433,31 @@ func (h *handler) listDefaulters(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.List(w, items, meta)
 }
+
+// ── Families ─────────────────────────────────────────────────────────────
+
+func (h *handler) myFees(w http.ResponseWriter, r *http.Request) {
+	id, err := queryUUID(r, "student_id")
+	if err == nil && id == nil {
+		err = apperr.BadRequest("student_id_required", "student_id is required.")
+	}
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	respond(w, r, http.StatusOK, func(ctx context.Context, p *auth.Principal, _ audit.Meta) (MyFees, error) {
+		return h.svc.MyFees(ctx, p, *id)
+	})
+}
+
+func (h *handler) myInvoice(w http.ResponseWriter, r *http.Request) {
+	withID(w, r, "Invoice", http.StatusOK, func(ctx context.Context, p *auth.Principal, id uuid.UUID, _ audit.Meta) (Invoice, error) {
+		return h.svc.MyInvoice(ctx, p, id)
+	})
+}
+
+func (h *handler) myPayment(w http.ResponseWriter, r *http.Request) {
+	withID(w, r, "Payment", http.StatusOK, func(ctx context.Context, p *auth.Principal, id uuid.UUID, _ audit.Meta) (Payment, error) {
+		return h.svc.MyPayment(ctx, p, id)
+	})
+}

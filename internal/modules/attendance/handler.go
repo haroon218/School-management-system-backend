@@ -210,3 +210,13 @@ func (h *handler) markStaff(w http.ResponseWriter, r *http.Request) {
 	}, audit.MetaFrom(r))
 	reply(w, r, out, err)
 }
+
+func (h *handler) myAttendance(w http.ResponseWriter, r *http.Request) {
+	id, err := queryUUID(r, "student_id", true)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.MyAttendance(r.Context(), auth.MustPrincipal(r.Context()), *id, r.URL.Query().Get("month"))
+	reply(w, r, out, err)
+}

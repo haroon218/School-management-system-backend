@@ -91,4 +91,8 @@ func (m *Module) Routes(r chi.Router) {
 	r.With(payView).Get("/fee-ledger/families/{id}", m.h.familyLedger)
 	r.With(manage).Patch("/installment-plans/{id}", m.h.updatePlan)
 	r.With(manage).Delete("/installment-plans/{id}", m.h.deletePlan)
+	// Families: their own children's fee accounts (guardianship is checked per child).
+	r.Get("/my/fees", m.h.myFees)
+	r.Get("/my/fees/invoices/{id}", m.h.myInvoice)
+	r.Get("/my/fees/payments/{id}", m.h.myPayment)
 }

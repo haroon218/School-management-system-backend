@@ -181,3 +181,16 @@ ON CONFLICT (employee_id, date) DO UPDATE SET status = 'leave', remarks = EXCLUD
 -- A cancelled leave takes its `leave` marks back off (other marks stay).
 DELETE FROM staff_attendance
 WHERE tenant_id = @tenant_id AND employee_id = @employee_id AND date = ANY(@dates::date[]) AND status = 'leave';
+
+-- ── Families ──
+
+-- name: AttGuardianOf :one
+SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+               JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+               WHERE sg.tenant_id = @tenant_id AND sg.student_id = @student_id AND g.user_id = @user_id)::bool;
+
+-- name: AttStudentDays :many
+-- A student's day-level marks in a date range.
+SELECT r.date, r.status, r.remarks FROM attendance_records r JOIN attendance_day_sessions s ON s.id = r.session_id
+WHERE r.tenant_id = @tenant_id AND r.student_id = @student_id AND r.date BETWEEN @from_date AND @to_date
+ORDER BY r.date;

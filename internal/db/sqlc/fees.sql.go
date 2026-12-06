@@ -377,6 +377,27 @@ func (q *Queries) FeesCurrentEnrollment(ctx context.Context, arg FeesCurrentEnro
 	return i, err
 }
 
+const feesGuardianOf = `-- name: FeesGuardianOf :one
+
+SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+               JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+               WHERE sg.tenant_id = $1 AND sg.student_id = $2 AND g.user_id = $3)::bool
+`
+
+type FeesGuardianOfParams struct {
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	StudentID uuid.UUID  `json:"student_id"`
+	UserID    *uuid.UUID `json:"user_id"`
+}
+
+// ── Families ──
+func (q *Queries) FeesGuardianOf(ctx context.Context, arg FeesGuardianOfParams) (bool, error) {
+	row := q.db.QueryRow(ctx, feesGuardianOf, arg.TenantID, arg.StudentID, arg.UserID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const feesHeadByCode = `-- name: FeesHeadByCode :one
 SELECT id FROM fee_heads WHERE tenant_id = $1 AND code = $2 AND deleted_at IS NULL
 `

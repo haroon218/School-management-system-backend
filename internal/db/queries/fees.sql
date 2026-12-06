@@ -382,3 +382,10 @@ JOIN hostels h ON h.id = a.hostel_id
 JOIN academic_years y ON y.id = a.academic_year_id
 WHERE a.tenant_id = @tenant_id AND a.student_id = @student_id AND a.academic_year_id = @academic_year_id
 ORDER BY a.from_date;
+
+-- ── Families ──
+
+-- name: FeesGuardianOf :one
+SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
+               JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
+               WHERE sg.tenant_id = @tenant_id AND sg.student_id = @student_id AND g.user_id = @user_id)::bool;
