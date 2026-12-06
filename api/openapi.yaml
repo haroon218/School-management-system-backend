@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.67.0
+  version: 0.68.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -3334,6 +3334,61 @@ paths:
       requestBody: { content: { application/json: { schema: { type: object, properties: { effective_from: { type: string, format: date } } } } } }
       responses:
         "200": { description: Section timetable, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/SectionTimetable" } } } } } }
+  /api/v1/timetable/sections/{id}/generate:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    post:
+      tags: [timetable]
+      summary: Auto-generate the section's draft (timetable.timetable.manage)
+      description: "D088. Places each class subject's periods_per_week with its section teacher (primary first) in free teaching periods, around other sections' published timetables, teachers' limits and the section's room; a subject gets at most ceil(periods ÷ days) a day and avoids back-to-back repeats. fill (default) keeps the current draft or published lessons and adds what's missing; replace starts from an empty week. Saves the draft, never publishes. 422 no_bell_schedule."
+      requestBody: { content: { application/json: { schema: { type: object, properties: { mode: { type: string, enum: [fill, replace], default: fill } } } } } }
+      responses:
+        "200":
+          description: The section and what didn't fit
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      timetable: { $ref: "#/components/schemas/SectionTimetable" }
+                      placed: { type: integer }
+                      unplaced: { type: array, items: { type: object, properties: { subject_id: { type: string, format: uuid }, subject_name: { type: string }, missing: { type: integer }, reason: { type: string } } } }
+                      no_teacher: { type: array, items: { type: string }, description: "Subjects placed without a teacher (none assigned to the section)" }
+                      no_targets: { type: boolean, description: "No subject has periods per week set" }
+                      duration_ms: { type: integer }
+  /api/v1/timetable/teacher-constraints:
+    get:
+      tags: [timetable]
+      summary: A branch's staff with their limits and lessons per weekday for a year (timetable view)
+      parameters:
+        - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/TeacherConstraint" } } } } } } }
+  /api/v1/timetable/teacher-constraints/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [timetable]
+      summary: Set a teacher's maximum periods a day, note and unavailable periods for a year (timetable.timetable.manage)
+      description: "Replaces the unavailable periods of that year's bell schedules (other years keep theirs). Periods must be teaching periods of the employee's branch on that weekday."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [academic_year_id]
+              properties:
+                academic_year_id: { type: string, format: uuid }
+                max_periods_per_day: { type: [integer, "null"], minimum: 1, maximum: 20 }
+                note: { type: [string, "null"], maxLength: 200 }
+                unavailable: { type: array, items: { type: object, required: [weekday, period_id], properties: { weekday: { type: integer, minimum: 0, maximum: 6 }, period_id: { type: string, format: uuid } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TeacherConstraint" } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /api/v1/timetable/teachers/{id}:
     parameters: [{ $ref: "#/components/parameters/ID" }, { name: date, in: query, schema: { type: string, format: date } }]
     get:
@@ -5407,6 +5462,17 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    TeacherConstraint:
+      type: object
+      properties:
+        employee_id: { type: string, format: uuid }
+        full_name: { type: string }
+        employee_code: { type: string }
+        teaches: { type: boolean }
+        max_periods_per_day: { type: [integer, "null"] }
+        note: { type: [string, "null"] }
+        unavailable: { type: array, items: { type: object, properties: { weekday: { type: integer }, period_id: { type: string, format: uuid }, period_name: { type: string }, start_time: { type: string }, end_time: { type: string } } } }
+        load: { type: array, minItems: 7, maxItems: 7, items: { type: integer }, description: "Published lessons per weekday this year, index 0 = Sunday" }
     SupportTicket:
       type: object
       properties:
@@ -7256,8 +7322,9 @@ components:
             properties:
               weekday: { type: integer }
               period_id: { type: string, format: uuid }
-              kind: { type: string, enum: [teacher, room] }
-              other_section_id: { type: string, format: uuid }
+              kind: { type: string, enum: [teacher, room, max_periods, unavailable], description: "max_periods / unavailable break a teacher's limits (D088); they have detail and no other section" }
+              other_section_id: { type: [string, "null"], format: uuid }
+              detail: { type: string }
               other_section_name: { type: string }
               other_class_name: { type: string }
               other_period_name: { type: string }

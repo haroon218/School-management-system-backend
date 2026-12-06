@@ -443,15 +443,17 @@ type Version struct {
 	Slots           []Slot     `json:"slots,omitempty"`
 }
 
-// Conflict is a lesson that clashes with another section's published timetable.
+// Conflict is a lesson that breaks a hard rule: it clashes with another section's published timetable (teacher,
+// room) or with the teacher's limits (max_periods, unavailable; D088). Detail explains the limit ones.
 type Conflict struct {
-	Weekday          int16     `json:"weekday"`
-	PeriodID         uuid.UUID `json:"period_id"`
-	Kind             string    `json:"kind"` // teacher | room
-	OtherSectionID   uuid.UUID `json:"other_section_id"`
-	OtherSectionName string    `json:"other_section_name"`
-	OtherClassName   string    `json:"other_class_name"`
-	OtherPeriodName  string    `json:"other_period_name"`
+	Weekday          int16      `json:"weekday"`
+	PeriodID         uuid.UUID  `json:"period_id"`
+	Kind             string     `json:"kind"` // teacher | room | max_periods | unavailable
+	OtherSectionID   *uuid.UUID `json:"other_section_id"`
+	OtherSectionName string     `json:"other_section_name"`
+	OtherClassName   string     `json:"other_class_name"`
+	OtherPeriodName  string     `json:"other_period_name"`
+	Detail           string     `json:"detail,omitempty"`
 }
 
 // SubjectLoad compares a subject's weekly target with the lessons it gets.
@@ -538,8 +540,16 @@ func (s *Service) loadSection(ctx context.Context, q *sqlc.Queries, p *auth.Prin
 			return out, err
 		}
 		for _, c := range cs {
-			out.Conflicts = append(out.Conflicts, Conflict(c))
+			other := c.OtherSectionID
+			out.Conflicts = append(out.Conflicts, Conflict{Weekday: c.Weekday, PeriodID: c.PeriodID, Kind: c.Kind,
+				OtherSectionID: &other, OtherSectionName: c.OtherSectionName, OtherClassName: c.OtherClassName,
+				OtherPeriodName: c.OtherPeriodName})
 		}
+		limits, err := s.constraintConflicts(ctx, q, p.TenantID, sec.ID, working.Slots)
+		if err != nil {
+			return out, err
+		}
+		out.Conflicts = append(out.Conflicts, limits...)
 	}
 	load, err := q.TtSubjectLoad(ctx, sqlc.TtSubjectLoadParams{TenantID: p.TenantID, TimetableID: loadID,
 		ClassID: sec.ClassID, AcademicYearID: sec.AcademicYearID})
@@ -777,7 +787,7 @@ func (s *Service) Publish(ctx context.Context, p *auth.Principal, sectionID uuid
 			return apperr.Rule("timetable_empty", "Add lessons before publishing.")
 		}
 		if n := len(cur.Conflicts); n > 0 {
-			return apperr.Conflict("timetable_conflicts", strconv.Itoa(n)+" lesson(s) clash with other sections' timetables. Resolve them first.")
+			return apperr.Conflict("timetable_conflicts", strconv.Itoa(n)+" lesson(s) clash with other timetables or break a teacher's limits. Resolve them first.")
 		}
 		from := s.today(ctx, q, p.TenantID)
 		if effectiveFrom != nil {

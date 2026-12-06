@@ -103,6 +103,29 @@ func (q *Queries) TtArchivePublished(ctx context.Context, arg TtArchivePublished
 	return err
 }
 
+const ttBranchEmployee = `-- name: TtBranchEmployee :one
+SELECT id, full_name, branch_id FROM employees
+WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL AND status IN ('active', 'on_leave')
+`
+
+type TtBranchEmployeeParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type TtBranchEmployeeRow struct {
+	ID       uuid.UUID `json:"id"`
+	FullName string    `json:"full_name"`
+	BranchID uuid.UUID `json:"branch_id"`
+}
+
+func (q *Queries) TtBranchEmployee(ctx context.Context, arg TtBranchEmployeeParams) (TtBranchEmployeeRow, error) {
+	row := q.db.QueryRow(ctx, ttBranchEmployee, arg.TenantID, arg.ID)
+	var i TtBranchEmployeeRow
+	err := row.Scan(&i.ID, &i.FullName, &i.BranchID)
+	return i, err
+}
+
 const ttBranchRooms = `-- name: TtBranchRooms :many
 SELECT id FROM rooms WHERE tenant_id = $1 AND branch_id = $2 AND id = ANY($3::uuid[]) AND deleted_at IS NULL
 `
@@ -166,6 +189,66 @@ func (q *Queries) TtBranchTeachers(ctx context.Context, arg TtBranchTeachersPara
 	for rows.Next() {
 		var i TtBranchTeachersRow
 		if err := rows.Scan(&i.ID, &i.FullName, &i.SubjectIds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ttBusySlots = `-- name: TtBusySlots :many
+
+SELECT sl.employee_id, sl.room_id, sl.weekday,
+       to_char(p.start_time, 'HH24:MI')::text AS start_time, to_char(p.end_time, 'HH24:MI')::text AS end_time
+FROM timetable_slots sl
+JOIN timetables t ON t.id = sl.timetable_id AND t.status = 'published'
+JOIN academic_years y ON y.id = t.academic_year_id AND y.status <> 'closed'
+JOIN periods p ON p.id = sl.period_id
+WHERE sl.tenant_id = $1 AND t.section_id <> $2
+  AND (sl.employee_id = ANY($3::uuid[]) OR ($4::uuid IS NOT NULL AND sl.room_id = $4))
+`
+
+type TtBusySlotsParams struct {
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	SectionID   uuid.UUID   `json:"section_id"`
+	EmployeeIds []uuid.UUID `json:"employee_ids"`
+	RoomID      *uuid.UUID  `json:"room_id"`
+}
+
+type TtBusySlotsRow struct {
+	EmployeeID *uuid.UUID `json:"employee_id"`
+	RoomID     *uuid.UUID `json:"room_id"`
+	Weekday    int16      `json:"weekday"`
+	StartTime  string     `json:"start_time"`
+	EndTime    string     `json:"end_time"`
+}
+
+// ── 5.12 Constraints and generation (D088) ──
+// Lessons in other sections' published timetables (open years) for these teachers or this room, with times.
+func (q *Queries) TtBusySlots(ctx context.Context, arg TtBusySlotsParams) ([]TtBusySlotsRow, error) {
+	rows, err := q.db.Query(ctx, ttBusySlots,
+		arg.TenantID,
+		arg.SectionID,
+		arg.EmployeeIds,
+		arg.RoomID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TtBusySlotsRow{}
+	for rows.Next() {
+		var i TtBusySlotsRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.RoomID,
+			&i.Weekday,
+			&i.StartTime,
+			&i.EndTime,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -287,6 +370,42 @@ func (q *Queries) TtConflicts(ctx context.Context, arg TtConflictsParams) ([]TtC
 	return items, nil
 }
 
+const ttConstraints = `-- name: TtConstraints :many
+SELECT employee_id, max_periods_per_day, note FROM teacher_constraints
+WHERE tenant_id = $1 AND employee_id = ANY($2::uuid[])
+`
+
+type TtConstraintsParams struct {
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	EmployeeIds []uuid.UUID `json:"employee_ids"`
+}
+
+type TtConstraintsRow struct {
+	EmployeeID       uuid.UUID `json:"employee_id"`
+	MaxPeriodsPerDay *int16    `json:"max_periods_per_day"`
+	Note             *string   `json:"note"`
+}
+
+func (q *Queries) TtConstraints(ctx context.Context, arg TtConstraintsParams) ([]TtConstraintsRow, error) {
+	rows, err := q.db.Query(ctx, ttConstraints, arg.TenantID, arg.EmployeeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TtConstraintsRow{}
+	for rows.Next() {
+		var i TtConstraintsRow
+		if err := rows.Scan(&i.EmployeeID, &i.MaxPeriodsPerDay, &i.Note); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ttDeletePeriods = `-- name: TtDeletePeriods :exec
 DELETE FROM periods WHERE tenant_id = $1 AND id = ANY($2::uuid[])
 `
@@ -354,6 +473,25 @@ type TtDeleteTimetableParams struct {
 
 func (q *Queries) TtDeleteTimetable(ctx context.Context, arg TtDeleteTimetableParams) error {
 	_, err := q.db.Exec(ctx, ttDeleteTimetable, arg.TenantID, arg.ID)
+	return err
+}
+
+const ttDeleteUnavailable = `-- name: TtDeleteUnavailable :exec
+DELETE FROM teacher_unavailable_periods u
+WHERE u.tenant_id = $1 AND u.employee_id = $2 AND u.period_id IN (
+    SELECT p.id FROM periods p JOIN bell_schedules b ON b.id = p.bell_schedule_id
+    WHERE b.academic_year_id = $3)
+`
+
+type TtDeleteUnavailableParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	EmployeeID     uuid.UUID `json:"employee_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+}
+
+// Only the periods of one academic year's bell schedules (other years keep theirs).
+func (q *Queries) TtDeleteUnavailable(ctx context.Context, arg TtDeleteUnavailableParams) error {
+	_, err := q.db.Exec(ctx, ttDeleteUnavailable, arg.TenantID, arg.EmployeeID, arg.AcademicYearID)
 	return err
 }
 
@@ -709,6 +847,30 @@ func (q *Queries) TtInsertTimetable(ctx context.Context, arg TtInsertTimetablePa
 	var version int32
 	err := row.Scan(&version)
 	return version, err
+}
+
+const ttInsertUnavailable = `-- name: TtInsertUnavailable :exec
+INSERT INTO teacher_unavailable_periods (id, tenant_id, employee_id, weekday, period_id)
+SELECT unnest($1::uuid[]), $2, $3, unnest($4::smallint[]), unnest($5::uuid[])
+`
+
+type TtInsertUnavailableParams struct {
+	Ids        []uuid.UUID `json:"ids"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	EmployeeID uuid.UUID   `json:"employee_id"`
+	Weekdays   []int16     `json:"weekdays"`
+	PeriodIds  []uuid.UUID `json:"period_ids"`
+}
+
+func (q *Queries) TtInsertUnavailable(ctx context.Context, arg TtInsertUnavailableParams) error {
+	_, err := q.db.Exec(ctx, ttInsertUnavailable,
+		arg.Ids,
+		arg.TenantID,
+		arg.EmployeeID,
+		arg.Weekdays,
+		arg.PeriodIds,
+	)
+	return err
 }
 
 const ttLookupAssignments = `-- name: TtLookupAssignments :many
@@ -1137,6 +1299,59 @@ func (q *Queries) TtSection(ctx context.Context, arg TtSectionParams) (TtSection
 	return i, err
 }
 
+const ttSectionAssignments = `-- name: TtSectionAssignments :many
+SELECT subject_id, employee_id FROM teacher_assignments
+WHERE tenant_id = $1 AND section_id = $2
+ORDER BY role = 'primary' DESC, created_at
+`
+
+type TtSectionAssignmentsParams struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	SectionID uuid.UUID `json:"section_id"`
+}
+
+type TtSectionAssignmentsRow struct {
+	SubjectID  uuid.UUID `json:"subject_id"`
+	EmployeeID uuid.UUID `json:"employee_id"`
+}
+
+// Who teaches each subject in a section: the primary teacher first.
+func (q *Queries) TtSectionAssignments(ctx context.Context, arg TtSectionAssignmentsParams) ([]TtSectionAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, ttSectionAssignments, arg.TenantID, arg.SectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TtSectionAssignmentsRow{}
+	for rows.Next() {
+		var i TtSectionAssignmentsRow
+		if err := rows.Scan(&i.SubjectID, &i.EmployeeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ttSectionRoom = `-- name: TtSectionRoom :one
+SELECT room_id FROM sections WHERE tenant_id = $1 AND id = $2
+`
+
+type TtSectionRoomParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) TtSectionRoom(ctx context.Context, arg TtSectionRoomParams) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, ttSectionRoom, arg.TenantID, arg.ID)
+	var room_id *uuid.UUID
+	err := row.Scan(&room_id)
+	return room_id, err
+}
+
 const ttSlotOwner = `-- name: TtSlotOwner :one
 SELECT sl.id, sl.timetable_id, sl.weekday, sl.employee_id, sl.subject_id, t.section_id, t.branch_id
 FROM timetable_slots sl JOIN timetables t ON t.id = sl.timetable_id
@@ -1544,6 +1759,56 @@ func (q *Queries) TtTouchTimetable(ctx context.Context, arg TtTouchTimetablePara
 	return err
 }
 
+const ttUnavailable = `-- name: TtUnavailable :many
+SELECT u.employee_id, u.weekday, u.period_id, p.name AS period_name,
+       to_char(p.start_time, 'HH24:MI')::text AS start_time, to_char(p.end_time, 'HH24:MI')::text AS end_time
+FROM teacher_unavailable_periods u
+JOIN periods p ON p.id = u.period_id
+WHERE u.tenant_id = $1 AND u.employee_id = ANY($2::uuid[])
+ORDER BY u.weekday, p.start_time
+`
+
+type TtUnavailableParams struct {
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	EmployeeIds []uuid.UUID `json:"employee_ids"`
+}
+
+type TtUnavailableRow struct {
+	EmployeeID uuid.UUID `json:"employee_id"`
+	Weekday    int16     `json:"weekday"`
+	PeriodID   uuid.UUID `json:"period_id"`
+	PeriodName string    `json:"period_name"`
+	StartTime  string    `json:"start_time"`
+	EndTime    string    `json:"end_time"`
+}
+
+func (q *Queries) TtUnavailable(ctx context.Context, arg TtUnavailableParams) ([]TtUnavailableRow, error) {
+	rows, err := q.db.Query(ctx, ttUnavailable, arg.TenantID, arg.EmployeeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TtUnavailableRow{}
+	for rows.Next() {
+		var i TtUnavailableRow
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.Weekday,
+			&i.PeriodID,
+			&i.PeriodName,
+			&i.StartTime,
+			&i.EndTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const ttUpdateSchedule = `-- name: TtUpdateSchedule :exec
 UPDATE bell_schedules SET name = $1, weekdays = $2::smallint[], updated_by = $3, updated_at = now()
 WHERE tenant_id = $4 AND id = $5
@@ -1564,6 +1829,34 @@ func (q *Queries) TtUpdateSchedule(ctx context.Context, arg TtUpdateSchedulePara
 		arg.UpdatedBy,
 		arg.TenantID,
 		arg.ID,
+	)
+	return err
+}
+
+const ttUpsertConstraint = `-- name: TtUpsertConstraint :exec
+INSERT INTO teacher_constraints (id, tenant_id, employee_id, max_periods_per_day, note, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (employee_id) DO UPDATE
+SET max_periods_per_day = EXCLUDED.max_periods_per_day, note = EXCLUDED.note, updated_by = EXCLUDED.updated_by
+`
+
+type TtUpsertConstraintParams struct {
+	ID               uuid.UUID  `json:"id"`
+	TenantID         uuid.UUID  `json:"tenant_id"`
+	EmployeeID       uuid.UUID  `json:"employee_id"`
+	MaxPeriodsPerDay *int16     `json:"max_periods_per_day"`
+	Note             *string    `json:"note"`
+	UpdatedBy        *uuid.UUID `json:"updated_by"`
+}
+
+func (q *Queries) TtUpsertConstraint(ctx context.Context, arg TtUpsertConstraintParams) error {
+	_, err := q.db.Exec(ctx, ttUpsertConstraint,
+		arg.ID,
+		arg.TenantID,
+		arg.EmployeeID,
+		arg.MaxPeriodsPerDay,
+		arg.Note,
+		arg.UpdatedBy,
 	)
 	return err
 }
@@ -1633,4 +1926,46 @@ func (q *Queries) TtYear(ctx context.Context, arg TtYearParams) (TtYearRow, erro
 		&i.Status,
 	)
 	return i, err
+}
+
+const ttYearLoad = `-- name: TtYearLoad :many
+SELECT sl.employee_id, sl.weekday, count(*)::int AS lessons
+FROM timetable_slots sl
+JOIN timetables t ON t.id = sl.timetable_id AND t.status = 'published'
+WHERE sl.tenant_id = $1 AND t.branch_id = $2 AND t.academic_year_id = $3
+  AND sl.employee_id IS NOT NULL
+GROUP BY sl.employee_id, sl.weekday
+`
+
+type TtYearLoadParams struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	BranchID       uuid.UUID `json:"branch_id"`
+	AcademicYearID uuid.UUID `json:"academic_year_id"`
+}
+
+type TtYearLoadRow struct {
+	EmployeeID *uuid.UUID `json:"employee_id"`
+	Weekday    int16      `json:"weekday"`
+	Lessons    int32      `json:"lessons"`
+}
+
+// Lessons per teacher and weekday in a branch's published timetables for a year.
+func (q *Queries) TtYearLoad(ctx context.Context, arg TtYearLoadParams) ([]TtYearLoadRow, error) {
+	rows, err := q.db.Query(ctx, ttYearLoad, arg.TenantID, arg.BranchID, arg.AcademicYearID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TtYearLoadRow{}
+	for rows.Next() {
+		var i TtYearLoadRow
+		if err := rows.Scan(&i.EmployeeID, &i.Weekday, &i.Lessons); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

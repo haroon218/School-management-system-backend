@@ -2757,6 +2757,27 @@ type TeacherAssignment struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
+type TeacherConstraint struct {
+	ID               uuid.UUID  `json:"id"`
+	TenantID         uuid.UUID  `json:"tenant_id"`
+	EmployeeID       uuid.UUID  `json:"employee_id"`
+	MaxPeriodsPerDay *int16     `json:"max_periods_per_day"`
+	Note             *string    `json:"note"`
+	UpdatedBy        *uuid.UUID `json:"updated_by"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
+}
+
+type TeacherUnavailablePeriod struct {
+	ID         uuid.UUID `json:"id"`
+	TenantID   uuid.UUID `json:"tenant_id"`
+	EmployeeID uuid.UUID `json:"employee_id"`
+	Weekday    int16     `json:"weekday"`
+	PeriodID   uuid.UUID `json:"period_id"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
 type Tenant struct {
 	ID             uuid.UUID  `json:"id"`
 	Slug           string     `json:"slug"`

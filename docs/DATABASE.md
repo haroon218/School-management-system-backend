@@ -192,7 +192,8 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 **timetables** — `section_id`, `academic_year_id`, `version int`, `status text CHECK(draft|published|archived)`, `effective_from date`, `published_at?`
 **timetable_slots** — `timetable_id`, `weekday smallint`, `period_id`, `subject_id?`, `employee_id?`, `room_id?`, `UQ(timetable_id, weekday, period_id)`. Conflict checks: an exclusion constraint or a service check on (`employee_id, weekday, period_id`) across published timetables
 **substitutions** — `date`, `timetable_slot_id`, `original_employee_id`, `substitute_employee_id`, `reason?`, `created_by`
-**teacher_constraints** — `employee_id`, `max_periods_per_day smallint?`, `unavailable jsonb?`
+**teacher_constraints** — `employee_id` (unique), `max_periods_per_day smallint?` (1–20), `note?` (D088)
+**teacher_unavailable_periods** — `employee_id`, `weekday`, `period_id` (→ periods, cascade), `UQ(employee_id, weekday, period_id)` (D088)
 
 ---
 

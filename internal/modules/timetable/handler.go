@@ -313,3 +313,53 @@ func (h *handler) myTimetable(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.MyTimetable(r.Context(), auth.MustPrincipal(r.Context()), id, date)
 	reply(w, r, http.StatusOK, out, err)
 }
+
+func (h *handler) teacherConstraints(w http.ResponseWriter, r *http.Request) {
+	branch, err := queryUUID(r, "branch_id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	year, err := queryUUID(r, "academic_year_id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.TeacherConstraints(r.Context(), auth.MustPrincipal(r.Context()), branch, year)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) setTeacherConstraint(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "Staff member")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req constraintRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	in := ConstraintInput{AcademicYearID: uuid.MustParse(req.AcademicYearID), MaxPeriodsPerDay: req.MaxPeriodsPerDay, Note: req.Note}
+	for _, u := range req.Unavailable {
+		in.Unavailable = append(in.Unavailable, struct {
+			Weekday  int16
+			PeriodID uuid.UUID
+		}{u.Weekday, uuid.MustParse(u.PeriodID)})
+	}
+	out, err := h.svc.SetTeacherConstraint(r.Context(), auth.MustPrincipal(r.Context()), id, in, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) generate(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "Section")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req generateRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	out, err := h.svc.Generate(r.Context(), auth.MustPrincipal(r.Context()), id, GenerateInput{Mode: req.Mode}, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}

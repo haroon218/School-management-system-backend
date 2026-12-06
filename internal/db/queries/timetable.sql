@@ -317,3 +317,67 @@ ORDER BY en.enrolled_on DESC LIMIT 1;
 SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
                JOIN tenant_memberships m ON m.tenant_id = g.tenant_id AND m.user_id = g.user_id AND m.status = 'active'
                WHERE sg.tenant_id = @tenant_id AND sg.student_id = @student_id AND g.user_id = @user_id)::bool;
+
+-- ── 5.12 Constraints and generation (D088) ──
+
+-- name: TtBusySlots :many
+-- Lessons in other sections' published timetables (open years) for these teachers or this room, with times.
+SELECT sl.employee_id, sl.room_id, sl.weekday,
+       to_char(p.start_time, 'HH24:MI')::text AS start_time, to_char(p.end_time, 'HH24:MI')::text AS end_time
+FROM timetable_slots sl
+JOIN timetables t ON t.id = sl.timetable_id AND t.status = 'published'
+JOIN academic_years y ON y.id = t.academic_year_id AND y.status <> 'closed'
+JOIN periods p ON p.id = sl.period_id
+WHERE sl.tenant_id = @tenant_id AND t.section_id <> @section_id
+  AND (sl.employee_id = ANY(@employee_ids::uuid[]) OR (sqlc.narg(room_id)::uuid IS NOT NULL AND sl.room_id = sqlc.narg(room_id)));
+
+-- name: TtConstraints :many
+SELECT employee_id, max_periods_per_day, note FROM teacher_constraints
+WHERE tenant_id = @tenant_id AND employee_id = ANY(@employee_ids::uuid[]);
+
+-- name: TtUnavailable :many
+SELECT u.employee_id, u.weekday, u.period_id, p.name AS period_name,
+       to_char(p.start_time, 'HH24:MI')::text AS start_time, to_char(p.end_time, 'HH24:MI')::text AS end_time
+FROM teacher_unavailable_periods u
+JOIN periods p ON p.id = u.period_id
+WHERE u.tenant_id = @tenant_id AND u.employee_id = ANY(@employee_ids::uuid[])
+ORDER BY u.weekday, p.start_time;
+
+-- name: TtUpsertConstraint :exec
+INSERT INTO teacher_constraints (id, tenant_id, employee_id, max_periods_per_day, note, updated_by)
+VALUES (@id, @tenant_id, @employee_id, @max_periods_per_day, @note, @updated_by)
+ON CONFLICT (employee_id) DO UPDATE
+SET max_periods_per_day = EXCLUDED.max_periods_per_day, note = EXCLUDED.note, updated_by = EXCLUDED.updated_by;
+
+-- name: TtDeleteUnavailable :exec
+-- Only the periods of one academic year's bell schedules (other years keep theirs).
+DELETE FROM teacher_unavailable_periods u
+WHERE u.tenant_id = @tenant_id AND u.employee_id = @employee_id AND u.period_id IN (
+    SELECT p.id FROM periods p JOIN bell_schedules b ON b.id = p.bell_schedule_id
+    WHERE b.academic_year_id = @academic_year_id);
+
+-- name: TtInsertUnavailable :exec
+INSERT INTO teacher_unavailable_periods (id, tenant_id, employee_id, weekday, period_id)
+SELECT unnest(@ids::uuid[]), @tenant_id, @employee_id, unnest(@weekdays::smallint[]), unnest(@period_ids::uuid[]);
+
+-- name: TtBranchEmployee :one
+SELECT id, full_name, branch_id FROM employees
+WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL AND status IN ('active', 'on_leave');
+
+-- name: TtSectionAssignments :many
+-- Who teaches each subject in a section: the primary teacher first.
+SELECT subject_id, employee_id FROM teacher_assignments
+WHERE tenant_id = @tenant_id AND section_id = @section_id
+ORDER BY role = 'primary' DESC, created_at;
+
+-- name: TtSectionRoom :one
+SELECT room_id FROM sections WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: TtYearLoad :many
+-- Lessons per teacher and weekday in a branch's published timetables for a year.
+SELECT sl.employee_id, sl.weekday, count(*)::int AS lessons
+FROM timetable_slots sl
+JOIN timetables t ON t.id = sl.timetable_id AND t.status = 'published'
+WHERE sl.tenant_id = @tenant_id AND t.branch_id = @branch_id AND t.academic_year_id = @academic_year_id
+  AND sl.employee_id IS NOT NULL
+GROUP BY sl.employee_id, sl.weekday;

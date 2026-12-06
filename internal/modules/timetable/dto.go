@@ -40,3 +40,19 @@ type substituteRequest struct {
 	SubstituteEmployeeID string  `json:"substitute_employee_id" validate:"required,uuid"`
 	Reason               *string `json:"reason" validate:"omitempty,max=200"`
 }
+
+// constraintRequest is PUT /timetable/teacher-constraints/{id} (5.12, D088).
+type constraintRequest struct {
+	AcademicYearID   string  `json:"academic_year_id" validate:"required,uuid"`
+	MaxPeriodsPerDay *int16  `json:"max_periods_per_day"`
+	Note             *string `json:"note"`
+	Unavailable      []struct {
+		Weekday  int16  `json:"weekday" validate:"min=0,max=6"`
+		PeriodID string `json:"period_id" validate:"required,uuid"`
+	} `json:"unavailable" validate:"max=140,dive"`
+}
+
+// generateRequest is POST /timetable/sections/{id}/generate.
+type generateRequest struct {
+	Mode string `json:"mode" validate:"omitempty,oneof=fill replace"`
+}

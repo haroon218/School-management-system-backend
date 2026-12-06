@@ -1510,9 +1510,13 @@ type Querier interface {
 	TtAbsentStaff(ctx context.Context, arg TtAbsentStaffParams) ([]TtAbsentStaffRow, error)
 	TtActiveEmployees(ctx context.Context, arg TtActiveEmployeesParams) ([]TtActiveEmployeesRow, error)
 	TtArchivePublished(ctx context.Context, arg TtArchivePublishedParams) error
+	TtBranchEmployee(ctx context.Context, arg TtBranchEmployeeParams) (TtBranchEmployeeRow, error)
 	TtBranchRooms(ctx context.Context, arg TtBranchRoomsParams) ([]uuid.UUID, error)
 	// Active staff of a branch who teach (an assignment in an open year or a timetable slot), with their subjects.
 	TtBranchTeachers(ctx context.Context, arg TtBranchTeachersParams) ([]TtBranchTeachersRow, error)
+	// ── 5.12 Constraints and generation (D088) ──
+	// Lessons in other sections' published timetables (open years) for these teachers or this room, with times.
+	TtBusySlots(ctx context.Context, arg TtBusySlotsParams) ([]TtBusySlotsRow, error)
 	// ── Families ──
 	// The section a guardian's child is in now (latest active enrolment with a section); no rows when the caller isn't
 	// an active guardian of the student.
@@ -1520,11 +1524,14 @@ type Querier interface {
 	// Slots of a timetable that clash with another section's published timetable (open years only): the same
 	// teacher or room on the same weekday in overlapping times.
 	TtConflicts(ctx context.Context, arg TtConflictsParams) ([]TtConflictsRow, error)
+	TtConstraints(ctx context.Context, arg TtConstraintsParams) ([]TtConstraintsRow, error)
 	TtDeletePeriods(ctx context.Context, arg TtDeletePeriodsParams) error
 	TtDeleteSchedule(ctx context.Context, arg TtDeleteScheduleParams) error
 	TtDeleteSlots(ctx context.Context, arg TtDeleteSlotsParams) error
 	TtDeleteSubstitution(ctx context.Context, arg TtDeleteSubstitutionParams) error
 	TtDeleteTimetable(ctx context.Context, arg TtDeleteTimetableParams) error
+	// Only the periods of one academic year's bell schedules (other years keep theirs).
+	TtDeleteUnavailable(ctx context.Context, arg TtDeleteUnavailableParams) error
 	// Slots of the timetables in effect on a date (per section: the newest published or archived version whose
 	// effective_from <= date), filtered by teacher, room, branch and weekday.
 	TtEffectiveSlots(ctx context.Context, arg TtEffectiveSlotsParams) ([]TtEffectiveSlotsRow, error)
@@ -1537,6 +1544,7 @@ type Querier interface {
 	TtInsertSlots(ctx context.Context, arg TtInsertSlotsParams) error
 	TtInsertSubstitution(ctx context.Context, arg TtInsertSubstitutionParams) error
 	TtInsertTimetable(ctx context.Context, arg TtInsertTimetableParams) (int32, error)
+	TtInsertUnavailable(ctx context.Context, arg TtInsertUnavailableParams) error
 	TtLookupAssignments(ctx context.Context, arg TtLookupAssignmentsParams) ([]TtLookupAssignmentsRow, error)
 	TtLookupRooms(ctx context.Context, arg TtLookupRoomsParams) ([]TtLookupRoomsRow, error)
 	TtLookupSections(ctx context.Context, arg TtLookupSectionsParams) ([]TtLookupSectionsRow, error)
@@ -1551,6 +1559,9 @@ type Querier interface {
 	TtScheduleWeekdaysUsed(ctx context.Context, arg TtScheduleWeekdaysUsedParams) ([]int16, error)
 	TtSchedules(ctx context.Context, arg TtSchedulesParams) ([]TtSchedulesRow, error)
 	TtSection(ctx context.Context, arg TtSectionParams) (TtSectionRow, error)
+	// Who teaches each subject in a section: the primary teacher first.
+	TtSectionAssignments(ctx context.Context, arg TtSectionAssignmentsParams) ([]TtSectionAssignmentsRow, error)
+	TtSectionRoom(ctx context.Context, arg TtSectionRoomParams) (*uuid.UUID, error)
 	TtSlotOwner(ctx context.Context, arg TtSlotOwnerParams) (TtSlotOwnerRow, error)
 	TtSlots(ctx context.Context, arg TtSlotsParams) ([]TtSlotsRow, error)
 	TtSlotsByIDs(ctx context.Context, arg TtSlotsByIDsParams) ([]TtSlotsByIDsRow, error)
@@ -1561,11 +1572,15 @@ type Querier interface {
 	TtTimetableInEffect(ctx context.Context, arg TtTimetableInEffectParams) (uuid.UUID, error)
 	TtTimetables(ctx context.Context, arg TtTimetablesParams) ([]TtTimetablesRow, error)
 	TtTouchTimetable(ctx context.Context, arg TtTouchTimetableParams) error
+	TtUnavailable(ctx context.Context, arg TtUnavailableParams) ([]TtUnavailableRow, error)
 	TtUpdateSchedule(ctx context.Context, arg TtUpdateScheduleParams) error
+	TtUpsertConstraint(ctx context.Context, arg TtUpsertConstraintParams) error
 	TtUpsertPeriods(ctx context.Context, arg TtUpsertPeriodsParams) error
 	// M09 timetable. Times travel as 'HH:MM' text. The three slot queries (TtSlots, TtEffectiveSlots,
 	// TtSlotsByIDs) return identical columns so the service converts their rows to one type.
 	TtYear(ctx context.Context, arg TtYearParams) (TtYearRow, error)
+	// Lessons per teacher and weekday in a branch's published timetables for a year.
+	TtYearLoad(ctx context.Context, arg TtYearLoadParams) ([]TtYearLoadRow, error)
 	UpdateAcademicYear(ctx context.Context, arg UpdateAcademicYearParams) error
 	UpdateBranch(ctx context.Context, arg UpdateBranchParams) error
 	UpdateBuilding(ctx context.Context, arg UpdateBuildingParams) error
