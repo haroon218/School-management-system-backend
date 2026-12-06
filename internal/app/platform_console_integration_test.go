@@ -4,6 +4,7 @@ package app
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -116,8 +117,24 @@ func TestPlatformConsole(t *testing.T) {
 		t.Fatalf("suspended: %+v", d)
 	}
 	expect(t, api.do("POST", "/platform/tenants/"+idB.String()+"/status", admin, map[string]string{"status": "past_due"}, nil), http.StatusUnprocessableEntity, "suspended → past_due")
-	// A suspended school can't sign in or refresh (5.6); reactivating lets it back in.
-	expect(t, api.do("POST", "/auth/login", "", map[string]string{"login": "b@console.test", "password": "correct-horse-1"}, nil), http.StatusForbidden, "suspended login")
+	// A suspended school is read-only (D082): it signs in and reads, but writes are refused.
+	var login struct {
+		AccessToken string `json:"access_token"`
+	}
+	expect(t, api.do("POST", "/auth/login", "", map[string]string{"login": "b@console.test", "password": "correct-horse-1"}, &login), http.StatusOK, "suspended login")
+	var me struct{ Tenant struct{ Status string } }
+	expect(t, api.do("GET", "/me", login.AccessToken, nil, &me), http.StatusOK, "suspended reads")
+	if me.Tenant.Status != "suspended" {
+		t.Fatalf("me: %+v", me)
+	}
+	rec := api.do("POST", "/branches", login.AccessToken, map[string]any{"name": "Annex", "code": "ANX"}, nil)
+	expect(t, rec, http.StatusForbidden, "suspended write")
+	if !strings.Contains(rec.Body.String(), "tenant_read_only") {
+		t.Fatalf("read-only code: %s", rec.Body)
+	}
+	// Cancelled schools can't sign in at all.
+	expect(t, api.do("POST", "/platform/tenants/"+idB.String()+"/status", admin, map[string]string{"status": "cancelled", "reason": "Left"}, nil), http.StatusOK, "cancel B")
+	expect(t, api.do("POST", "/auth/login", "", map[string]string{"login": "b@console.test", "password": "correct-horse-1"}, nil), http.StatusForbidden, "cancelled login")
 	expect(t, api.do("POST", "/platform/tenants/"+idB.String()+"/status", admin, map[string]string{"status": "active"}, nil), http.StatusOK, "reactivate")
 	expect(t, api.do("POST", "/auth/login", "", map[string]string{"login": "b@console.test", "password": "correct-horse-1"}, nil), http.StatusOK, "login after reactivation")
 	expect(t, api.do("POST", "/platform/tenants/"+idB.String()+"/status", admin, map[string]string{"status": "suspended", "reason": "Abuse report"}, nil), http.StatusOK, "suspend again")

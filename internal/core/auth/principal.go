@@ -17,6 +17,8 @@ type Principal struct {
 	UserType     string      // staff|guardian|student|owner
 	BranchIDs    []uuid.UUID // empty = all branches of the tenant
 	Perms        rbac.Set
+	// ReadOnly: the school is suspended, so the session may read but not write (D082).
+	ReadOnly bool
 }
 
 // Can reports whether the principal holds permission p.

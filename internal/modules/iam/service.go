@@ -213,7 +213,11 @@ func (s *Service) principal(ctx context.Context, userID uuid.UUID, tenantID *uui
 		} else if err != nil {
 			return err
 		}
-		if t.Status != "trial" && t.Status != "active" && t.Status != "past_due" {
+		switch t.Status {
+		case "trial", "active", "past_due":
+		case "suspended":
+			p.ReadOnly = true // read-only, never locked out (M00, D082)
+		default:
 			return errTenantInactive
 		}
 		mb, err := q.GetActiveMembership(ctx, sqlc.GetActiveMembershipParams{TenantID: *tenantID, UserID: userID})

@@ -25,6 +25,7 @@ type Claims struct {
 	UserType     string   `json:"typ,omitempty"`
 	Perms        string   `json:"perm,omitempty"` // base64 bitset, see rbac.Set
 	BranchIDs    []string `json:"br,omitempty"`
+	ReadOnly     bool     `json:"ro,omitempty"`
 }
 
 // TokenManager issues and verifies EdDSA access tokens.
@@ -68,6 +69,7 @@ func (m *TokenManager) Issue(p *Principal, now time.Time) (string, time.Time, er
 		},
 		UserType: p.UserType,
 		Perms:    p.Perms.Encode(),
+		ReadOnly: p.ReadOnly,
 	}
 	if p.TenantID != uuid.Nil {
 		c.TenantID = p.TenantID.String()
@@ -107,7 +109,7 @@ func (c Claims) principal() (*Principal, error) {
 	if err != nil {
 		return nil, bad
 	}
-	p := &Principal{UserID: uid, UserType: c.UserType}
+	p := &Principal{UserID: uid, UserType: c.UserType, ReadOnly: c.ReadOnly}
 	if c.TenantID != "" {
 		if p.TenantID, err = uuid.Parse(c.TenantID); err != nil {
 			return nil, bad

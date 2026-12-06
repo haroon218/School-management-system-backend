@@ -68,7 +68,7 @@ Web clients receive the refresh token as an `HttpOnly; Secure; SameSite=Strict` 
 Token body: `{access_token, token_type: "Bearer", expires_in, refresh_token?}`.
 
 Public sign-up: `POST /public/signup` → `201 {…tokens, tenant:{id,slug,name}}`; `GET /public/slug-available?slug=` → `{slug, available, reason?: invalid|reserved|taken}`.
-Auth error codes: `invalid_credentials`, `account_locked` (401), `account_disabled`, `no_membership`, `tenant_inactive` (403), `missing_refresh_token`, `invalid_refresh_token` (401), `invalid_reset_token` (422), `slug_taken`, `slug_reserved`, `email_taken`, `phone_taken` (409), `rate_limited` (429).
+Auth error codes: `invalid_credentials`, `account_locked` (401), `account_disabled`, `no_membership`, `tenant_inactive` (403; cancelled school), `tenant_read_only` (403 on writes while the school is suspended, D082), `missing_refresh_token`, `invalid_refresh_token` (401), `invalid_reset_token` (422), `slug_taken`, `slug_reserved`, `email_taken`, `phone_taken` (409), `rate_limited` (429).
 `/me` and `/auth/switch-tenant` need a token but no permission (they act only on the caller).
 
 ## Long-running operations

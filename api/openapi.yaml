@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.60.0
+  version: 0.61.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -164,7 +164,7 @@ paths:
     post:
       tags: [platform]
       summary: Move a school through its lifecycle (platform.tenant.manage)
-      description: "Allowed moves: trial → active/past_due/suspended/cancelled; active → past_due/suspended/cancelled; past_due → active/suspended/cancelled; suspended → active/cancelled; cancelled → active. A reason is required to suspend or cancel. The subscription status follows (trialing/active/past_due/cancelled; unchanged on suspend). Recorded in the history and the school's audit log. Suspended and cancelled schools can't sign in or refresh (403 tenant_inactive); access tokens already issued run out within their lifetime. An hourly job moves trials whose trial_ends_at has passed to past_due (reason \"Trial ended\", changed_by null)."
+      description: "Allowed moves: trial → active/past_due/suspended/cancelled; active → past_due/suspended/cancelled; past_due → active/suspended/cancelled; suspended → active/cancelled; cancelled → active. A reason is required to suspend or cancel. The subscription status follows (trialing/active/past_due/cancelled; unchanged on suspend). Recorded in the history and the school's audit log. Suspended schools become read-only (writes get 403 tenant_read_only, except /auth/* and /notifications*); cancelled schools can't sign in or refresh (403 tenant_inactive). Both apply from the school's next sign-in or token refresh (≤ access-token lifetime). An hourly job moves trials whose trial_ends_at has passed to past_due (reason \"Trial ended\", changed_by null)."
       parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
       requestBody:
         required: true
@@ -8480,7 +8480,7 @@ components:
                 locale: { type: string }
                 timezone: { type: string }
                 brand_hue: { type: [integer, "null"], minimum: 0, maximum: 360 }
-                status: { type: string, enum: [trial, active, past_due], description: "Suspended and cancelled schools can't sign in (403 tenant_inactive)" }
+                status: { type: string, enum: [trial, active, past_due, suspended], description: "suspended = read-only: reads work, writes get 403 tenant_read_only (D082). Cancelled schools can't sign in (403 tenant_inactive)" }
                 trial_ends_at: { type: [string, "null"], format: date-time, description: "When the trial ends (ended); trials past it move to past_due within the hour" }
         tenants: { type: array, items: { $ref: "#/components/schemas/TenantRef" } }
         permissions: { type: array, items: { type: string } }
