@@ -2038,6 +2038,26 @@ type PlatformAdmin struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type PlatformAnnouncement struct {
+	ID         uuid.UUID  `json:"id"`
+	Title      string     `json:"title"`
+	Body       string     `json:"body"`
+	Tone       string     `json:"tone"`
+	Audience   string     `json:"audience"`
+	StartsAt   time.Time  `json:"starts_at"`
+	EndsAt     *time.Time `json:"ends_at"`
+	CreatedBy  *uuid.UUID `json:"created_by"`
+	ArchivedAt *time.Time `json:"archived_at"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
+type PlatformAnnouncementDismissal struct {
+	AnnouncementID uuid.UUID `json:"announcement_id"`
+	UserID         uuid.UUID `json:"user_id"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
 type PlatformSubscription struct {
 	TenantID           uuid.UUID   `json:"tenant_id"`
 	PlanID             uuid.UUID   `json:"plan_id"`

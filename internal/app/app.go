@@ -247,8 +247,9 @@ func NewRouter(d deps.Deps, mods []Module) http.Handler {
 		// Authenticated routes.
 		api.Group(func(priv chi.Router) {
 			priv.Use(d.Tokens.Authenticate(httpx.Error))
-			// Suspended schools are read-only (D082): sign out, switch school and mark notifications read still work.
-			priv.Use(auth.ReadOnlyGuard(httpx.Error, "/api/v1/auth/", "/api/v1/notifications"))
+			// Suspended schools are read-only (D082): sign out, switch school, mark notifications read and dismiss
+			// platform announcements still work.
+			priv.Use(auth.ReadOnlyGuard(httpx.Error, "/api/v1/auth/", "/api/v1/notifications", "/api/v1/platform-announcements"))
 			for _, m := range mods {
 				m.Routes(priv)
 			}

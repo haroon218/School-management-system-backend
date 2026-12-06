@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.64.0
+  version: 0.65.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -197,6 +197,53 @@ paths:
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }  # no_change
         "422": { $ref: "#/components/responses/Problem" }  # invalid_transition, or reason missing
+  /api/v1/platform/announcements:
+    get:
+      tags: [platform]
+      summary: Every platform announcement, newest start first (platform.announcement.manage)
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/PlatformAnnouncement" } } } } } } }
+    post:
+      tags: [platform]
+      summary: Post an announcement to every school (platform.announcement.manage)
+      description: "D085. Shown to school staff from starts_at until ends_at or archive."
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformAnnouncementInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PlatformAnnouncement" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/platform/announcements/{id}:
+    put:
+      tags: [platform]
+      summary: Edit an announcement that isn't archived (platform.announcement.manage)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformAnnouncementInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PlatformAnnouncement" } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/platform/announcements/{id}/archive:
+    post:
+      tags: [platform]
+      summary: Take an announcement down for good (platform.announcement.manage)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PlatformAnnouncement" } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/platform-announcements:
+    get:
+      tags: [platform]
+      summary: Live platform announcements for the signed-in user (any session)
+      description: "Critical first, then newest. Staff and owners only (admins-audience ones need owner or school.subscription.view); families and the console get an empty list. Dismissed ones are left out."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, title: { type: string }, body: { type: string }, tone: { type: string, enum: [info, warning, critical] }, starts_at: { type: string, format: date-time }, ends_at: { type: [string, "null"], format: date-time }, dismissible: { type: boolean, description: "false for critical" } } } } } } } } }
+  /api/v1/platform-announcements/{id}/dismiss:
+    post:
+      tags: [platform]
+      summary: Hide an announcement for the signed-in user (allowed for read-only schools)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: Dismissed (idempotent) }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { description: "not_dismissible for critical announcements", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /api/v1/platform/tenants/{id}/modules/{code}:
     put:
       tags: [platform]
@@ -5208,6 +5255,8 @@ components:
       properties:
         amount_minor: { type: integer, format: int64 }
         currency: { type: string }
+    PlatformAnnouncement: { type: object, properties: { id: { type: string, format: uuid }, title: { type: string }, body: { type: string }, tone: { type: string, enum: [info, warning, critical] }, audience: { type: string, enum: [staff, admins] }, starts_at: { type: string, format: date-time }, ends_at: { type: [string, "null"], format: date-time }, state: { type: string, enum: [scheduled, live, ended, archived] }, created_by: { type: [string, "null"] }, created_at: { type: string, format: date-time }, dismissals: { type: integer, description: "Users who dismissed it" } } }
+    PlatformAnnouncementInput: { type: object, required: [title, body, tone, audience], properties: { title: { type: string, maxLength: 120 }, body: { type: string, maxLength: 2000 }, tone: { type: string, enum: [info, warning, critical] }, audience: { type: string, enum: [staff, admins], description: "staff = every staff member and owner; admins = owners and holders of school.subscription.view" }, starts_at: { type: [string, "null"], format: date-time, description: "null = now" }, ends_at: { type: [string, "null"], format: date-time } } }
     PlatformModuleState: { type: object, properties: { code: { type: string }, name: { type: string }, core: { type: boolean }, in_plan: { type: boolean }, enabled: { type: boolean }, override: { type: [object, "null"], properties: { enabled: { type: boolean }, reason: { type: [string, "null"] }, set_by: { type: [string, "null"] }, updated_at: { type: string, format: date-time } } } } }
     PlatformTenant: { type: object, properties: { id: { type: string, format: uuid }, slug: { type: string }, name: { type: string }, status: { type: string, enum: [trial, active, past_due, suspended, cancelled, purged] }, country: { type: string }, currency: { type: string }, plan: { type: object, properties: { code: { type: string }, name: { type: string } } }, billing_cycle: { type: string, enum: [monthly, yearly] }, subscription_status: { type: string }, current_period_end: { type: string, format: date, nullable: true }, trial_ends_at: { type: string, format: date-time, nullable: true }, mrr: { $ref: "#/components/schemas/PlatformMoney" }, usage: { type: object, properties: { students: { type: integer }, staff: { type: integer }, branches: { type: integer }, users: { type: integer } } }, last_active_at: { type: string, format: date-time, nullable: true, description: "Newest sign-in of anyone in the school" }, created_at: { type: string, format: date-time } } }
     Borrower:

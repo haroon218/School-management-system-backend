@@ -95,3 +95,71 @@ func (h *handler) setModule(w http.ResponseWriter, r *http.Request) {
 	t, err := h.svc.SetModule(r.Context(), auth.MustPrincipal(r.Context()), id, chi.URLParam(r, "code"), req, audit.MetaFrom(r))
 	reply(w, r, t, err)
 }
+
+func annID(r *http.Request) (uuid.UUID, error) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		return uuid.Nil, apperr.NotFound("announcement")
+	}
+	return id, nil
+}
+
+func (h *handler) announcements(w http.ResponseWriter, r *http.Request) {
+	a, err := h.svc.Announcements(r.Context())
+	reply(w, r, a, err)
+}
+
+func (h *handler) createAnnouncement(w http.ResponseWriter, r *http.Request) {
+	var req AnnouncementRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	a, err := h.svc.CreateAnnouncement(r.Context(), auth.MustPrincipal(r.Context()), req)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, a)
+}
+
+func (h *handler) updateAnnouncement(w http.ResponseWriter, r *http.Request) {
+	id, err := annID(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req AnnouncementRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	a, err := h.svc.UpdateAnnouncement(r.Context(), id, req)
+	reply(w, r, a, err)
+}
+
+func (h *handler) archiveAnnouncement(w http.ResponseWriter, r *http.Request) {
+	id, err := annID(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	a, err := h.svc.ArchiveAnnouncement(r.Context(), id)
+	reply(w, r, a, err)
+}
+
+func (h *handler) notices(w http.ResponseWriter, r *http.Request) {
+	n, err := h.svc.Notices(r.Context(), auth.MustPrincipal(r.Context()))
+	reply(w, r, n, err)
+}
+
+func (h *handler) dismissNotice(w http.ResponseWriter, r *http.Request) {
+	id, err := annID(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	if err := h.svc.DismissNotice(r.Context(), auth.MustPrincipal(r.Context()), id); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

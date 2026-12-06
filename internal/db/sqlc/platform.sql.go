@@ -13,6 +13,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const archivePlatformAnnouncement = `-- name: ArchivePlatformAnnouncement :execrows
+UPDATE platform_announcements SET archived_at = $1 WHERE id = $2 AND archived_at IS NULL
+`
+
+type ArchivePlatformAnnouncementParams struct {
+	At *time.Time `json:"at"`
+	ID uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) ArchivePlatformAnnouncement(ctx context.Context, arg ArchivePlatformAnnouncementParams) (int64, error) {
+	result, err := q.db.Exec(ctx, archivePlatformAnnouncement, arg.At, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteTenantFeature = `-- name: DeleteTenantFeature :execrows
 DELETE FROM tenant_features WHERE tenant_id = $1 AND module = $2
 `
@@ -28,6 +45,21 @@ func (q *Queries) DeleteTenantFeature(ctx context.Context, arg DeleteTenantFeatu
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const dismissPlatformAnnouncement = `-- name: DismissPlatformAnnouncement :exec
+INSERT INTO platform_announcement_dismissals (announcement_id, user_id) VALUES ($1, $2)
+ON CONFLICT DO NOTHING
+`
+
+type DismissPlatformAnnouncementParams struct {
+	AnnouncementID uuid.UUID `json:"announcement_id"`
+	UserID         uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) DismissPlatformAnnouncement(ctx context.Context, arg DismissPlatformAnnouncementParams) error {
+	_, err := q.db.Exec(ctx, dismissPlatformAnnouncement, arg.AnnouncementID, arg.UserID)
+	return err
 }
 
 const getPlanByCode = `-- name: GetPlanByCode :one
@@ -53,6 +85,36 @@ func (q *Queries) GetPlanByCode(ctx context.Context, code string) (GetPlanByCode
 		&i.Limits,
 	)
 	return i, err
+}
+
+const insertPlatformAnnouncement = `-- name: InsertPlatformAnnouncement :exec
+INSERT INTO platform_announcements (id, title, body, tone, audience, starts_at, ends_at, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type InsertPlatformAnnouncementParams struct {
+	ID        uuid.UUID  `json:"id"`
+	Title     string     `json:"title"`
+	Body      string     `json:"body"`
+	Tone      string     `json:"tone"`
+	Audience  string     `json:"audience"`
+	StartsAt  time.Time  `json:"starts_at"`
+	EndsAt    *time.Time `json:"ends_at"`
+	CreatedBy *uuid.UUID `json:"created_by"`
+}
+
+func (q *Queries) InsertPlatformAnnouncement(ctx context.Context, arg InsertPlatformAnnouncementParams) error {
+	_, err := q.db.Exec(ctx, insertPlatformAnnouncement,
+		arg.ID,
+		arg.Title,
+		arg.Body,
+		arg.Tone,
+		arg.Audience,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.CreatedBy,
+	)
+	return err
 }
 
 const insertSubscription = `-- name: InsertSubscription :exec
@@ -137,6 +199,130 @@ func (q *Queries) InsertTenantStatusEvent(ctx context.Context, arg InsertTenantS
 		arg.ChangedBy,
 	)
 	return err
+}
+
+const livePlatformAnnouncements = `-- name: LivePlatformAnnouncements :many
+SELECT a.id, a.title, a.body, a.tone, a.audience, a.starts_at, a.ends_at
+FROM platform_announcements a
+WHERE a.archived_at IS NULL
+  AND a.starts_at <= $1::timestamptz
+  AND (a.ends_at IS NULL OR a.ends_at > $1::timestamptz)
+  AND a.audience = ANY($2::text[])
+  AND NOT EXISTS (SELECT 1 FROM platform_announcement_dismissals d WHERE d.announcement_id = a.id AND d.user_id = $3)
+ORDER BY (a.tone = 'critical') DESC, a.starts_at DESC, a.id DESC
+`
+
+type LivePlatformAnnouncementsParams struct {
+	Now       time.Time `json:"now"`
+	Audiences []string  `json:"audiences"`
+	UserID    uuid.UUID `json:"user_id"`
+}
+
+type LivePlatformAnnouncementsRow struct {
+	ID       uuid.UUID  `json:"id"`
+	Title    string     `json:"title"`
+	Body     string     `json:"body"`
+	Tone     string     `json:"tone"`
+	Audience string     `json:"audience"`
+	StartsAt time.Time  `json:"starts_at"`
+	EndsAt   *time.Time `json:"ends_at"`
+}
+
+// Live announcements for one user, critical first, then newest.
+func (q *Queries) LivePlatformAnnouncements(ctx context.Context, arg LivePlatformAnnouncementsParams) ([]LivePlatformAnnouncementsRow, error) {
+	rows, err := q.db.Query(ctx, livePlatformAnnouncements, arg.Now, arg.Audiences, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LivePlatformAnnouncementsRow{}
+	for rows.Next() {
+		var i LivePlatformAnnouncementsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Body,
+			&i.Tone,
+			&i.Audience,
+			&i.StartsAt,
+			&i.EndsAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const platformAnnouncementTone = `-- name: PlatformAnnouncementTone :one
+SELECT tone FROM platform_announcements WHERE id = $1 AND archived_at IS NULL
+`
+
+func (q *Queries) PlatformAnnouncementTone(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, platformAnnouncementTone, id)
+	var tone string
+	err := row.Scan(&tone)
+	return tone, err
+}
+
+const platformAnnouncements = `-- name: PlatformAnnouncements :many
+
+SELECT a.id, a.title, a.body, a.tone, a.audience, a.starts_at, a.ends_at, a.archived_at, a.created_at,
+       u.full_name AS created_by_name,
+       (SELECT count(*) FROM platform_announcement_dismissals d WHERE d.announcement_id = a.id) AS dismissals
+FROM platform_announcements a
+LEFT JOIN users u ON u.id = a.created_by
+ORDER BY a.starts_at DESC, a.id DESC
+`
+
+type PlatformAnnouncementsRow struct {
+	ID            uuid.UUID  `json:"id"`
+	Title         string     `json:"title"`
+	Body          string     `json:"body"`
+	Tone          string     `json:"tone"`
+	Audience      string     `json:"audience"`
+	StartsAt      time.Time  `json:"starts_at"`
+	EndsAt        *time.Time `json:"ends_at"`
+	ArchivedAt    *time.Time `json:"archived_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	CreatedByName *string    `json:"created_by_name"`
+	Dismissals    int64      `json:"dismissals"`
+}
+
+// 5.9 Platform announcements (D085) ───────────────────────────────────────────────────────────────────
+func (q *Queries) PlatformAnnouncements(ctx context.Context) ([]PlatformAnnouncementsRow, error) {
+	rows, err := q.db.Query(ctx, platformAnnouncements)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlatformAnnouncementsRow{}
+	for rows.Next() {
+		var i PlatformAnnouncementsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Body,
+			&i.Tone,
+			&i.Audience,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.ArchivedAt,
+			&i.CreatedAt,
+			&i.CreatedByName,
+			&i.Dismissals,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const platformEventsSince = `-- name: PlatformEventsSince :many
@@ -562,6 +748,38 @@ func (q *Queries) TenantPlanFeatures(ctx context.Context, id uuid.UUID) ([]strin
 	var features []string
 	err := row.Scan(&features)
 	return features, err
+}
+
+const updatePlatformAnnouncement = `-- name: UpdatePlatformAnnouncement :execrows
+UPDATE platform_announcements
+SET title = $1, body = $2, tone = $3, audience = $4, starts_at = $5, ends_at = $6
+WHERE id = $7 AND archived_at IS NULL
+`
+
+type UpdatePlatformAnnouncementParams struct {
+	Title    string     `json:"title"`
+	Body     string     `json:"body"`
+	Tone     string     `json:"tone"`
+	Audience string     `json:"audience"`
+	StartsAt time.Time  `json:"starts_at"`
+	EndsAt   *time.Time `json:"ends_at"`
+	ID       uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) UpdatePlatformAnnouncement(ctx context.Context, arg UpdatePlatformAnnouncementParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updatePlatformAnnouncement,
+		arg.Title,
+		arg.Body,
+		arg.Tone,
+		arg.Audience,
+		arg.StartsAt,
+		arg.EndsAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertTenantFeature = `-- name: UpsertTenantFeature :exec

@@ -38,4 +38,12 @@ func (m *Module) Routes(r chi.Router) {
 	r.With(auth.Require(httpx.Error, "platform.tenant.manage")).Post("/platform/tenants/{id}/status", m.h.changeStatus)
 	r.With(auth.Require(httpx.Error, "platform.plan.manage")).Put("/platform/tenants/{id}/plan", m.h.changePlan)
 	r.With(auth.Require(httpx.Error, "platform.plan.manage")).Put("/platform/tenants/{id}/modules/{code}", m.h.setModule)
+	ann := auth.Require(httpx.Error, "platform.announcement.manage")
+	r.With(ann).Get("/platform/announcements", m.h.announcements)
+	r.With(ann).Post("/platform/announcements", m.h.createAnnouncement)
+	r.With(ann).Put("/platform/announcements/{id}", m.h.updateAnnouncement)
+	r.With(ann).Post("/platform/announcements/{id}/archive", m.h.archiveAnnouncement)
+	// School side: any signed-in session; the audience decides who sees what (families see none).
+	r.Get("/platform-announcements", m.h.notices)
+	r.Post("/platform-announcements/{id}/dismiss", m.h.dismissNotice)
 }

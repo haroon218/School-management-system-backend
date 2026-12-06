@@ -169,6 +169,7 @@ type Querier interface {
 	AggList(ctx context.Context, arg AggListParams) ([]AggListRow, error)
 	AggSetState(ctx context.Context, arg AggSetStateParams) error
 	AggUpdate(ctx context.Context, arg AggUpdateParams) error
+	ArchivePlatformAnnouncement(ctx context.Context, arg ArchivePlatformAnnouncementParams) (int64, error)
 	ArchiveStudent(ctx context.Context, arg ArchiveStudentParams) error
 	AsCategories(ctx context.Context, tenantID uuid.UUID) ([]string, error)
 	// Straight-line assets at the caller's branches, locked, with what has been charged so far.
@@ -391,6 +392,7 @@ type Querier interface {
 	DeleteTerms(ctx context.Context, arg DeleteTermsParams) error
 	DeleteWeeklyOffs(ctx context.Context, arg DeleteWeeklyOffsParams) error
 	DiscountTypeInUse(ctx context.Context, arg DiscountTypeInUseParams) (bool, error)
+	DismissPlatformAnnouncement(ctx context.Context, arg DismissPlatformAnnouncementParams) error
 	DocCreateTemplate(ctx context.Context, arg DocCreateTemplateParams) (DocumentTemplate, error)
 	DocDeleteTemplate(ctx context.Context, arg DocDeleteTemplateParams) (int64, error)
 	// School and branch details printed on a certificate.
@@ -769,6 +771,7 @@ type Querier interface {
 	InsertNumberSequence(ctx context.Context, arg InsertNumberSequenceParams) error
 	InsertPayment(ctx context.Context, arg InsertPaymentParams) error
 	InsertPaymentAllocation(ctx context.Context, arg InsertPaymentAllocationParams) error
+	InsertPlatformAnnouncement(ctx context.Context, arg InsertPlatformAnnouncementParams) error
 	// ── Refresh tokens ───────────────────────────────────────────────────────
 	InsertRefreshToken(ctx context.Context, arg InsertRefreshTokenParams) error
 	InsertRole(ctx context.Context, arg InsertRoleParams) error
@@ -1007,6 +1010,8 @@ type Querier interface {
 	ListYearSections(ctx context.Context, arg ListYearSectionsParams) ([]ListYearSectionsRow, error)
 	// ── Invoices ───────────────────────────────────────────────────────────
 	LiveInvoiceExists(ctx context.Context, arg LiveInvoiceExistsParams) (bool, error)
+	// Live announcements for one user, critical first, then newest.
+	LivePlatformAnnouncements(ctx context.Context, arg LivePlatformAnnouncementsParams) ([]LivePlatformAnnouncementsRow, error)
 	LnAttempt(ctx context.Context, arg LnAttemptParams) (QuizAttempt, error)
 	LnAttempts(ctx context.Context, arg LnAttemptsParams) ([]QuizAttempt, error)
 	// The subject's name when it is taught in the class that year.
@@ -1173,6 +1178,9 @@ type Querier interface {
 	// An employee's payslips from paid or locked runs in [from, to], with the tax withheld on each.
 	PlTaxMonths(ctx context.Context, arg PlTaxMonthsParams) ([]PlTaxMonthsRow, error)
 	PlTaxSlabs(ctx context.Context, arg PlTaxSlabsParams) ([]TaxSlab, error)
+	PlatformAnnouncementTone(ctx context.Context, id uuid.UUID) (string, error)
+	// 5.9 Platform announcements (D085) ───────────────────────────────────────────────────────────────────
+	PlatformAnnouncements(ctx context.Context) ([]PlatformAnnouncementsRow, error)
 	PlatformEventsSince(ctx context.Context, since time.Time) ([]PlatformEventsSinceRow, error)
 	// Trials whose trial period is over (5.6 expiry job).
 	PlatformExpiredTrials(ctx context.Context, now time.Time) ([]uuid.UUID, error)
@@ -1551,6 +1559,7 @@ type Querier interface {
 	UpdateInstallmentPlan(ctx context.Context, arg UpdateInstallmentPlanParams) error
 	UpdateMembershipStatus(ctx context.Context, arg UpdateMembershipStatusParams) (int64, error)
 	UpdateNumberSequence(ctx context.Context, arg UpdateNumberSequenceParams) error
+	UpdatePlatformAnnouncement(ctx context.Context, arg UpdatePlatformAnnouncementParams) (int64, error)
 	UpdateRole(ctx context.Context, arg UpdateRoleParams) error
 	UpdateRoom(ctx context.Context, arg UpdateRoomParams) error
 	UpdateSchoolProfile(ctx context.Context, arg UpdateSchoolProfileParams) error

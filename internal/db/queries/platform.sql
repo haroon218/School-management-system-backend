@@ -108,3 +108,43 @@ SET enabled = EXCLUDED.enabled, reason = EXCLUDED.reason, set_by = EXCLUDED.set_
 
 -- name: DeleteTenantFeature :execrows
 DELETE FROM tenant_features WHERE tenant_id = @tenant_id AND module = @module;
+
+-- 5.9 Platform announcements (D085) ───────────────────────────────────────────────────────────────────
+
+-- name: PlatformAnnouncements :many
+SELECT a.id, a.title, a.body, a.tone, a.audience, a.starts_at, a.ends_at, a.archived_at, a.created_at,
+       u.full_name AS created_by_name,
+       (SELECT count(*) FROM platform_announcement_dismissals d WHERE d.announcement_id = a.id) AS dismissals
+FROM platform_announcements a
+LEFT JOIN users u ON u.id = a.created_by
+ORDER BY a.starts_at DESC, a.id DESC;
+
+-- name: InsertPlatformAnnouncement :exec
+INSERT INTO platform_announcements (id, title, body, tone, audience, starts_at, ends_at, created_by)
+VALUES (@id, @title, @body, @tone, @audience, @starts_at, @ends_at, @created_by);
+
+-- name: UpdatePlatformAnnouncement :execrows
+UPDATE platform_announcements
+SET title = @title, body = @body, tone = @tone, audience = @audience, starts_at = @starts_at, ends_at = @ends_at
+WHERE id = @id AND archived_at IS NULL;
+
+-- name: ArchivePlatformAnnouncement :execrows
+UPDATE platform_announcements SET archived_at = @at WHERE id = @id AND archived_at IS NULL;
+
+-- Live announcements for one user, critical first, then newest.
+-- name: LivePlatformAnnouncements :many
+SELECT a.id, a.title, a.body, a.tone, a.audience, a.starts_at, a.ends_at
+FROM platform_announcements a
+WHERE a.archived_at IS NULL
+  AND a.starts_at <= @now::timestamptz
+  AND (a.ends_at IS NULL OR a.ends_at > @now::timestamptz)
+  AND a.audience = ANY(@audiences::text[])
+  AND NOT EXISTS (SELECT 1 FROM platform_announcement_dismissals d WHERE d.announcement_id = a.id AND d.user_id = @user_id)
+ORDER BY (a.tone = 'critical') DESC, a.starts_at DESC, a.id DESC;
+
+-- name: PlatformAnnouncementTone :one
+SELECT tone FROM platform_announcements WHERE id = @id AND archived_at IS NULL;
+
+-- name: DismissPlatformAnnouncement :exec
+INSERT INTO platform_announcement_dismissals (announcement_id, user_id) VALUES (@announcement_id, @user_id)
+ON CONFLICT DO NOTHING;
