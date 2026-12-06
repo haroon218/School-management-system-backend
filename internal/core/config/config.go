@@ -25,6 +25,9 @@ type Config struct {
 	MaxBodyBytes    int64         `env:"MAX_BODY_BYTES" envDefault:"1048576"`
 
 	CORSAllowedOrigins []string `env:"CORS_ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:4200"`
+	// CORSNativeOrigins are the parents' mobile app's WebView origins (Capacitor: iOS
+	// capacitor://localhost, Android https://localhost). Set it empty to refuse the app.
+	CORSNativeOrigins []string `env:"CORS_NATIVE_ORIGINS" envSeparator:"," envDefault:"capacitor://localhost,https://localhost"`
 
 	JWTIssuer        string        `env:"JWT_ISSUER" envDefault:"sms-api"`
 	JWTPrivateKeyB64 string        `env:"JWT_PRIVATE_KEY_B64"` // Ed25519 seed (32 bytes) base64; dev key generated if empty

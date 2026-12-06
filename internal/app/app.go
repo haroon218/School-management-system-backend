@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -192,6 +194,21 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 	return mods, nil
 }
 
+// corsOrigins is the web app's origins plus the mobile app's WebView origins, without blanks or repeats.
+func corsOrigins(c config.Config) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, o := range append(slices.Clone(c.CORSAllowedOrigins), c.CORSNativeOrigins...) {
+		o = strings.TrimSpace(o)
+		if o == "" || seen[o] {
+			continue
+		}
+		seen[o] = true
+		out = append(out, o)
+	}
+	return out
+}
+
 // NewRouter builds the HTTP router with the global middleware stack.
 func NewRouter(d deps.Deps, mods []Module) http.Handler {
 	r := chi.NewRouter()
@@ -201,7 +218,7 @@ func NewRouter(d deps.Deps, mods []Module) http.Handler {
 	}
 	r.Use(httpx.AccessLog(d.Log), middleware.Recoverer)
 	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins:   d.Cfg.CORSAllowedOrigins,
+		AllowedOrigins:   corsOrigins(d.Cfg),
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Authorization", "Content-Type", "Idempotency-Key", "X-Request-Id", auth.ClientTypeHeader},
 		ExposedHeaders:   []string{"X-Request-Id"},
