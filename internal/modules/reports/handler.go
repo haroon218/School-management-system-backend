@@ -33,3 +33,4 @@ func serve[T any](w http.ResponseWriter, r *http.Request, fn func(context.Contex
 
 func (h *handler) admin(w http.ResponseWriter, r *http.Request)      { serve(w, r, h.svc.Admin) }
 func (h *handler) accountant(w http.ResponseWriter, r *http.Request) { serve(w, r, h.svc.Accountant) }
+func (h *handler) teacher(w http.ResponseWriter, r *http.Request)    { serve(w, r, h.svc.Teacher) }

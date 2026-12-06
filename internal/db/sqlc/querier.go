@@ -1279,8 +1279,21 @@ type Querier interface {
 	ReportsEnrolmentTrend(ctx context.Context, arg ReportsEnrolmentTrendParams) ([]ReportsEnrolmentTrendRow, error)
 	ReportsNewAdmissions(ctx context.Context, arg ReportsNewAdmissionsParams) (int32, error)
 	ReportsRecentPayments(ctx context.Context, arg ReportsRecentPaymentsParams) ([]ReportsRecentPaymentsRow, error)
+	// Whether a branch teaches on a date: not a weekly off and no holiday or vacation covering it.
+	ReportsSchoolOpen(ctx context.Context, arg ReportsSchoolOpenParams) (bool, error)
 	ReportsStaff(ctx context.Context, arg ReportsStaffParams) ([]ReportsStaffRow, error)
 	ReportsStudentsByStatus(ctx context.Context, arg ReportsStudentsByStatusParams) ([]ReportsStudentsByStatusRow, error)
+	// ── Teacher dashboard (5.3) ──────────────────────────────────────────────
+	ReportsTeacherEmployee(ctx context.Context, arg ReportsTeacherEmployeeParams) (ReportsTeacherEmployeeRow, error)
+	// The teacher's published homework with hand-ins waiting to be marked, oldest due first.
+	ReportsTeacherHomework(ctx context.Context, arg ReportsTeacherHomeworkParams) ([]ReportsTeacherHomeworkRow, error)
+	// A teacher's lessons on a date from the timetables in effect: their own (with who covers any given away)
+	// and the ones they cover for others; register_taken is the lesson's period register.
+	ReportsTeacherLessons(ctx context.Context, arg ReportsTeacherLessonsParams) ([]ReportsTeacherLessonsRow, error)
+	// Mark sheets still to fill or resubmit for papers of open exams in sections the teacher teaches that subject.
+	ReportsTeacherMarks(ctx context.Context, arg ReportsTeacherMarksParams) ([]ReportsTeacherMarksRow, error)
+	// Sections the teacher is class teacher of (active years) and whether today's register is taken.
+	ReportsTeacherRegisters(ctx context.Context, arg ReportsTeacherRegistersParams) ([]ReportsTeacherRegistersRow, error)
 	ReportsTenantTimezone(ctx context.Context, tenantID uuid.UUID) (ReportsTenantTimezoneRow, error)
 	ReportsUpcomingEvents(ctx context.Context, arg ReportsUpcomingEventsParams) ([]ReportsUpcomingEventsRow, error)
 	// Daily-register attendance between two dates: present/late count a day, half days half; leave and excused

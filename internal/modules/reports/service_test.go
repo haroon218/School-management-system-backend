@@ -41,3 +41,19 @@ func TestScope(t *testing.T) {
 		t.Fatalf("pick: %v", got)
 	}
 }
+
+func TestTeacherPending(t *testing.T) {
+	d := TeacherDashboard{
+		SchoolOpen: true,
+		Registers:  []Register{{Taken: false}, {Taken: true}},
+		MarkSheets: []MarkSheet{{}, {}},
+		Homework:   []HomeworkToCheck{{}},
+	}
+	if got := pending(d); got != 4 {
+		t.Fatalf("open day: %d", got)
+	}
+	d.SchoolOpen = false // registers aren't chased on a day off
+	if got := pending(d); got != 3 {
+		t.Fatalf("day off: %d", got)
+	}
+}

@@ -191,4 +191,6 @@ var Catalog = []Def{
 	{Code: "inventory.purchase", Module: "inventory", Description: "Raise, place, cancel and close purchase orders"},
 	{Code: "inventory.sell", Module: "inventory", Description: "Sell store items to students for cash or on the fee account"},
 	{Code: "inventory.assets", Module: "inventory", Description: "Register, move and dispose of fixed assets and run depreciation"},
+	// M23 Teacher dashboard (5.3)
+	{Code: "reports.dashboard.teacher", Module: "reports", Description: "See your own teaching day: lessons, registers, marks and homework to check"},
 }

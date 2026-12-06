@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.56.0
+  version: 0.57.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -2503,6 +2503,32 @@ paths:
                       defaulters: { type: array, items: { type: object, properties: { student_id: { type: string, format: uuid }, full_name: { type: string }, admission_no: { type: string }, branch_id: { type: string, format: uuid }, overdue_minor: { type: integer, format: int64 }, oldest_due_date: { type: string, format: date }, days_overdue: { type: integer }, invoices: { type: integer } } } }
                       recent_payments: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, student_id: { type: string, format: uuid }, student_name: { type: string }, receipt_no: { type: string }, amount_minor: { type: integer, format: int64 }, mode: { type: string }, paid_at: { type: string, format: date-time }, status: { type: string } } } }
                       currency: { type: string }
+  /api/v1/dashboard/teacher:
+    get:
+      tags: [reports]
+      summary: The signed-in teacher's day (reports.dashboard.teacher)
+      description: "Lessons today from the timetables in effect (own, covered by someone else, or covering), daily registers of the sections they are class teacher of, mark sheets of open exams still to fill for sections and subjects they teach (papers sat by today), and their homework with hand-ins to mark. employee is null (and every list empty) when the account has no staff record. On a weekly off or holiday school_open is false, lessons are empty and registers aren't counted as pending."
+      responses:
+        "200":
+          description: Dashboard (dates in the school time zone)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      as_of: { type: string, format: date }
+                      employee: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, full_name: { type: string }, branch_id: { type: string, format: uuid } } }
+                      school_open: { type: boolean }
+                      lessons: { type: array, items: { type: object, properties: { slot_id: { type: string, format: uuid }, period_id: { type: string, format: uuid }, period_name: { type: string }, start_time: { type: string, example: "08:00" }, end_time: { type: string }, section_id: { type: string, format: uuid }, class_name: { type: string }, section_name: { type: string }, subject_name: { type: string }, subject_color: { type: string, nullable: true }, room_name: { type: string }, covering: { type: boolean, description: "Covering someone else's lesson" }, covered_by: { type: string, nullable: true, description: "Who covers this teacher's lesson today" }, register_taken: { type: boolean, description: "The lesson's period register" } } } }
+                      registers: { type: array, items: { type: object, properties: { section_id: { type: string, format: uuid }, class_name: { type: string }, section_name: { type: string }, students: { type: integer }, taken: { type: boolean }, absent: { type: integer } } } }
+                      mark_sheets: { type: array, maxItems: 20, items: { type: object, properties: { exam_id: { type: string, format: uuid }, exam_name: { type: string }, paper_id: { type: string, format: uuid }, paper_date: { type: string, format: date, nullable: true }, section_id: { type: string, format: uuid }, class_name: { type: string }, section_name: { type: string }, subject_name: { type: string }, students: { type: integer }, entered: { type: integer }, returned_reason: { type: string, nullable: true } } } }
+                      homework: { type: array, maxItems: 20, items: { type: object, properties: { id: { type: string, format: uuid }, title: { type: string }, due_at: { type: string, format: date-time }, section_name: { type: string }, class_name: { type: string }, subject_name: { type: string }, waiting: { type: integer } } } }
+                      homework_to_check: { type: integer }
+                      pending: { type: integer, description: "Registers not taken (school days) + mark sheets + homework with hand-ins" }
+        "403": { $ref: "#/components/responses/Problem" }
   /api/v1/files/uploads:
     post:
       tags: [files]

@@ -25,9 +25,10 @@ func New(d deps.Deps) *Module {
 // PublicRoutes: none.
 func (m *Module) PublicRoutes(chi.Router) {}
 
-// Routes mounts /dashboard/admin and /dashboard/accountant.
+// Routes mounts /dashboard/admin, /dashboard/accountant and the caller's own /dashboard/teacher.
 func (m *Module) Routes(r chi.Router) {
 	view := auth.Require(httpx.Error, "reports.dashboard.view")
 	r.With(view).Get("/dashboard/admin", m.h.admin)
 	r.With(view).Get("/dashboard/accountant", m.h.accountant)
+	r.With(auth.Require(httpx.Error, "reports.dashboard.teacher")).Get("/dashboard/teacher", m.h.teacher)
 }

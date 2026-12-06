@@ -365,6 +365,34 @@ func (q *Queries) ReportsRecentPayments(ctx context.Context, arg ReportsRecentPa
 	return items, nil
 }
 
+const reportsSchoolOpen = `-- name: ReportsSchoolOpen :one
+SELECT (NOT EXISTS (SELECT 1 FROM weekly_offs wo WHERE wo.tenant_id = $1::uuid AND wo.branch_id = $2::uuid
+                    AND wo.weekday = $3::smallint)
+        AND NOT EXISTS (SELECT 1 FROM calendar_events ce
+                        WHERE ce.tenant_id = $1::uuid AND (ce.branch_id IS NULL OR ce.branch_id = $2::uuid)
+                          AND NOT ce.is_working_day AND $4::date BETWEEN ce.start_date AND ce.end_date))::bool AS open
+`
+
+type ReportsSchoolOpenParams struct {
+	TenantID uuid.UUID   `json:"tenant_id"`
+	BranchID uuid.UUID   `json:"branch_id"`
+	Weekday  int16       `json:"weekday"`
+	Date     pgtype.Date `json:"date"`
+}
+
+// Whether a branch teaches on a date: not a weekly off and no holiday or vacation covering it.
+func (q *Queries) ReportsSchoolOpen(ctx context.Context, arg ReportsSchoolOpenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, reportsSchoolOpen,
+		arg.TenantID,
+		arg.BranchID,
+		arg.Weekday,
+		arg.Date,
+	)
+	var open bool
+	err := row.Scan(&open)
+	return open, err
+}
+
 const reportsStaff = `-- name: ReportsStaff :many
 SELECT status, count(*)::int AS employees FROM employees
 WHERE tenant_id = $1 AND deleted_at IS NULL AND status IN ('active','on_leave')
@@ -429,6 +457,325 @@ func (q *Queries) ReportsStudentsByStatus(ctx context.Context, arg ReportsStuden
 	for rows.Next() {
 		var i ReportsStudentsByStatusRow
 		if err := rows.Scan(&i.Status, &i.Students); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reportsTeacherEmployee = `-- name: ReportsTeacherEmployee :one
+
+SELECT id, full_name, branch_id FROM employees
+WHERE tenant_id = $1 AND user_id = $2 AND deleted_at IS NULL
+`
+
+type ReportsTeacherEmployeeParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	UserID   *uuid.UUID `json:"user_id"`
+}
+
+type ReportsTeacherEmployeeRow struct {
+	ID       uuid.UUID `json:"id"`
+	FullName string    `json:"full_name"`
+	BranchID uuid.UUID `json:"branch_id"`
+}
+
+// ── Teacher dashboard (5.3) ──────────────────────────────────────────────
+func (q *Queries) ReportsTeacherEmployee(ctx context.Context, arg ReportsTeacherEmployeeParams) (ReportsTeacherEmployeeRow, error) {
+	row := q.db.QueryRow(ctx, reportsTeacherEmployee, arg.TenantID, arg.UserID)
+	var i ReportsTeacherEmployeeRow
+	err := row.Scan(&i.ID, &i.FullName, &i.BranchID)
+	return i, err
+}
+
+const reportsTeacherHomework = `-- name: ReportsTeacherHomework :many
+SELECT h.id, h.title, h.due_at, sec.name AS section_name, c.name AS class_name, sj.name AS subject_name,
+       count(hs.id)::int AS waiting
+FROM homework h
+JOIN homework_submissions hs ON hs.homework_id = h.id AND hs.status IN ('submitted', 'late')
+JOIN sections sec ON sec.id = h.section_id
+JOIN classes c ON c.id = sec.class_id
+JOIN subjects sj ON sj.id = h.subject_id
+WHERE h.tenant_id = $1 AND h.created_by = $2 AND h.status = 'published'
+GROUP BY h.id, sec.name, c.name, sj.name
+ORDER BY h.due_at, h.id
+LIMIT $3
+`
+
+type ReportsTeacherHomeworkParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	UserID   *uuid.UUID `json:"user_id"`
+	Lim      int32      `json:"lim"`
+}
+
+type ReportsTeacherHomeworkRow struct {
+	ID          uuid.UUID `json:"id"`
+	Title       string    `json:"title"`
+	DueAt       time.Time `json:"due_at"`
+	SectionName string    `json:"section_name"`
+	ClassName   string    `json:"class_name"`
+	SubjectName string    `json:"subject_name"`
+	Waiting     int32     `json:"waiting"`
+}
+
+// The teacher's published homework with hand-ins waiting to be marked, oldest due first.
+func (q *Queries) ReportsTeacherHomework(ctx context.Context, arg ReportsTeacherHomeworkParams) ([]ReportsTeacherHomeworkRow, error) {
+	rows, err := q.db.Query(ctx, reportsTeacherHomework, arg.TenantID, arg.UserID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReportsTeacherHomeworkRow{}
+	for rows.Next() {
+		var i ReportsTeacherHomeworkRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.DueAt,
+			&i.SectionName,
+			&i.ClassName,
+			&i.SubjectName,
+			&i.Waiting,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reportsTeacherLessons = `-- name: ReportsTeacherLessons :many
+WITH cur AS (
+    SELECT DISTINCT ON (section_id) id FROM timetables
+    WHERE tenant_id = $3 AND status IN ('published', 'archived') AND effective_from <= $2::date
+    ORDER BY section_id, version DESC
+), subs AS (
+    SELECT timetable_slot_id, substitute_employee_id FROM substitutions WHERE tenant_id = $3 AND date = $2::date
+)
+SELECT sl.id, p.name AS period_name, sl.period_id,
+       to_char(p.start_time, 'HH24:MI')::text AS start_time, to_char(p.end_time, 'HH24:MI')::text AS end_time,
+       t.section_id, sec.name AS section_name, c.name AS class_name,
+       COALESCE(sub.name, '')::text AS subject_name, sub.color AS subject_color, COALESCE(r.name, '')::text AS room_name,
+       COALESCE(su.substitute_employee_id = $1::uuid, false)::bool AS covering,
+       COALESCE(CASE WHEN su.substitute_employee_id <> $1::uuid THEN se.full_name END, '')::text AS covered_by,
+       EXISTS (SELECT 1 FROM attendance_sessions a WHERE a.section_id = t.section_id AND a.date = $2::date
+               AND a.period_id = sl.period_id)::bool AS register_taken
+FROM timetable_slots sl
+JOIN cur ON cur.id = sl.timetable_id
+JOIN periods p ON p.id = sl.period_id
+JOIN timetables t ON t.id = sl.timetable_id
+JOIN sections sec ON sec.id = t.section_id
+JOIN classes c ON c.id = sec.class_id
+LEFT JOIN subjects sub ON sub.id = sl.subject_id
+LEFT JOIN rooms r ON r.id = sl.room_id
+LEFT JOIN subs su ON su.timetable_slot_id = sl.id
+LEFT JOIN employees se ON se.id = su.substitute_employee_id
+WHERE sl.tenant_id = $3 AND sl.weekday = $4::smallint
+  AND (sl.employee_id = $1::uuid OR su.substitute_employee_id = $1::uuid)
+ORDER BY p.start_time, c.name, sec.name
+`
+
+type ReportsTeacherLessonsParams struct {
+	EmployeeID uuid.UUID   `json:"employee_id"`
+	Date       pgtype.Date `json:"date"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	Weekday    int16       `json:"weekday"`
+}
+
+type ReportsTeacherLessonsRow struct {
+	ID            uuid.UUID `json:"id"`
+	PeriodName    string    `json:"period_name"`
+	PeriodID      uuid.UUID `json:"period_id"`
+	StartTime     string    `json:"start_time"`
+	EndTime       string    `json:"end_time"`
+	SectionID     uuid.UUID `json:"section_id"`
+	SectionName   string    `json:"section_name"`
+	ClassName     string    `json:"class_name"`
+	SubjectName   string    `json:"subject_name"`
+	SubjectColor  *string   `json:"subject_color"`
+	RoomName      string    `json:"room_name"`
+	Covering      bool      `json:"covering"`
+	CoveredBy     string    `json:"covered_by"`
+	RegisterTaken bool      `json:"register_taken"`
+}
+
+// A teacher's lessons on a date from the timetables in effect: their own (with who covers any given away)
+// and the ones they cover for others; register_taken is the lesson's period register.
+func (q *Queries) ReportsTeacherLessons(ctx context.Context, arg ReportsTeacherLessonsParams) ([]ReportsTeacherLessonsRow, error) {
+	rows, err := q.db.Query(ctx, reportsTeacherLessons,
+		arg.EmployeeID,
+		arg.Date,
+		arg.TenantID,
+		arg.Weekday,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReportsTeacherLessonsRow{}
+	for rows.Next() {
+		var i ReportsTeacherLessonsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PeriodName,
+			&i.PeriodID,
+			&i.StartTime,
+			&i.EndTime,
+			&i.SectionID,
+			&i.SectionName,
+			&i.ClassName,
+			&i.SubjectName,
+			&i.SubjectColor,
+			&i.RoomName,
+			&i.Covering,
+			&i.CoveredBy,
+			&i.RegisterTaken,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reportsTeacherMarks = `-- name: ReportsTeacherMarks :many
+SELECT x.id AS exam_id, x.name AS exam_name, p.id AS paper_id, p.date AS paper_date, s.id AS section_id,
+       s.name AS section_name, c.name AS class_name, sj.name AS subject_name, ms.returned_reason,
+       (SELECT count(*) FROM enrollments en
+        LEFT JOIN class_subjects cs ON cs.class_id = p.class_id AND cs.academic_year_id = en.academic_year_id AND cs.subject_id = p.subject_id
+        WHERE en.section_id = s.id AND en.academic_year_id = x.academic_year_id AND en.status NOT IN ('transferred', 'left')
+          AND (cs.id IS NULL OR (NOT cs.is_optional AND cs.elective_group_id IS NULL)
+               OR EXISTS (SELECT 1 FROM student_electives se WHERE se.enrollment_id = en.id AND se.class_subject_id = cs.id)))::int AS students,
+       (SELECT count(*) FROM marks m JOIN enrollments en ON en.id = m.enrollment_id
+        WHERE m.exam_paper_id = p.id AND en.section_id = s.id)::int AS entered
+FROM exam_papers p
+JOIN exams x ON x.id = p.exam_id AND x.status IN ('ongoing', 'marks_entry')
+JOIN classes c ON c.id = p.class_id
+JOIN subjects sj ON sj.id = p.subject_id
+JOIN sections s ON s.class_id = p.class_id AND s.academic_year_id = x.academic_year_id
+JOIN teacher_assignments ta ON ta.section_id = s.id AND ta.subject_id = p.subject_id AND ta.employee_id = $1::uuid
+LEFT JOIN mark_sheets ms ON ms.exam_paper_id = p.id AND ms.section_id = s.id
+WHERE p.tenant_id = $2 AND COALESCE(ms.status, 'draft') = 'draft'
+  AND (p.date IS NULL OR p.date <= $3::date)
+ORDER BY p.date NULLS LAST, x.name, c.sort, c.name, s.name, sj.name
+LIMIT $4
+`
+
+type ReportsTeacherMarksParams struct {
+	EmployeeID uuid.UUID   `json:"employee_id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	Date       pgtype.Date `json:"date"`
+	Lim        int32       `json:"lim"`
+}
+
+type ReportsTeacherMarksRow struct {
+	ExamID         uuid.UUID   `json:"exam_id"`
+	ExamName       string      `json:"exam_name"`
+	PaperID        uuid.UUID   `json:"paper_id"`
+	PaperDate      pgtype.Date `json:"paper_date"`
+	SectionID      uuid.UUID   `json:"section_id"`
+	SectionName    string      `json:"section_name"`
+	ClassName      string      `json:"class_name"`
+	SubjectName    string      `json:"subject_name"`
+	ReturnedReason *string     `json:"returned_reason"`
+	Students       int32       `json:"students"`
+	Entered        int32       `json:"entered"`
+}
+
+// Mark sheets still to fill or resubmit for papers of open exams in sections the teacher teaches that subject.
+func (q *Queries) ReportsTeacherMarks(ctx context.Context, arg ReportsTeacherMarksParams) ([]ReportsTeacherMarksRow, error) {
+	rows, err := q.db.Query(ctx, reportsTeacherMarks,
+		arg.EmployeeID,
+		arg.TenantID,
+		arg.Date,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReportsTeacherMarksRow{}
+	for rows.Next() {
+		var i ReportsTeacherMarksRow
+		if err := rows.Scan(
+			&i.ExamID,
+			&i.ExamName,
+			&i.PaperID,
+			&i.PaperDate,
+			&i.SectionID,
+			&i.SectionName,
+			&i.ClassName,
+			&i.SubjectName,
+			&i.ReturnedReason,
+			&i.Students,
+			&i.Entered,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reportsTeacherRegisters = `-- name: ReportsTeacherRegisters :many
+SELECT sec.id AS section_id, sec.name AS section_name, c.name AS class_name,
+       (SELECT count(*) FROM enrollments en WHERE en.section_id = sec.id AND en.status = 'active')::int AS students,
+       (ds.id IS NOT NULL)::bool AS taken,
+       COALESCE((SELECT count(*) FROM attendance_records ar WHERE ar.session_id = ds.id AND ar.status = 'absent'), 0)::int AS absent
+FROM sections sec
+JOIN classes c ON c.id = sec.class_id
+JOIN academic_years ay ON ay.id = sec.academic_year_id AND ay.status = 'active'
+LEFT JOIN attendance_day_sessions ds ON ds.section_id = sec.id AND ds.date = $1::date
+WHERE sec.tenant_id = $2 AND sec.class_teacher_id = $3::uuid
+ORDER BY c.sort, c.name, sec.name
+`
+
+type ReportsTeacherRegistersParams struct {
+	Date       pgtype.Date `json:"date"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	EmployeeID uuid.UUID   `json:"employee_id"`
+}
+
+type ReportsTeacherRegistersRow struct {
+	SectionID   uuid.UUID `json:"section_id"`
+	SectionName string    `json:"section_name"`
+	ClassName   string    `json:"class_name"`
+	Students    int32     `json:"students"`
+	Taken       bool      `json:"taken"`
+	Absent      int32     `json:"absent"`
+}
+
+// Sections the teacher is class teacher of (active years) and whether today's register is taken.
+func (q *Queries) ReportsTeacherRegisters(ctx context.Context, arg ReportsTeacherRegistersParams) ([]ReportsTeacherRegistersRow, error) {
+	rows, err := q.db.Query(ctx, reportsTeacherRegisters, arg.Date, arg.TenantID, arg.EmployeeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReportsTeacherRegistersRow{}
+	for rows.Next() {
+		var i ReportsTeacherRegistersRow
+		if err := rows.Scan(
+			&i.SectionID,
+			&i.SectionName,
+			&i.ClassName,
+			&i.Students,
+			&i.Taken,
+			&i.Absent,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

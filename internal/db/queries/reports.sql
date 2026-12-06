@@ -91,3 +91,99 @@ SELECT count(*)::int AS marked,
 FROM attendance_day_sessions s JOIN attendance_records r ON r.session_id = s.id
 WHERE s.tenant_id = @tenant_id AND s.date = @date
   AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR s.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]));
+
+-- ── Teacher dashboard (5.3) ──────────────────────────────────────────────
+
+-- name: ReportsTeacherEmployee :one
+SELECT id, full_name, branch_id FROM employees
+WHERE tenant_id = @tenant_id AND user_id = @user_id AND deleted_at IS NULL;
+
+-- name: ReportsSchoolOpen :one
+-- Whether a branch teaches on a date: not a weekly off and no holiday or vacation covering it.
+SELECT (NOT EXISTS (SELECT 1 FROM weekly_offs wo WHERE wo.tenant_id = @tenant_id::uuid AND wo.branch_id = @branch_id::uuid
+                    AND wo.weekday = @weekday::smallint)
+        AND NOT EXISTS (SELECT 1 FROM calendar_events ce
+                        WHERE ce.tenant_id = @tenant_id::uuid AND (ce.branch_id IS NULL OR ce.branch_id = @branch_id::uuid)
+                          AND NOT ce.is_working_day AND @date::date BETWEEN ce.start_date AND ce.end_date))::bool AS open;
+
+-- name: ReportsTeacherLessons :many
+-- A teacher's lessons on a date from the timetables in effect: their own (with who covers any given away)
+-- and the ones they cover for others; register_taken is the lesson's period register.
+WITH cur AS (
+    SELECT DISTINCT ON (section_id) id FROM timetables
+    WHERE tenant_id = @tenant_id AND status IN ('published', 'archived') AND effective_from <= @date::date
+    ORDER BY section_id, version DESC
+), subs AS (
+    SELECT timetable_slot_id, substitute_employee_id FROM substitutions WHERE tenant_id = @tenant_id AND date = @date::date
+)
+SELECT sl.id, p.name AS period_name, sl.period_id,
+       to_char(p.start_time, 'HH24:MI')::text AS start_time, to_char(p.end_time, 'HH24:MI')::text AS end_time,
+       t.section_id, sec.name AS section_name, c.name AS class_name,
+       COALESCE(sub.name, '')::text AS subject_name, sub.color AS subject_color, COALESCE(r.name, '')::text AS room_name,
+       COALESCE(su.substitute_employee_id = @employee_id::uuid, false)::bool AS covering,
+       COALESCE(CASE WHEN su.substitute_employee_id <> @employee_id::uuid THEN se.full_name END, '')::text AS covered_by,
+       EXISTS (SELECT 1 FROM attendance_sessions a WHERE a.section_id = t.section_id AND a.date = @date::date
+               AND a.period_id = sl.period_id)::bool AS register_taken
+FROM timetable_slots sl
+JOIN cur ON cur.id = sl.timetable_id
+JOIN periods p ON p.id = sl.period_id
+JOIN timetables t ON t.id = sl.timetable_id
+JOIN sections sec ON sec.id = t.section_id
+JOIN classes c ON c.id = sec.class_id
+LEFT JOIN subjects sub ON sub.id = sl.subject_id
+LEFT JOIN rooms r ON r.id = sl.room_id
+LEFT JOIN subs su ON su.timetable_slot_id = sl.id
+LEFT JOIN employees se ON se.id = su.substitute_employee_id
+WHERE sl.tenant_id = @tenant_id AND sl.weekday = @weekday::smallint
+  AND (sl.employee_id = @employee_id::uuid OR su.substitute_employee_id = @employee_id::uuid)
+ORDER BY p.start_time, c.name, sec.name;
+
+-- name: ReportsTeacherRegisters :many
+-- Sections the teacher is class teacher of (active years) and whether today's register is taken.
+SELECT sec.id AS section_id, sec.name AS section_name, c.name AS class_name,
+       (SELECT count(*) FROM enrollments en WHERE en.section_id = sec.id AND en.status = 'active')::int AS students,
+       (ds.id IS NOT NULL)::bool AS taken,
+       COALESCE((SELECT count(*) FROM attendance_records ar WHERE ar.session_id = ds.id AND ar.status = 'absent'), 0)::int AS absent
+FROM sections sec
+JOIN classes c ON c.id = sec.class_id
+JOIN academic_years ay ON ay.id = sec.academic_year_id AND ay.status = 'active'
+LEFT JOIN attendance_day_sessions ds ON ds.section_id = sec.id AND ds.date = @date::date
+WHERE sec.tenant_id = @tenant_id AND sec.class_teacher_id = @employee_id::uuid
+ORDER BY c.sort, c.name, sec.name;
+
+-- name: ReportsTeacherMarks :many
+-- Mark sheets still to fill or resubmit for papers of open exams in sections the teacher teaches that subject.
+SELECT x.id AS exam_id, x.name AS exam_name, p.id AS paper_id, p.date AS paper_date, s.id AS section_id,
+       s.name AS section_name, c.name AS class_name, sj.name AS subject_name, ms.returned_reason,
+       (SELECT count(*) FROM enrollments en
+        LEFT JOIN class_subjects cs ON cs.class_id = p.class_id AND cs.academic_year_id = en.academic_year_id AND cs.subject_id = p.subject_id
+        WHERE en.section_id = s.id AND en.academic_year_id = x.academic_year_id AND en.status NOT IN ('transferred', 'left')
+          AND (cs.id IS NULL OR (NOT cs.is_optional AND cs.elective_group_id IS NULL)
+               OR EXISTS (SELECT 1 FROM student_electives se WHERE se.enrollment_id = en.id AND se.class_subject_id = cs.id)))::int AS students,
+       (SELECT count(*) FROM marks m JOIN enrollments en ON en.id = m.enrollment_id
+        WHERE m.exam_paper_id = p.id AND en.section_id = s.id)::int AS entered
+FROM exam_papers p
+JOIN exams x ON x.id = p.exam_id AND x.status IN ('ongoing', 'marks_entry')
+JOIN classes c ON c.id = p.class_id
+JOIN subjects sj ON sj.id = p.subject_id
+JOIN sections s ON s.class_id = p.class_id AND s.academic_year_id = x.academic_year_id
+JOIN teacher_assignments ta ON ta.section_id = s.id AND ta.subject_id = p.subject_id AND ta.employee_id = @employee_id::uuid
+LEFT JOIN mark_sheets ms ON ms.exam_paper_id = p.id AND ms.section_id = s.id
+WHERE p.tenant_id = @tenant_id AND COALESCE(ms.status, 'draft') = 'draft'
+  AND (p.date IS NULL OR p.date <= @date::date)
+ORDER BY p.date NULLS LAST, x.name, c.sort, c.name, s.name, sj.name
+LIMIT @lim;
+
+-- name: ReportsTeacherHomework :many
+-- The teacher's published homework with hand-ins waiting to be marked, oldest due first.
+SELECT h.id, h.title, h.due_at, sec.name AS section_name, c.name AS class_name, sj.name AS subject_name,
+       count(hs.id)::int AS waiting
+FROM homework h
+JOIN homework_submissions hs ON hs.homework_id = h.id AND hs.status IN ('submitted', 'late')
+JOIN sections sec ON sec.id = h.section_id
+JOIN classes c ON c.id = sec.class_id
+JOIN subjects sj ON sj.id = h.subject_id
+WHERE h.tenant_id = @tenant_id AND h.created_by = @user_id AND h.status = 'published'
+GROUP BY h.id, sec.name, c.name, sj.name
+ORDER BY h.due_at, h.id
+LIMIT @lim;
