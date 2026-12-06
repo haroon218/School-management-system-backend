@@ -146,6 +146,9 @@ func (s *Service) Tenant(ctx context.Context, id uuid.UUID) (TenantDetail, error
 	if d.Modules, err = s.modules(ctx, id); err != nil {
 		return TenantDetail{}, err
 	}
+	if d.Impersonations, err = s.impersonations(ctx, id); err != nil {
+		return TenantDetail{}, err
+	}
 	return d, nil
 }
 

@@ -44,6 +44,14 @@ type MeResponse struct {
 	Permissions   []string              `json:"permissions"`
 	Branches      []BranchSummary       `json:"branches"`
 	AcademicYears []AcademicYearSummary `json:"academic_years"`
+	// Impersonation is set when Campus OS support is viewing the school as this user (D086).
+	Impersonation *ImpersonationInfo `json:"impersonation"`
+}
+
+// ImpersonationInfo describes a read-only support session.
+type ImpersonationInfo struct {
+	By     string    `json:"by"`
+	EndsAt time.Time `json:"ends_at"`
 }
 
 // TenantSummary is the active school.

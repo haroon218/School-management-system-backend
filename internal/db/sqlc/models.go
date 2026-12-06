@@ -2058,6 +2058,23 @@ type PlatformAnnouncementDismissal struct {
 	CreatedAt      time.Time `json:"created_at"`
 }
 
+type PlatformImpersonation struct {
+	ID            uuid.UUID  `json:"id"`
+	AdminUserID   uuid.UUID  `json:"admin_user_id"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	MembershipID  uuid.UUID  `json:"membership_id"`
+	UserID        uuid.UUID  `json:"user_id"`
+	Reason        string     `json:"reason"`
+	Minutes       int32      `json:"minutes"`
+	CodeHash      []byte     `json:"code_hash"`
+	CodeExpiresAt time.Time  `json:"code_expires_at"`
+	StartedAt     *time.Time `json:"started_at"`
+	ExpiresAt     *time.Time `json:"expires_at"`
+	EndedAt       *time.Time `json:"ended_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+}
+
 type PlatformSubscription struct {
 	TenantID           uuid.UUID   `json:"tenant_id"`
 	PlanID             uuid.UUID   `json:"plan_id"`

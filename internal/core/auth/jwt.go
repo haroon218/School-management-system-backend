@@ -26,6 +26,9 @@ type Claims struct {
 	Perms        string   `json:"perm,omitempty"` // base64 bitset, see rbac.Set
 	BranchIDs    []string `json:"br,omitempty"`
 	ReadOnly     bool     `json:"ro,omitempty"`
+	// Impersonation (D086): the session row and the platform admin's name.
+	Imp     string `json:"imp,omitempty"`
+	ImpName string `json:"impn,omitempty"`
 }
 
 // TokenManager issues and verifies EdDSA access tokens.
@@ -57,7 +60,11 @@ func NewTokenManager(issuer string, ttl time.Duration, seedB64 string) (*TokenMa
 
 // Issue signs an access token for p.
 func (m *TokenManager) Issue(p *Principal, now time.Time) (string, time.Time, error) {
-	exp := now.Add(m.ttl)
+	return m.IssueUntil(p, now, now.Add(m.ttl))
+}
+
+// IssueUntil signs an access token for p that expires at exp (impersonation sessions, D086).
+func (m *TokenManager) IssueUntil(p *Principal, now, exp time.Time) (string, time.Time, error) {
 	c := Claims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    m.issuer,
@@ -77,6 +84,9 @@ func (m *TokenManager) Issue(p *Principal, now time.Time) (string, time.Time, er
 	}
 	for _, b := range p.BranchIDs {
 		c.BranchIDs = append(c.BranchIDs, b.String())
+	}
+	if p.Impersonator != nil {
+		c.Imp, c.ImpName, c.ReadOnly = p.Impersonator.SessionID.String(), p.Impersonator.Name, true
 	}
 	s, err := jwt.NewWithClaims(jwt.SigningMethodEdDSA, c).SignedString(m.priv)
 	if err != nil {
@@ -127,6 +137,14 @@ func (c Claims) principal() (*Principal, error) {
 	}
 	if p.Perms, err = rbac.Decode(c.Perms); err != nil {
 		return nil, bad
+	}
+	if c.Imp != "" {
+		id, err := uuid.Parse(c.Imp)
+		if err != nil || c.ExpiresAt == nil {
+			return nil, bad
+		}
+		p.Impersonator = &Impersonator{SessionID: id, Name: c.ImpName, Until: c.ExpiresAt.Time}
+		p.ReadOnly = true
 	}
 	return p, nil
 }

@@ -413,6 +413,7 @@ type Querier interface {
 	DocUpdateTemplate(ctx context.Context, arg DocUpdateTemplateParams) (DocumentTemplate, error)
 	DocVerify(ctx context.Context, arg DocVerifyParams) (DocVerifyRow, error)
 	EmailExists(ctx context.Context, email *string) (bool, error)
+	EndImpersonation(ctx context.Context, arg EndImpersonationParams) (int64, error)
 	// The event no longer needs consent.
 	EvClearConsent(ctx context.Context, arg EvClearConsentParams) error
 	EvDelete(ctx context.Context, arg EvDeleteParams) error
@@ -731,6 +732,8 @@ type Querier interface {
 	HsWarden(ctx context.Context, arg HsWardenParams) (uuid.UUID, error)
 	HsYear(ctx context.Context, arg HsYearParams) (HsYearRow, error)
 	IamSystemRoleID(ctx context.Context, arg IamSystemRoleIDParams) (uuid.UUID, error)
+	// An unused, unexpired code, locked for redemption.
+	ImpersonationByCode(ctx context.Context, arg ImpersonationByCodeParams) (ImpersonationByCodeRow, error)
 	ImportClasses(ctx context.Context, arg ImportClassesParams) ([]ImportClassesRow, error)
 	ImportGuardiansByPhone(ctx context.Context, arg ImportGuardiansByPhoneParams) ([]ImportGuardiansByPhoneRow, error)
 	ImportSections(ctx context.Context, arg ImportSectionsParams) ([]ImportSectionsRow, error)
@@ -757,6 +760,7 @@ type Querier interface {
 	InsertFile(ctx context.Context, arg InsertFileParams) error
 	InsertGuardian(ctx context.Context, arg InsertGuardianParams) error
 	InsertHouse(ctx context.Context, arg InsertHouseParams) error
+	InsertImpersonation(ctx context.Context, arg InsertImpersonationParams) error
 	// M24 imports (student CSV import lives in the students module for now).
 	InsertImport(ctx context.Context, arg InsertImportParams) error
 	InsertInstallmentPlan(ctx context.Context, arg InsertInstallmentPlanParams) error
@@ -1193,6 +1197,9 @@ type Querier interface {
 	// Each tenant's status as of @at (the latest event at or before it).
 	PlatformStatusAsOf(ctx context.Context, at time.Time) ([]PlatformStatusAsOfRow, error)
 	PlatformStatusEvents(ctx context.Context, tenantID uuid.UUID) ([]PlatformStatusEventsRow, error)
+	// 5.10 Impersonation (D086) ───────────────────────────────────────────────────────────────────────────
+	// Staff and owners a support admin may view the school as (run in the tenant's transaction).
+	PlatformTenantMembers(ctx context.Context, tenantID uuid.UUID) ([]PlatformTenantMembersRow, error)
 	PlatformTenantStatus(ctx context.Context, id uuid.UUID) (string, error)
 	PlatformTenants(ctx context.Context) ([]PlatformTenantsRow, error)
 	PoAddReceived(ctx context.Context, arg PoAddReceivedParams) error
@@ -1398,6 +1405,7 @@ type Querier interface {
 	SsMyPurchases(ctx context.Context, arg SsMyPurchasesParams) ([]SsMyPurchasesRow, error)
 	// School store sales (M19, 4.13, D074).
 	SsStudent(ctx context.Context, arg SsStudentParams) (SsStudentRow, error)
+	StartImpersonation(ctx context.Context, arg StartImpersonationParams) error
 	StartInvoiceBatch(ctx context.Context, arg StartInvoiceBatchParams) (int64, error)
 	// The student's category structure if there is one, else the class default.
 	StructureFor(ctx context.Context, arg StructureForParams) (uuid.UUID, error)
@@ -1415,6 +1423,7 @@ type Querier interface {
 	// Lookups into M02/M03 for placement checks.
 	StudentsYear(ctx context.Context, arg StudentsYearParams) (StudentsYearRow, error)
 	TenantFeatureOverrides(ctx context.Context, tenantID uuid.UUID) ([]TenantFeatureOverridesRow, error)
+	TenantImpersonations(ctx context.Context, tenantID uuid.UUID) ([]TenantImpersonationsRow, error)
 	// 5.8 Feature flags (D084) ─────────────────────────────────────────────────────────────────────────────
 	TenantPlanFeatures(ctx context.Context, id uuid.UUID) ([]string, error)
 	// Assignments with student, route and stop (branch_ids NULL = all). active_on keeps those riding that day.

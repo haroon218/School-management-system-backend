@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.65.0
+  version: 0.66.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -159,6 +159,7 @@ paths:
                           history: { type: array, description: "Lifecycle moves, newest first", items: { type: object, properties: { id: { type: string, format: uuid }, from_status: { type: string, nullable: true }, to_status: { type: string }, reason: { type: string, nullable: true }, changed_by: { type: string, nullable: true }, created_at: { type: string, format: date-time } } } }
                           next_statuses: { type: array, items: { type: string }, description: "Statuses the console can move this school to" }
                           modules: { type: array, items: { $ref: "#/components/schemas/PlatformModuleState" } }
+                          impersonations: { type: array, description: "Latest 20 support sessions, newest first", items: { type: object, properties: { id: { type: string, format: uuid }, by: { type: string }, as: { type: string }, reason: { type: string }, minutes: { type: integer }, started_at: { type: [string, "null"], format: date-time }, expires_at: { type: [string, "null"], format: date-time }, ended_at: { type: [string, "null"], format: date-time }, created_at: { type: string, format: date-time } } } }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
   /api/v1/platform/tenants/{id}/status:
@@ -193,6 +194,7 @@ paths:
                           history: { type: array, description: "Lifecycle moves, newest first", items: { type: object, properties: { id: { type: string, format: uuid }, from_status: { type: string, nullable: true }, to_status: { type: string }, reason: { type: string, nullable: true }, changed_by: { type: string, nullable: true }, created_at: { type: string, format: date-time } } } }
                           next_statuses: { type: array, items: { type: string }, description: "Statuses the console can move this school to" }
                           modules: { type: array, items: { $ref: "#/components/schemas/PlatformModuleState" } }
+                          impersonations: { type: array, description: "Latest 20 support sessions, newest first", items: { type: object, properties: { id: { type: string, format: uuid }, by: { type: string }, as: { type: string }, reason: { type: string }, minutes: { type: integer }, started_at: { type: [string, "null"], format: date-time }, expires_at: { type: [string, "null"], format: date-time }, ended_at: { type: [string, "null"], format: date-time }, created_at: { type: string, format: date-time } } } }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "409": { $ref: "#/components/responses/Problem" }  # no_change
@@ -244,6 +246,49 @@ paths:
         "204": { description: Dismissed (idempotent) }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { description: "not_dismissible for critical announcements", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /api/v1/platform/tenants/{id}/members:
+    get:
+      tags: [platform]
+      summary: Active owners and staff the console may view the school as (platform.impersonate)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { membership_id: { type: string, format: uuid }, name: { type: string }, email: { type: [string, "null"] }, user_type: { type: string, enum: [owner, staff] } } } } } } } } }
+  /api/v1/platform/tenants/{id}/impersonate:
+    post:
+      tags: [platform]
+      summary: Start a read-only support session as one of the school's staff (platform.impersonate)
+      description: "D086. Recorded in platform_impersonations and the school's audit log (platform.impersonate). Returns a one-time code (2 minutes) for POST /impersonation/redeem; open it in a new tab, never in a URL that reaches a server."
+      parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                membership_id: { type: [string, "null"], format: uuid, description: "Default: the school's owner" }
+                reason: { type: string, maxLength: 500 }
+                minutes: { type: integer, minimum: 5, maximum: 60, default: 30 }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { code: { type: string }, code_expires_at: { type: string, format: date-time }, user_name: { type: string }, minutes: { type: integer } } } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/impersonation/redeem:
+    post:
+      tags: [platform]
+      summary: Trade a one-time impersonation code for a read-only access token (public, 10/min per IP)
+      description: "No refresh token: the session ends when the token expires (the chosen minutes). Every write except POST /impersonation/end gets 403 impersonation_read_only."
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [code], properties: { code: { type: string } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { access_token: { type: string }, token_type: { type: string }, expires_at: { type: string, format: date-time } } } } } } } }
+        "401": { description: "invalid_code: used or expired", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /api/v1/impersonation/end:
+    post:
+      tags: [platform]
+      summary: End an impersonation session early (impersonation sessions only)
+      responses:
+        "204": { description: Ended; the client drops its token }
+        "422": { description: "not_impersonating", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /api/v1/platform/tenants/{id}/modules/{code}:
     put:
       tags: [platform]
@@ -296,6 +341,7 @@ paths:
                           history: { type: array, description: "Lifecycle moves, newest first", items: { type: object, properties: { id: { type: string, format: uuid }, from_status: { type: string, nullable: true }, to_status: { type: string }, reason: { type: string, nullable: true }, changed_by: { type: string, nullable: true }, created_at: { type: string, format: date-time } } } }
                           next_statuses: { type: array, items: { type: string }, description: "Statuses the console can move this school to" }
                           modules: { type: array, items: { $ref: "#/components/schemas/PlatformModuleState" } }
+                          impersonations: { type: array, description: "Latest 20 support sessions, newest first", items: { type: object, properties: { id: { type: string, format: uuid }, by: { type: string }, as: { type: string }, reason: { type: string }, minutes: { type: integer }, started_at: { type: [string, "null"], format: date-time }, expires_at: { type: [string, "null"], format: date-time }, ended_at: { type: [string, "null"], format: date-time }, created_at: { type: string, format: date-time } } } }
         "403": { $ref: "#/components/responses/Problem" }
         "404": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }  # Unknown plan
@@ -8586,6 +8632,7 @@ components:
                 modules: { type: array, items: { type: string, example: M08 }, description: "Product modules the school can use (plan + console overrides, D084); permissions of other modules are dropped from the session" }
         tenants: { type: array, items: { $ref: "#/components/schemas/TenantRef" } }
         permissions: { type: array, items: { type: string } }
+        impersonation: { type: [object, "null"], description: "Set for a read-only support session (D086)", properties: { by: { type: string }, ends_at: { type: string, format: date-time } } }
         branches:
           type: array
           items:

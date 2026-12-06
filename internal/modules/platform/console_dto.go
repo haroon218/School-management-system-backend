@@ -69,6 +69,8 @@ type TenantDetail struct {
 	NextStatuses []string      `json:"next_statuses"`
 	// Modules is every product module with whether the school can use it, and why (5.8, D084).
 	Modules []ModuleState `json:"modules"`
+	// Impersonations are the latest support sessions in the school (5.10, D086).
+	Impersonations []ImpersonationEvent `json:"impersonations"`
 }
 
 // ModuleState is one product module for one school.

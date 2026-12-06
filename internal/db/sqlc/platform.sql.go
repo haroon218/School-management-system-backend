@@ -62,6 +62,23 @@ func (q *Queries) DismissPlatformAnnouncement(ctx context.Context, arg DismissPl
 	return err
 }
 
+const endImpersonation = `-- name: EndImpersonation :execrows
+UPDATE platform_impersonations SET ended_at = $1 WHERE id = $2 AND ended_at IS NULL
+`
+
+type EndImpersonationParams struct {
+	At *time.Time `json:"at"`
+	ID uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) EndImpersonation(ctx context.Context, arg EndImpersonationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endImpersonation, arg.At, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getPlanByCode = `-- name: GetPlanByCode :one
 
 SELECT id, code, name, limits FROM plans WHERE code = $1
@@ -85,6 +102,73 @@ func (q *Queries) GetPlanByCode(ctx context.Context, code string) (GetPlanByCode
 		&i.Limits,
 	)
 	return i, err
+}
+
+const impersonationByCode = `-- name: ImpersonationByCode :one
+SELECT i.id, i.tenant_id, i.user_id, i.minutes, u.full_name AS admin_name
+FROM platform_impersonations i
+JOIN users u ON u.id = i.admin_user_id
+WHERE i.code_hash = $1 AND i.started_at IS NULL AND i.code_expires_at > $2::timestamptz
+FOR UPDATE OF i
+`
+
+type ImpersonationByCodeParams struct {
+	CodeHash []byte    `json:"code_hash"`
+	Now      time.Time `json:"now"`
+}
+
+type ImpersonationByCodeRow struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Minutes   int32     `json:"minutes"`
+	AdminName string    `json:"admin_name"`
+}
+
+// An unused, unexpired code, locked for redemption.
+func (q *Queries) ImpersonationByCode(ctx context.Context, arg ImpersonationByCodeParams) (ImpersonationByCodeRow, error) {
+	row := q.db.QueryRow(ctx, impersonationByCode, arg.CodeHash, arg.Now)
+	var i ImpersonationByCodeRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.UserID,
+		&i.Minutes,
+		&i.AdminName,
+	)
+	return i, err
+}
+
+const insertImpersonation = `-- name: InsertImpersonation :exec
+INSERT INTO platform_impersonations (id, admin_user_id, tenant_id, membership_id, user_id, reason, minutes, code_hash, code_expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type InsertImpersonationParams struct {
+	ID            uuid.UUID `json:"id"`
+	AdminUserID   uuid.UUID `json:"admin_user_id"`
+	TenantID      uuid.UUID `json:"tenant_id"`
+	MembershipID  uuid.UUID `json:"membership_id"`
+	UserID        uuid.UUID `json:"user_id"`
+	Reason        string    `json:"reason"`
+	Minutes       int32     `json:"minutes"`
+	CodeHash      []byte    `json:"code_hash"`
+	CodeExpiresAt time.Time `json:"code_expires_at"`
+}
+
+func (q *Queries) InsertImpersonation(ctx context.Context, arg InsertImpersonationParams) error {
+	_, err := q.db.Exec(ctx, insertImpersonation,
+		arg.ID,
+		arg.AdminUserID,
+		arg.TenantID,
+		arg.MembershipID,
+		arg.UserID,
+		arg.Reason,
+		arg.Minutes,
+		arg.CodeHash,
+		arg.CodeExpiresAt,
+	)
+	return err
 }
 
 const insertPlatformAnnouncement = `-- name: InsertPlatformAnnouncement :exec
@@ -588,6 +672,51 @@ func (q *Queries) PlatformStatusEvents(ctx context.Context, tenantID uuid.UUID) 
 	return items, nil
 }
 
+const platformTenantMembers = `-- name: PlatformTenantMembers :many
+
+SELECT m.id, m.user_id, m.user_type, u.full_name, u.email
+FROM tenant_memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.tenant_id = $1 AND m.status = 'active' AND m.user_type IN ('owner', 'staff')
+ORDER BY (m.user_type = 'owner') DESC, u.full_name
+`
+
+type PlatformTenantMembersRow struct {
+	ID       uuid.UUID `json:"id"`
+	UserID   uuid.UUID `json:"user_id"`
+	UserType string    `json:"user_type"`
+	FullName string    `json:"full_name"`
+	Email    *string   `json:"email"`
+}
+
+// 5.10 Impersonation (D086) ───────────────────────────────────────────────────────────────────────────
+// Staff and owners a support admin may view the school as (run in the tenant's transaction).
+func (q *Queries) PlatformTenantMembers(ctx context.Context, tenantID uuid.UUID) ([]PlatformTenantMembersRow, error) {
+	rows, err := q.db.Query(ctx, platformTenantMembers, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PlatformTenantMembersRow{}
+	for rows.Next() {
+		var i PlatformTenantMembersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.UserType,
+			&i.FullName,
+			&i.Email,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const platformTenantStatus = `-- name: PlatformTenantStatus :one
 SELECT status FROM tenants WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
 `
@@ -695,6 +824,21 @@ func (q *Queries) SlugExists(ctx context.Context, slug string) (bool, error) {
 	return exists, err
 }
 
+const startImpersonation = `-- name: StartImpersonation :exec
+UPDATE platform_impersonations SET started_at = $1, expires_at = $2 WHERE id = $3
+`
+
+type StartImpersonationParams struct {
+	StartedAt *time.Time `json:"started_at"`
+	ExpiresAt *time.Time `json:"expires_at"`
+	ID        uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) StartImpersonation(ctx context.Context, arg StartImpersonationParams) error {
+	_, err := q.db.Exec(ctx, startImpersonation, arg.StartedAt, arg.ExpiresAt, arg.ID)
+	return err
+}
+
 const tenantFeatureOverrides = `-- name: TenantFeatureOverrides :many
 SELECT f.module, f.enabled, f.reason, f.updated_at, u.full_name AS set_by_name
 FROM tenant_features f
@@ -726,6 +870,59 @@ func (q *Queries) TenantFeatureOverrides(ctx context.Context, tenantID uuid.UUID
 			&i.Reason,
 			&i.UpdatedAt,
 			&i.SetByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tenantImpersonations = `-- name: TenantImpersonations :many
+SELECT i.id, i.reason, i.minutes, i.started_at, i.expires_at, i.ended_at, i.created_at,
+       a.full_name AS admin_name, u.full_name AS user_name
+FROM platform_impersonations i
+JOIN users a ON a.id = i.admin_user_id
+JOIN users u ON u.id = i.user_id
+WHERE i.tenant_id = $1
+ORDER BY i.created_at DESC
+LIMIT 20
+`
+
+type TenantImpersonationsRow struct {
+	ID        uuid.UUID  `json:"id"`
+	Reason    string     `json:"reason"`
+	Minutes   int32      `json:"minutes"`
+	StartedAt *time.Time `json:"started_at"`
+	ExpiresAt *time.Time `json:"expires_at"`
+	EndedAt   *time.Time `json:"ended_at"`
+	CreatedAt time.Time  `json:"created_at"`
+	AdminName string     `json:"admin_name"`
+	UserName  string     `json:"user_name"`
+}
+
+func (q *Queries) TenantImpersonations(ctx context.Context, tenantID uuid.UUID) ([]TenantImpersonationsRow, error) {
+	rows, err := q.db.Query(ctx, tenantImpersonations, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TenantImpersonationsRow{}
+	for rows.Next() {
+		var i TenantImpersonationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Reason,
+			&i.Minutes,
+			&i.StartedAt,
+			&i.ExpiresAt,
+			&i.EndedAt,
+			&i.CreatedAt,
+			&i.AdminName,
+			&i.UserName,
 		); err != nil {
 			return nil, err
 		}

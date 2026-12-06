@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -19,6 +20,15 @@ type Principal struct {
 	Perms        rbac.Set
 	// ReadOnly: the school is suspended, so the session may read but not write (D082).
 	ReadOnly bool
+	// Impersonator is set when Campus OS support is viewing the school as this user (D086).
+	Impersonator *Impersonator
+}
+
+// Impersonator is the platform admin behind an impersonation session.
+type Impersonator struct {
+	SessionID uuid.UUID // platform_impersonations.id
+	Name      string
+	Until     time.Time
 }
 
 // Can reports whether the principal holds permission p.

@@ -149,6 +149,11 @@ func (s *Service) IssueSession(ctx context.Context, userID, tenantID uuid.UUID, 
 	return s.openSession(ctx, userID, &tenantID, m)
 }
 
+// Principal builds a school session's principal without minting tokens (impersonation, D086).
+func (s *Service) Principal(ctx context.Context, userID, tenantID uuid.UUID) (*auth.Principal, error) {
+	return s.principal(ctx, userID, &tenantID)
+}
+
 func (s *Service) openSession(ctx context.Context, userID uuid.UUID, tenantID *uuid.UUID, m audit.Meta) (auth.Session, error) {
 	p, err := s.principal(ctx, userID, tenantID)
 	if err != nil {
@@ -422,6 +427,9 @@ func (s *Service) Me(ctx context.Context, p *auth.Principal) (MeResponse, error)
 	res := MeResponse{UserType: p.UserType, Permissions: []string{}, Branches: []BranchSummary{}, AcademicYears: []AcademicYearSummary{}}
 	for _, c := range p.Perms.Codes() {
 		res.Permissions = append(res.Permissions, string(c))
+	}
+	if im := p.Impersonator; im != nil {
+		res.Impersonation = &ImpersonationInfo{By: im.Name, EndsAt: im.Until}
 	}
 	body := func(ctx context.Context, tx pgx.Tx) error {
 		if err := database.SetUser(ctx, tx, p.UserID); err != nil {

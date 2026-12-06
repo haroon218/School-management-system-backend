@@ -148,3 +148,41 @@ SELECT tone FROM platform_announcements WHERE id = @id AND archived_at IS NULL;
 -- name: DismissPlatformAnnouncement :exec
 INSERT INTO platform_announcement_dismissals (announcement_id, user_id) VALUES (@announcement_id, @user_id)
 ON CONFLICT DO NOTHING;
+
+-- 5.10 Impersonation (D086) ───────────────────────────────────────────────────────────────────────────
+
+-- Staff and owners a support admin may view the school as (run in the tenant's transaction).
+-- name: PlatformTenantMembers :many
+SELECT m.id, m.user_id, m.user_type, u.full_name, u.email
+FROM tenant_memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.tenant_id = @tenant_id AND m.status = 'active' AND m.user_type IN ('owner', 'staff')
+ORDER BY (m.user_type = 'owner') DESC, u.full_name;
+
+-- name: InsertImpersonation :exec
+INSERT INTO platform_impersonations (id, admin_user_id, tenant_id, membership_id, user_id, reason, minutes, code_hash, code_expires_at)
+VALUES (@id, @admin_user_id, @tenant_id, @membership_id, @user_id, @reason, @minutes, @code_hash, @code_expires_at);
+
+-- An unused, unexpired code, locked for redemption.
+-- name: ImpersonationByCode :one
+SELECT i.id, i.tenant_id, i.user_id, i.minutes, u.full_name AS admin_name
+FROM platform_impersonations i
+JOIN users u ON u.id = i.admin_user_id
+WHERE i.code_hash = @code_hash AND i.started_at IS NULL AND i.code_expires_at > @now::timestamptz
+FOR UPDATE OF i;
+
+-- name: StartImpersonation :exec
+UPDATE platform_impersonations SET started_at = @started_at, expires_at = @expires_at WHERE id = @id;
+
+-- name: EndImpersonation :execrows
+UPDATE platform_impersonations SET ended_at = @at WHERE id = @id AND ended_at IS NULL;
+
+-- name: TenantImpersonations :many
+SELECT i.id, i.reason, i.minutes, i.started_at, i.expires_at, i.ended_at, i.created_at,
+       a.full_name AS admin_name, u.full_name AS user_name
+FROM platform_impersonations i
+JOIN users a ON a.id = i.admin_user_id
+JOIN users u ON u.id = i.user_id
+WHERE i.tenant_id = @tenant_id
+ORDER BY i.created_at DESC
+LIMIT 20;

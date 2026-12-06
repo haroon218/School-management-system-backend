@@ -21,6 +21,8 @@ type Identity interface {
 	// BootstrapOwner creates roles, the owner user and membership inside tx (app.tenant_id already set).
 	BootstrapOwner(ctx context.Context, tx pgx.Tx, o Owner) (userID uuid.UUID, err error)
 	IssueSession(ctx context.Context, userID, tenantID uuid.UUID, m audit.Meta) (auth.Session, error)
+	// Principal is a school session's caller (roles, branches, modules) with no tokens minted.
+	Principal(ctx context.Context, userID, tenantID uuid.UUID) (*auth.Principal, error)
 }
 
 // Setup is what sign-up needs from School Setup (M02): the main branch, a default academic year and

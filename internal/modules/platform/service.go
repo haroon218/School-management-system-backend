@@ -24,6 +24,7 @@ type Service struct {
 	identity Identity
 	setup    Setup
 	clock    clock.Clock
+	tokens   *auth.TokenManager
 }
 
 // SignupResult is the outcome of a successful sign-up.

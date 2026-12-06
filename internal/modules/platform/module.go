@@ -16,7 +16,7 @@ type Module struct{ h *handler }
 
 // New builds the module. identity (IAM) and setup (School) are adapted in internal/app.
 func New(d deps.Deps, identity Identity, setup Setup) *Module {
-	svc := &Service{db: d.DB, identity: identity, setup: setup, clock: d.Clock}
+	svc := &Service{db: d.DB, identity: identity, setup: setup, clock: d.Clock, tokens: d.Tokens}
 	jobs.Register(d.Jobs, &expireTrialsWorker{svc: svc})
 	jobs.Every(d.Jobs, expireEvery, expireTrialsArgs{})
 	return &Module{h: &handler{svc: svc, clock: d.Clock, secureCookie: d.Cfg.CookieSecure}}
@@ -26,6 +26,8 @@ func New(d deps.Deps, identity Identity, setup Setup) *Module {
 func (m *Module) PublicRoutes(r chi.Router) {
 	r.With(httpx.RateLimit(5, time.Minute)).Post("/public/signup", m.h.signup)
 	r.With(httpx.RateLimit(60, time.Minute)).Get("/public/slug-available", m.h.slugAvailable)
+	// The console's new tab trades a one-time code for a read-only session (5.10, D086).
+	r.With(httpx.RateLimit(10, time.Minute)).Post("/impersonation/redeem", m.h.redeem)
 }
 
 // Routes mounts the platform console (5.5), behind platform.* permissions — only platform-admin sessions hold them.
@@ -46,4 +48,9 @@ func (m *Module) Routes(r chi.Router) {
 	// School side: any signed-in session; the audience decides who sees what (families see none).
 	r.Get("/platform-announcements", m.h.notices)
 	r.Post("/platform-announcements/{id}/dismiss", m.h.dismissNotice)
+	imp := auth.Require(httpx.Error, "platform.impersonate")
+	r.With(imp).Get("/platform/tenants/{id}/members", m.h.members)
+	r.With(imp).Post("/platform/tenants/{id}/impersonate", m.h.impersonate)
+	// Any impersonation session may end itself (the only write it can make).
+	r.Post("/impersonation/end", m.h.endImpersonation)
 }

@@ -163,3 +163,48 @@ func (h *handler) dismissNotice(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func (h *handler) members(w http.ResponseWriter, r *http.Request) {
+	id, err := tenantID(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	ms, err := h.svc.Members(r.Context(), id)
+	reply(w, r, ms, err)
+}
+
+func (h *handler) impersonate(w http.ResponseWriter, r *http.Request) {
+	id, err := tenantID(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req ImpersonateRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	c, err := h.svc.StartImpersonation(r.Context(), auth.MustPrincipal(r.Context()), id, req, audit.MetaFrom(r))
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, c)
+}
+
+func (h *handler) redeem(w http.ResponseWriter, r *http.Request) {
+	var req RedeemRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	t, err := h.svc.Redeem(r.Context(), req.Code)
+	reply(w, r, t, err)
+}
+
+func (h *handler) endImpersonation(w http.ResponseWriter, r *http.Request) {
+	if err := h.svc.EndImpersonation(r.Context(), auth.MustPrincipal(r.Context())); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
