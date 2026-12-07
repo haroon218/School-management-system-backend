@@ -2902,6 +2902,89 @@ paths:
       parameters: [{ $ref: "#/components/parameters/ID" }]
       responses:
         "200": { description: Ledger, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Ledger" } } } } } }
+  /api/v1/report-catalog/:
+    get:
+      tags: [reports]
+      summary: Reports the caller may run (D092)
+      responses:
+        "200":
+          description: Catalog entries; `link` entries open a dedicated screen instead of the runner
+          content:
+            application/json:
+              schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ReportEntry" } } } }
+  /api/v1/report-catalog/{id}:
+    get:
+      tags: [reports]
+      summary: A report's filters (with options for the chosen campus and year), columns and chart
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z_]*\\.[a-z][a-z_]*$" } }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Definition, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ReportDefinition" } } } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+  /api/v1/report-catalog/{id}/run:
+    get:
+      tags: [reports]
+      summary: Run a report (at most 2000 rows; `truncated` says when more matched)
+      description: Filters are query parameters named by the definition (date ranges as `<key>_from` and `<key>_to`). Unknown keys, bad formats, out-of-range values, reversed or over-long ranges and ids from another year or school are 422 with one field error each.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: branch_id, in: query, schema: { type: string, format: uuid } }
+        - { name: academic_year_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Result, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ReportResult" } } } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/report-catalog/{id}/export:
+    get:
+      tags: [reports]
+      summary: Download a report as CSV or Excel (every column and a totals row; at most 20000 rows)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: format, in: query, schema: { type: string, enum: [csv, xlsx], default: csv } }
+      responses:
+        "200":
+          description: File
+          content:
+            text/csv: { schema: { type: string } }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/report-catalog/{id}/views:
+    get:
+      tags: [reports]
+      summary: Saved filters of a report (the caller's and shared ones)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: Views, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ReportView" } } } } } } }
+    post:
+      tags: [reports]
+      summary: Save the current filters under a name (up to 50 per person)
+      parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 80 }
+                params: { type: object, additionalProperties: { type: string } }
+                shared: { type: boolean }
+      responses:
+        "201": { description: Saved, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ReportView" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/report-views/{viewID}:
+    delete:
+      tags: [reports]
+      summary: Delete one of your saved views
+      parameters: [{ name: viewID, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "204": { description: Deleted }
+        "403": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
   /api/v1/dashboard/admin:
     get:
       tags: [reports]
@@ -5466,6 +5549,73 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    ReportEntry:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        category: { type: string }
+        link: { type: string }
+    ReportParam:
+      type: object
+      properties:
+        key: { type: string }
+        label: { type: string }
+        kind: { type: string, enum: [date, date_range, month, select, number, bool, class, section, exam, route, department, store, leave_type] }
+        required: { type: boolean }
+        default: { type: string }
+        options: { type: array, items: { type: object, properties: { value: { type: string }, label: { type: string }, parent: { type: string } } } }
+        min: { type: integer }
+        max: { type: integer }
+        max_days: { type: integer }
+        depends_on: { type: string }
+        help: { type: string }
+    ReportColumn:
+      type: object
+      properties:
+        key: { type: string }
+        label: { type: string }
+        type: { type: string, enum: [text, number, money, percent, date, datetime, badge, bool] }
+        total: { type: boolean }
+        hidden: { type: boolean }
+    ReportDefinition:
+      allOf:
+        - $ref: "#/components/schemas/ReportEntry"
+        - type: object
+          properties:
+            needs_year: { type: boolean }
+            params: { type: array, items: { $ref: "#/components/schemas/ReportParam" } }
+            columns: { type: array, items: { $ref: "#/components/schemas/ReportColumn" } }
+            chart: { type: object, nullable: true, properties: { type: { type: string, enum: [bar, line] }, x: { type: string }, y: { type: array, items: { type: string } } } }
+            values: { type: object, additionalProperties: { type: string }, description: Defaults that apply }
+            year: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string } } }
+    ReportResult:
+      type: object
+      properties:
+        report_id: { type: string }
+        title: { type: string }
+        columns: { type: array, items: { $ref: "#/components/schemas/ReportColumn" } }
+        rows: { type: array, items: { type: object, additionalProperties: true } }
+        totals: { type: object, additionalProperties: { type: number } }
+        row_count: { type: integer }
+        truncated: { type: boolean }
+        values: { type: object, additionalProperties: { type: string } }
+        year: { type: object, nullable: true, properties: { id: { type: string, format: uuid }, name: { type: string } } }
+        currency: { type: string }
+        timezone: { type: string }
+        generated_at: { type: string, format: date-time }
+    ReportView:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        report_id: { type: string }
+        name: { type: string }
+        params: { type: object, additionalProperties: { type: string } }
+        shared: { type: boolean }
+        mine: { type: boolean }
+        owner_name: { type: string }
+        created_at: { type: string, format: date-time }
     TeacherConstraint:
       type: object
       properties:

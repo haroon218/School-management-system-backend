@@ -116,7 +116,7 @@ attendance_records, staff_attendance, bell_schedules, periods, timetables, timet
 grading_scales, grading_scale_bands, assessment_types, exams, exam_classes, exam_papers, paper_invigilators, mark_sheets, marks,
 result_aggregations, results, result_subjects, co_scholastic_grades, announcements, announcement_reads,
 notification_templates, notifications, notification_deliveries, admission_enquiries, enquiry_followups,
-admission_form_configs, admission_applications, application_documents, document_templates, issued_documents, leave_types, leave_balances, leave_requests, employee_contracts, employee_documents, employee_exits` (+ River: `river_*`)
+admission_form_configs, admission_applications, application_documents, document_templates, issued_documents, leave_types, leave_balances, leave_requests, employee_contracts, report_views, employee_documents, employee_exits` (+ River: `river_*`)
 
 ## Implemented endpoints
 `GET /healthz`, `GET /readyz` ·
@@ -126,7 +126,7 @@ admission_form_configs, admission_applications, application_documents, document_
 school, academics, hr: see `api/openapi.yaml` ·
 `/students` (list/search, admit, 360°, patch, archive, enroll, link/unlink guardians), `/enrollments/{id}`, `/guardians`, `/students/imports` (+ `/{id}`, `/{id}/commit`) (students) ·
 `/fee-heads` (+ `/defaults`), `/fee-structures` (+ `/{id}/lines`, `/{id}/installment-plans`), `/installment-plans/{id}`, `/discount-types`, `/student-discounts` (+ approve/reject/revoke), `/invoice-batches` (+ `/preview`, `/{id}`), `/invoices` (+ `/{id}`, `/preview`, `/{id}/void`, `/late-fees`, `/{id}/waive-fine`), `/payments` (+ `/{id}`, `/{id}/reverse`), `/fee-defaulters`, `/fee-ledger/students/{id}`, `/fee-ledger/families/{guardian_id}` (fees) ·
-`/dashboard/admin`, `/dashboard/accountant`, `/dashboard/teacher` (reports) · `…/export.csv` for students, invoices, payments, fee defaulters and `/attendance/sections/{id}/register.csv` ·
+`/dashboard/admin`, `/dashboard/accountant`, `/dashboard/teacher`, `/report-catalog` (+ `/{id}`, `/run`, `/export`, `/views`), `/report-views/{id}` (reports) · `…/export.csv` for students, invoices, payments, fee defaulters and `/attendance/sections/{id}/register.csv` ·
 `/files/uploads`, `/files/{id}` (+ `/complete`, DELETE) (files) ·
 `/attendance/daily`, `/attendance/sections/{id}` (+ `/register`), `/attendance/students/{id}`, `/staff-attendance` (attendance) ·
 `/timetable/lookups`, `/timetable/bell-schedules` (+ `/{id}`), `/timetable/sections/{id}` (+ `/draft`, `/publish`), `/timetable/teachers/{id}`, `/timetable/rooms/{id}`, `/timetable/substitutions` (+ `/candidates`, `/{id}`) (timetable)
@@ -134,6 +134,7 @@ school, academics, hr: see `api/openapi.yaml` ·
 `/announcements` (+ `/lookups`, `/audience-count`, `/{id}`, publish/archive, `/receipts`), `/my/notices` (+ `/{id}`, `/acknowledge`, `/attachments/{fileId}`), `/my/notifications` (+ `/unread`, `/read-all`, `/{id}/read`), `/notification-templates`, `/notification-deliveries` (+ `/stats`) (comms)
 
 ## Session log (newest first, one line each)
+- 2026-12-07 — Report center (D092): declarative report catalog with 23 runnable reports across students, attendance, fees, exams, HR/payroll, admissions, library, transport, hostel and inventory; `/report-catalog` describe/run/export (CSV + dependency-free XLSX writer `internal/core/xlsx`), saved views (migration 00064 `report_views`), full server-side param validation; unit + integration tests.
 - 2026-12-07 — End-to-end walkthrough fixes. Email: `mailer.SMTP` and `mailer.Brevo` (HTTPS API) chosen by `MAIL_PROVIDER` (log default), D091; a failed password-reset email is logged, not returned. Staff login from a profile: `POST /employees/{id}/login` (D089). `GET /exams/students/{id}/results`. Anti-escalation judged against the actor's unfiltered role permissions, so a plan change no longer blocks an owner from inviting (D090). Advisory locks fix the first-load races on payroll components and leave types. Receptionist template gains `academics.structure.view`; login/refresh rate limits raised; user-facing "Campus OS" → EDVORA. Seed: marks keyed by student, no future-dated payments or visits, leave on weekdays.
 - 2026-12-06 — Free demo deployment: `cmd/seed` (demo school via the API, ~2,100 calls, every role), `render.yaml`, `deploy/neon-setup.sql`, `deploy/grants.sql`, `.dockerignore`, `docs/DEPLOY.md`. Rehearsed in production mode with a non-superuser DB owner.
 - 2026-12-05 — 4.9 Activities (M15, D067): new `activities` module, migration 00048 (`activities`, `activity_members`, permissions activities.view/manage/members.manage; teachers manage members of clubs they lead). `/activities` (weekly schedule, capacity, archive), members (batch join billing the one-time `ACTIVITY` fee once per student via Fees, roles, leave/rejoin), `/activities/students/{id}`, family `/my/activities`. Unit + `TestActivities` integration. OpenAPI 0.46.0.

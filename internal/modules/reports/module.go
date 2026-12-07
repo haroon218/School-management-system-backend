@@ -3,6 +3,8 @@
 package reports
 
 import (
+	"time"
+
 	"github.com/go-chi/chi/v5"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
@@ -25,8 +27,19 @@ func New(d deps.Deps) *Module {
 // PublicRoutes: none.
 func (m *Module) PublicRoutes(chi.Router) {}
 
-// Routes mounts /dashboard/admin, /dashboard/accountant and the caller's own /dashboard/teacher.
+// Routes mounts the dashboards and the report catalog. Catalog routes need only a session: each report checks
+// its own permissions (D092).
 func (m *Module) Routes(r chi.Router) {
+	r.Route("/report-catalog", func(r chi.Router) {
+		r.Get("/", m.h.catalog)
+		r.Get("/{id}", m.h.describe)
+		r.With(httpx.RateLimit(120, time.Minute)).Get("/{id}/run", m.h.run)
+		r.With(httpx.RateLimit(20, time.Minute)).Get("/{id}/export", m.h.export)
+		r.Get("/{id}/views", m.h.views)
+		r.Post("/{id}/views", m.h.saveView)
+	})
+	r.Delete("/report-views/{viewID}", m.h.deleteView)
+
 	view := auth.Require(httpx.Error, "reports.dashboard.view")
 	r.With(view).Get("/dashboard/admin", m.h.admin)
 	r.With(view).Get("/dashboard/accountant", m.h.accountant)

@@ -1274,45 +1274,105 @@ type Querier interface {
 	PromoYear(ctx context.Context, arg PromoYearParams) (PromoYearRow, error)
 	// Achievements to print on report cards: those of the students in the year marked for the report (D069).
 	RcAchievements(ctx context.Context, arg RcAchievementsParams) ([]RcAchievementsRow, error)
+	// ── Admissions ────────────────────────────────────────────────────────────────
+	RcAdmissionFunnel(ctx context.Context, arg RcAdmissionFunnelParams) ([]RcAdmissionFunnelRow, error)
+	// The branch's year covering today, else its latest.
+	RcBranchCurrentYear(ctx context.Context, arg RcBranchCurrentYearParams) (uuid.UUID, error)
+	RcBranches(ctx context.Context, tenantID uuid.UUID) ([]uuid.UUID, error)
+	RcClassInYear(ctx context.Context, arg RcClassInYearParams) (bool, error)
+	RcClassStrength(ctx context.Context, arg RcClassStrengthParams) ([]RcClassStrengthRow, error)
 	RcClear(ctx context.Context, arg RcClearParams) error
 	// Of these lines, those another reconciliation already cleared.
 	RcClearedOther(ctx context.Context, arg RcClearedOtherParams) ([]uuid.UUID, error)
 	// term_id = uuid.Nil → the whole-year grades (term_id IS NULL).
 	RcCoGrades(ctx context.Context, arg RcCoGradesParams) ([]RcCoGradesRow, error)
+	// ── Fees ──────────────────────────────────────────────────────────────────────
+	RcCollections(ctx context.Context, arg RcCollectionsParams) ([]RcCollectionsRow, error)
 	RcComplete(ctx context.Context, arg RcCompleteParams) error
 	// Subject percentages of the component exams, for an aggregation report card's per-exam columns.
 	RcComponentSubjects(ctx context.Context, arg RcComponentSubjectsParams) ([]RcComponentSubjectsRow, error)
+	RcCountViews(ctx context.Context, arg RcCountViewsParams) (int32, error)
+	RcCreateView(ctx context.Context, arg RcCreateViewParams) (RcCreateViewRow, error)
+	RcDailyAttendance(ctx context.Context, arg RcDailyAttendanceParams) ([]RcDailyAttendanceRow, error)
+	RcDailyCollection(ctx context.Context, arg RcDailyCollectionParams) ([]RcDailyCollectionRow, error)
 	RcDelete(ctx context.Context, arg RcDeleteParams) error
 	RcDeleteCoGrades(ctx context.Context, arg RcDeleteCoGradesParams) error
+	RcDeleteView(ctx context.Context, arg RcDeleteViewParams) error
+	RcDepartmentExists(ctx context.Context, arg RcDepartmentExistsParams) (bool, error)
+	RcDiscounts(ctx context.Context, arg RcDiscountsParams) ([]RcDiscountsRow, error)
+	RcEnquirySources(ctx context.Context, arg RcEnquirySourcesParams) ([]RcEnquirySourcesRow, error)
+	RcExamInYear(ctx context.Context, arg RcExamInYearParams) (bool, error)
 	RcExamNames(ctx context.Context, arg RcExamNamesParams) ([]RcExamNamesRow, error)
+	// ── Exams ─────────────────────────────────────────────────────────────────────
+	RcExamSummary(ctx context.Context, arg RcExamSummaryParams) ([]RcExamSummaryRow, error)
+	RcFeeHeads(ctx context.Context, arg RcFeeHeadsParams) ([]RcFeeHeadsRow, error)
 	RcGet(ctx context.Context, arg RcGetParams) (RcGetRow, error)
 	// School, branch and year for a report card header.
 	RcHeader(ctx context.Context, arg RcHeaderParams) (RcHeaderRow, error)
+	RcHostelOccupancy(ctx context.Context, arg RcHostelOccupancyParams) ([]RcHostelOccupancyRow, error)
 	RcInsert(ctx context.Context, arg RcInsertParams) error
 	RcInsertCoGrades(ctx context.Context, arg RcInsertCoGradesParams) error
 	RcLastCompleted(ctx context.Context, arg RcLastCompletedParams) (BankReconciliation, error)
+	RcLeaveSummary(ctx context.Context, arg RcLeaveSummaryParams) ([]RcLeaveSummaryRow, error)
+	RcLeaveTypeExists(ctx context.Context, arg RcLeaveTypeExistsParams) (bool, error)
 	// The account and date of lines being ticked (to check they belong to the reconciliation).
 	RcLineAccounts(ctx context.Context, arg RcLineAccountsParams) ([]RcLineAccountsRow, error)
 	// Posted lines on the account up to the statement date that no other reconciliation cleared, with whether
 	// this one cleared them.
 	RcLines(ctx context.Context, arg RcLinesParams) ([]RcLinesRow, error)
 	RcList(ctx context.Context, arg RcListParams) ([]RcListRow, error)
+	// ── Saved views ───────────────────────────────────────────────────────────────
+	RcListViews(ctx context.Context, arg RcListViewsParams) ([]RcListViewsRow, error)
 	RcLock(ctx context.Context, arg RcLockParams) (BankReconciliation, error)
+	RcMeritList(ctx context.Context, arg RcMeritListParams) ([]RcMeritListRow, error)
+	RcNewAdmissions(ctx context.Context, arg RcNewAdmissionsParams) ([]RcNewAdmissionsRow, error)
 	// Classes of a branch in promotion order, for promotion suggestions.
 	RcNextClass(ctx context.Context, arg RcNextClassParams) ([]RcNextClassRow, error)
+	RcOptClasses(ctx context.Context, arg RcOptClassesParams) ([]RcOptClassesRow, error)
+	RcOptDepartments(ctx context.Context, tenantID uuid.UUID) ([]RcOptDepartmentsRow, error)
+	RcOptExams(ctx context.Context, arg RcOptExamsParams) ([]RcOptExamsRow, error)
+	RcOptLeaveTypes(ctx context.Context, tenantID uuid.UUID) ([]RcOptLeaveTypesRow, error)
+	RcOptRoutes(ctx context.Context, arg RcOptRoutesParams) ([]RcOptRoutesRow, error)
+	RcOptSections(ctx context.Context, arg RcOptSectionsParams) ([]RcOptSectionsRow, error)
+	RcOptStores(ctx context.Context, arg RcOptStoresParams) ([]RcOptStoresRow, error)
+	RcOutstanding(ctx context.Context, arg RcOutstandingParams) ([]RcOutstandingRow, error)
+	// ── Library, transport, hostel, inventory ────────────────────────────────────
+	RcOverdueBooks(ctx context.Context, arg RcOverdueBooksParams) ([]RcOverdueBooksRow, error)
+	RcPayrollRegister(ctx context.Context, arg RcPayrollRegisterParams) ([]RcPayrollRegisterRow, error)
+	RcRiders(ctx context.Context, arg RcRidersParams) ([]RcRidersRow, error)
+	RcRouteInYear(ctx context.Context, arg RcRouteInYearParams) (bool, error)
 	// M10 report cards and co-scholastic grades (2.4 part 2).
 	RcSection(ctx context.Context, arg RcSectionParams) (RcSectionRow, error)
+	// The section belongs to the year (and to the class, when one is chosen).
+	RcSectionInYear(ctx context.Context, arg RcSectionInYearParams) (bool, error)
 	RcSectionStudents(ctx context.Context, arg RcSectionStudentsParams) ([]RcSectionStudentsRow, error)
 	RcSetting(ctx context.Context, arg RcSettingParams) ([]byte, error)
 	// The exam or aggregation behind results: names, term and component exams.
 	RcSourceInfo(ctx context.Context, arg RcSourceInfoParams) (RcSourceInfoRow, error)
+	RcStaffAttendance(ctx context.Context, arg RcStaffAttendanceParams) ([]RcStaffAttendanceRow, error)
+	// ── Staff ─────────────────────────────────────────────────────────────────────
+	RcStaffDirectory(ctx context.Context, arg RcStaffDirectoryParams) ([]RcStaffDirectoryRow, error)
+	RcStock(ctx context.Context, arg RcStockParams) ([]RcStockRow, error)
+	RcStoreExists(ctx context.Context, arg RcStoreExistsParams) (bool, error)
+	// ── Attendance ────────────────────────────────────────────────────────────────
+	// Day registers only (attendance_day_sessions). Present and late count a day, a half day counts half; leave and
+	// excused days are left out of the percentage.
+	RcStudentAttendance(ctx context.Context, arg RcStudentAttendanceParams) ([]RcStudentAttendanceRow, error)
+	// ── Students ──────────────────────────────────────────────────────────────────
+	RcStudentRegister(ctx context.Context, arg RcStudentRegisterParams) ([]RcStudentRegisterRow, error)
 	// Student details for report cards.
 	RcStudents(ctx context.Context, arg RcStudentsParams) ([]RcStudentsRow, error)
+	RcSubjectPerformance(ctx context.Context, arg RcSubjectPerformanceParams) ([]RcSubjectPerformanceRow, error)
 	RcTermOf(ctx context.Context, arg RcTermOfParams) (RcTermOfRow, error)
 	RcUnclear(ctx context.Context, arg RcUnclearParams) error
 	// Lines dated after a (moved) statement date drop out of the reconciliation.
 	RcUnclearAfter(ctx context.Context, arg RcUnclearAfterParams) error
 	RcUpdate(ctx context.Context, arg RcUpdateParams) error
+	RcViewOwner(ctx context.Context, arg RcViewOwnerParams) (uuid.UUID, error)
+	// Report catalog (D092). Every query is read-only and tenant-scoped; branch_ids NULL means every branch the
+	// caller may see (the service resolves it). Money is minor units, percentages are rounded to one decimal.
+	// ── Parameter checks and options ──────────────────────────────────────────────
+	RcYear(ctx context.Context, arg RcYearParams) (RcYearRow, error)
 	RecordLoginFailure(ctx context.Context, arg RecordLoginFailureParams) error
 	RecordLoginSuccess(ctx context.Context, id uuid.UUID) error
 	// Unpaid balances by days past due on the given day.
