@@ -16,8 +16,8 @@ type Module struct {
 
 // New builds the module. numbers and calendar come from School Setup, attendance marks approved leave (all
 // adapted in internal/app).
-func New(d deps.Deps, numbers Numbers, calendar Calendar, attendance StaffLeave) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, calendar: calendar, attendance: attendance}
+func New(d deps.Deps, numbers Numbers, calendar Calendar, attendance StaffLeave, logins StaffInviter) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, numbers: numbers, calendar: calendar, attendance: attendance, logins: logins}
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 
@@ -34,6 +34,8 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(view).Get("/{id}", m.h.get)
 		r.With(manage).Patch("/{id}", m.h.update)
 		r.With(manage).Post("/{id}/status", m.h.setStatus)
+		// Giving a login also needs the right to invite users (IAM checks the role can be granted).
+		r.With(manage, auth.Require(httpx.Error, "iam.user.create")).Post("/{id}/login", m.h.inviteLogin)
 		r.With(view).Get("/{id}/contracts", m.h.contracts)
 		r.With(manage).Post("/{id}/contracts", m.h.saveContract)
 		r.With(manage).Put("/{id}/contracts/{contractId}", m.h.saveContract)

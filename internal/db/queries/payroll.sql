@@ -1,5 +1,9 @@
 -- M13 Payroll setup (3.3, D049).
 
+-- name: PayLockSetup :exec
+-- Serialises first-time payroll setup per school (two first requests would both insert the defaults).
+SELECT pg_advisory_xact_lock(hashtextextended('payroll_setup:' || (sqlc.arg(tenant_id)::uuid)::text, 0));
+
 -- name: PayCountComponents :one
 SELECT count(*) FROM salary_components WHERE tenant_id = @tenant_id;
 

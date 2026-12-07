@@ -633,6 +633,8 @@ type Querier interface {
 	HRBranchExists(ctx context.Context, arg HRBranchExistsParams) (bool, error)
 	HRDepartmentExists(ctx context.Context, arg HRDepartmentExistsParams) (bool, error)
 	HRDesignation(ctx context.Context, arg HRDesignationParams) (bool, error)
+	// Links a staff record to its login (D089). Only an unlinked record changes.
+	HRLinkUser(ctx context.Context, arg HRLinkUserParams) (int64, error)
 	// Lookups used to validate references (read-only into M01/M02).
 	HRMembershipExists(ctx context.Context, arg HRMembershipExistsParams) (bool, error)
 	HlClearMenu(ctx context.Context, arg HlClearMenuParams) error
@@ -901,7 +903,6 @@ type Querier interface {
 	LbWaitingCount(ctx context.Context, arg LbWaitingCountParams) (int32, error)
 	LbWithdrawCopies(ctx context.Context, arg LbWithdrawCopiesParams) error
 	LeaveAddUsed(ctx context.Context, arg LeaveAddUsedParams) error
-	// M06 Leave (3.1, D047). Day amounts travel as integer half-days (`*_halves`).
 	LeaveCountTypes(ctx context.Context, tenantID uuid.UUID) (int64, error)
 	LeaveDecide(ctx context.Context, arg LeaveDecideParams) error
 	// The employee a leave belongs to (branch for scope, user for self-service).
@@ -919,6 +920,9 @@ type Querier interface {
 	LeaveListTypes(ctx context.Context, tenantID uuid.UUID) ([]LeaveListTypesRow, error)
 	LeaveLockBalance(ctx context.Context, arg LeaveLockBalanceParams) (LeaveLockBalanceRow, error)
 	LeaveLockRequest(ctx context.Context, arg LeaveLockRequestParams) (uuid.UUID, error)
+	// M06 Leave (3.1, D047). Day amounts travel as integer half-days (`*_halves`).
+	// Serialises creating the default leave types per school (two first requests would both insert them).
+	LeaveLockSetup(ctx context.Context, tenantID uuid.UUID) error
 	LeaveOverlaps(ctx context.Context, arg LeaveOverlapsParams) (int64, error)
 	// Days asked for in pending requests of a type and year (reserved against the balance).
 	LeavePendingHalves(ctx context.Context, arg LeavePendingHalvesParams) (int32, error)
@@ -1150,7 +1154,6 @@ type Querier interface {
 	OverdueInvoicesForUpdate(ctx context.Context, arg OverdueInvoicesForUpdateParams) ([]OverdueInvoicesForUpdateRow, error)
 	PayCloseSalary(ctx context.Context, arg PayCloseSalaryParams) error
 	PayComponentInUse(ctx context.Context, arg PayComponentInUseParams) (bool, error)
-	// M13 Payroll setup (3.3, D049).
 	PayCountComponents(ctx context.Context, tenantID uuid.UUID) (int64, error)
 	PayDeleteSalary(ctx context.Context, arg PayDeleteSalaryParams) error
 	PayDeleteStructureLines(ctx context.Context, arg PayDeleteStructureLinesParams) error
@@ -1164,6 +1167,9 @@ type Querier interface {
 	PayLatestSalary(ctx context.Context, arg PayLatestSalaryParams) (EmployeeSalary, error)
 	PayListComponents(ctx context.Context, tenantID uuid.UUID) ([]SalaryComponent, error)
 	PayListStructures(ctx context.Context, tenantID uuid.UUID) ([]PayListStructuresRow, error)
+	// M13 Payroll setup (3.3, D049).
+	// Serialises first-time payroll setup per school (two first requests would both insert the defaults).
+	PayLockSetup(ctx context.Context, tenantID uuid.UUID) error
 	PayPreviousSalary(ctx context.Context, arg PayPreviousSalaryParams) (uuid.UUID, error)
 	PaySalaryHistory(ctx context.Context, arg PaySalaryHistoryParams) ([]PaySalaryHistoryRow, error)
 	// Staff with the salary in force on a date (NULLs when none), for visible branches.

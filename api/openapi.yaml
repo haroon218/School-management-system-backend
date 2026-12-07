@@ -1431,6 +1431,8 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EmployeeInput" } } } }
       responses:
         "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Employee" } } } } } }
+  /api/v1/employees/{id}/login:
+    post: { tags: [hr], summary: "Give a staff member a login: invite them with one role and link the account to their record (hr.employee.manage + iam.user.create, D089)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [role_id], properties: { role_id: { type: string, format: uuid } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Employee" } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
   /api/v1/employees/{id}/status:
     post:
       tags: [hr]
@@ -3641,6 +3643,8 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultSheet" } } } } } }
+  /api/v1/exams/students/{id}/results:
+    get: { tags: [exams], summary: "A student's published results, latest first, for the student profile (exams.results.view | .manage)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/MyResult" } } } } } } } } }
   /api/v1/exams/results/{id}:
     get:
       tags: [exams]

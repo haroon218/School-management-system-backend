@@ -55,6 +55,15 @@ type Config struct {
 	GotenbergURL string `env:"GOTENBERG_URL"`
 	// SMSProvider sends SMS notifications: "" (off) or "log" (development). Real providers plug into internal/core/sms.
 	SMSProvider string `env:"SMS_PROVIDER"`
+
+	// Email. MAIL_PROVIDER: log (default; emails only go to the log), smtp or brevo.
+	MailProvider string `env:"MAIL_PROVIDER" envDefault:"log"`
+	MailFrom     string `env:"MAIL_FROM"` // "EDVORA <no-reply@example.com>"
+	SMTPHost     string `env:"SMTP_HOST"`
+	SMTPPort     int    `env:"SMTP_PORT" envDefault:"587"`
+	SMTPUsername string `env:"SMTP_USERNAME"`
+	SMTPPassword string `env:"SMTP_PASSWORD"`
+	BrevoAPIKey  string `env:"BREVO_API_KEY"`
 }
 
 // IsProduction reports whether the app runs in production.

@@ -67,3 +67,8 @@ SELECT EXISTS (SELECT 1 FROM departments WHERE tenant_id = @tenant_id AND id = @
 
 -- name: HRDesignation :one
 SELECT is_teaching FROM designations WHERE tenant_id = @tenant_id AND id = @id AND deleted_at IS NULL;
+
+-- name: HRLinkUser :execrows
+-- Links a staff record to its login (D089). Only an unlinked record changes.
+UPDATE employees SET user_id = @user_id, updated_by = @updated_by
+WHERE tenant_id = @tenant_id AND id = @id AND user_id IS NULL;

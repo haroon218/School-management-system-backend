@@ -315,7 +315,7 @@ func (s *Service) TriageTicket(ctx context.Context, id uuid.UUID, req TriageRequ
 			return TicketThread{}, err
 		}
 		if !ok {
-			return TicketThread{}, apperr.Validation([]apperr.FieldError{{Field: "assigned_to", Code: "not_agent", Message: "Tickets can only go to Campus OS staff."}})
+			return TicketThread{}, apperr.Validation([]apperr.FieldError{{Field: "assigned_to", Code: "not_agent", Message: "Tickets can only go to EDVORA staff."}})
 		}
 	}
 	var t TicketThread

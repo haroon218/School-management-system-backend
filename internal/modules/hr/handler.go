@@ -113,6 +113,24 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, out)
 }
 
+func (h *handler) inviteLogin(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req loginRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	out, err := h.svc.InviteLogin(r.Context(), auth.MustPrincipal(r.Context()), id, req, audit.MetaFrom(r))
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, out)
+}
+
 func (h *handler) setStatus(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {

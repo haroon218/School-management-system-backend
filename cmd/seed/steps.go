@@ -176,7 +176,7 @@ func (s *seed) payments() {
 			if when.After(s.today) {
 				when = s.today
 			}
-			when = when.Add(time.Duration(9+rng.IntN(5))*time.Hour + time.Duration(rng.IntN(60))*time.Minute)
+			when = notFuture(when.Add(time.Duration(9+rng.IntN(5))*time.Hour + time.Duration(rng.IntN(60))*time.Minute))
 			mode := pick([]string{"cash", "cash", "cash", "bank_deposit", "bank_transfer", "cheque"})
 			_, err := s.a.object("POST", "/payments", obj{"student_id": st.id, "amount_minor": bal, "mode": mode,
 				"paid_at": when.Format(time.RFC3339), "idempotency_key": newKey(),
@@ -302,7 +302,7 @@ func (s *seed) exams() {
 
 	ability := map[string]float64{}
 	for _, st := range s.students {
-		ability[st.enrollmentID] = clamp(62+rng.NormFloat64()*14, 30, 97)
+		ability[st.id] = clamp(62+rng.NormFloat64()*14, 30, 97)
 	}
 	subjByID := map[string]subjectDef{}
 	for _, sd := range subjects {
@@ -329,7 +329,7 @@ func (s *seed) exams() {
 				if eid == "" {
 					continue
 				}
-				pct := clamp(ability[eid]+rng.NormFloat64()*9, 18, 100)
+				pct := clamp(ability[str(r, "student_id")]+rng.NormFloat64()*9, 18, 100)
 				if sd.Type == "co_scholastic" {
 					recs = append(recs, obj{"enrollment_id": eid, "grade": gradeFor(pct)})
 					continue
@@ -569,7 +569,7 @@ func (s *seed) campus() {
 	// Front office.
 	for i, v := range []struct{ n, p string }{{"Kashif Mehmood", "admission"}, {"Zahid Hussain", "parent"}, {"TCS courier", "delivery"}, {"Nasir Ali", "vendor"}} {
 		s.a.tryPost("/front-office/visitors", obj{"branch_id": s.branchID, "name": v.n, "phone": phone(), "purpose": v.p, "people": 1,
-			"in_at": s.today.Add(time.Duration(8+i)*time.Hour + 20*time.Minute).Format(time.RFC3339)})
+			"in_at": notFuture(s.today.Add(time.Duration(8+i)*time.Hour + 20*time.Minute)).Format(time.RFC3339)})
 	}
 	s.a.tryPost("/front-office/complaints", obj{"branch_id": s.branchID, "source": "phone", "raised_by_name": "Rizwan Saeed", "raised_by_phone": phone(),
 		"category": "transport", "subject": "Van arrives late at Khokhar Chowk", "description": "The van reached the stop at 7:45 three days this week; children were late for assembly.", "priority": "normal"})
@@ -645,4 +645,13 @@ func (s *seed) upgradePlan() {
 	s.a.calls += p.calls
 	// New token so the owner's permissions include the newly enabled modules.
 	must(0, s.a.doRefresh())
+}
+
+// notFuture keeps a back-dated time in the past (the API rejects future payment and visitor times):
+// a time later than now moves back a day.
+func notFuture(t time.Time) time.Time {
+	if t.After(time.Now().Add(-time.Minute)) {
+		return t.AddDate(0, 0, -1)
+	}
+	return t
 }

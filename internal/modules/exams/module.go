@@ -51,6 +51,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(enter).Post("/papers/{id}/sections/{sectionId}/submit", m.h.submit)
 		r.With(approve).Post("/papers/{id}/sections/{sectionId}/approve", m.h.approve)
 		r.With(approve).Post("/papers/{id}/sections/{sectionId}/return", m.h.returnSheet)
+		r.With(results).Get("/students/{id}/results", m.h.studentResults)
 		r.With(results).Get("/results/{id}", m.h.result)
 		r.With(remark).Put("/results/{id}/remarks", m.h.setRemarks)
 		r.With(results).Get("/results/{id}/report-card", m.h.reportCard)

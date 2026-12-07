@@ -26,6 +26,7 @@ type Service struct {
 	numbers    Numbers
 	calendar   Calendar
 	attendance StaffLeave
+	logins     StaffInviter
 }
 
 var (

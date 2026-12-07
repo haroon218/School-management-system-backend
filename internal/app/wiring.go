@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
+	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/modules/accounts"
 	"github.com/haroon218/school-management-system-backend/internal/modules/activities"
 	"github.com/haroon218/school-management-system-backend/internal/modules/admissions"
@@ -221,6 +222,18 @@ func (a portalAdapter) InviteGuardian(ctx context.Context, tenantID, actorID uui
 }
 
 var _ students.PortalInviter = portalAdapter{}
+
+// staffLoginAdapter lets HR give a staff member a login through IAM's normal invite (D089).
+type staffLoginAdapter struct{ *iam.Service }
+
+func (a staffLoginAdapter) InviteStaff(ctx context.Context, p *auth.Principal, in hr.StaffInvite, m audit.Meta) (uuid.UUID, string, error) {
+	branch := in.BranchID
+	r, err := a.Invite(ctx, p, iam.InviteInput{FullName: in.FullName, Email: in.Email, Phone: in.Phone, UserType: "staff",
+		Roles: []iam.Assignment{{RoleID: in.RoleID, BranchID: &branch}}}, m)
+	return r.UserID, r.Status, err
+}
+
+var _ hr.StaffInviter = staffLoginAdapter{}
 
 // filesAdapter lets Admissions take document uploads and hand them over to Students (D045, D046).
 type filesAdapter struct{ *files.Service }

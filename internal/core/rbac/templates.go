@@ -97,7 +97,7 @@ func RoleTemplates() []RoleTemplate {
 		{RoleParent, "Parent", "Guardian portal access (own children only).", nil},
 		{RoleStudent, "Student", "Student portal access (own records only).", nil},
 		{RoleReceptionist, "Receptionist", "Front office: enquiries, visitors, basic student lookup.", []Permission{
-			"students.student.view", "admissions.enquiry.manage", "admissions.application.view", "admissions.application.manage",
+			"students.student.view", "academics.structure.view", "admissions.enquiry.manage", "admissions.application.view", "admissions.application.manage",
 			"documents.certificate.view", "documents.certificate.issue", "comms.message.send", "hr.leave.apply",
 			"payroll.payslip.own", "frontoffice.view", "frontoffice.manage", "frontoffice.gatepass.issue",
 			"frontoffice.complaint.view", "frontoffice.complaint.log"}},

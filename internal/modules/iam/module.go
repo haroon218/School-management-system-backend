@@ -30,9 +30,9 @@ func New(d deps.Deps) *Module {
 // PublicRoutes mounts the unauthenticated auth endpoints (rate-limited per IP).
 // Paths are registered flat (no r.Route("/auth")) because /auth/switch-tenant lives in the authenticated group.
 func (m *Module) PublicRoutes(r chi.Router) {
-	r.With(httpx.RateLimit(10, time.Minute)).Post("/auth/login", m.h.login)
-	r.With(httpx.RateLimit(30, time.Minute)).Post("/auth/refresh", m.h.refresh)
-	r.With(httpx.RateLimit(30, time.Minute)).Post("/auth/logout", m.h.logout)
+	r.With(httpx.RateLimit(60, time.Minute)).Post("/auth/login", m.h.login)
+	r.With(httpx.RateLimit(300, time.Minute)).Post("/auth/refresh", m.h.refresh)
+	r.With(httpx.RateLimit(120, time.Minute)).Post("/auth/logout", m.h.logout)
 	r.With(httpx.RateLimit(5, time.Minute)).Post("/auth/forgot-password", m.h.forgotPassword)
 	r.With(httpx.RateLimit(10, time.Minute)).Post("/auth/reset-password", m.h.resetPassword)
 	r.With(httpx.RateLimit(30, time.Minute)).Get("/public/invite", m.h.previewInvite)

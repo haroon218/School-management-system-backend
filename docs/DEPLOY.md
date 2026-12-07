@@ -39,6 +39,11 @@ File uploads (S3) and PDF downloads (Gotenberg) are off unless you add those ser
    - `DATABASE_URL`, `MIGRATION_DATABASE_URL` from step 1
    - `JWT_PRIVATE_KEY_B64` = output of `openssl rand -base64 32` (keep it; changing it signs everyone out)
    - `APP_BASE_URL` and `CORS_ALLOWED_ORIGINS` = the web app URL from step 3 (set a placeholder now, fix it later)
+   - Email, so invites and password resets reach people: create a free Brevo account, verify a sender address,
+     create an API key (SMTP & API → API keys), then set `MAIL_PROVIDER=brevo`, `BREVO_API_KEY` and
+     `MAIL_FROM="EDVORA <that-address>"`. Any SMTP provider also works (`MAIL_PROVIDER=smtp`, `SMTP_HOST`, `SMTP_PORT`,
+     `SMTP_USERNAME`, `SMTP_PASSWORD`) on hosts that allow outbound SMTP; Render's free plan blocks SMTP ports.
+     Without these, emails are only written to the API log.
 3. Deploy. Migrations run on start. Check `https://<service>.onrender.com/readyz` → `{"status":"ok"}`.
 
 ## 3. Web app (Vercel)

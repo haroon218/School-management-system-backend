@@ -322,6 +322,16 @@ func (h *handler) myResults(w http.ResponseWriter, r *http.Request) {
 	reply(w, r, http.StatusOK, out, err)
 }
 
+func (h *handler) studentResults(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Student")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.StudentResults(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
+}
+
 func (h *handler) myResult(w http.ResponseWriter, r *http.Request) {
 	id, err := urlID(r, "id", "Result")
 	if err != nil {

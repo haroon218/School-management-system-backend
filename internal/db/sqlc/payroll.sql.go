@@ -45,11 +45,9 @@ func (q *Queries) PayComponentInUse(ctx context.Context, arg PayComponentInUsePa
 }
 
 const payCountComponents = `-- name: PayCountComponents :one
-
 SELECT count(*) FROM salary_components WHERE tenant_id = $1
 `
 
-// M13 Payroll setup (3.3, D049).
 func (q *Queries) PayCountComponents(ctx context.Context, tenantID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, payCountComponents, tenantID)
 	var count int64
@@ -414,6 +412,18 @@ func (q *Queries) PayListStructures(ctx context.Context, tenantID uuid.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const payLockSetup = `-- name: PayLockSetup :exec
+
+SELECT pg_advisory_xact_lock(hashtextextended('payroll_setup:' || ($1::uuid)::text, 0))
+`
+
+// M13 Payroll setup (3.3, D049).
+// Serialises first-time payroll setup per school (two first requests would both insert the defaults).
+func (q *Queries) PayLockSetup(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, payLockSetup, tenantID)
+	return err
 }
 
 const payPreviousSalary = `-- name: PayPreviousSalary :one

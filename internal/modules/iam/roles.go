@@ -114,9 +114,6 @@ func (s *Service) CreateRole(ctx context.Context, p *auth.Principal, name string
 	if err != nil {
 		return RoleResponse{}, err
 	}
-	if err := ensureSubset(p, perms); err != nil {
-		return RoleResponse{}, err
-	}
 	name = strings.TrimSpace(name)
 	code := roleCode(name)
 	if code == "" {
@@ -125,6 +122,13 @@ func (s *Service) CreateRole(ctx context.Context, p *auth.Principal, name string
 	var out RoleResponse
 	err = database.WithTenantTx(ctx, s.db, p.TenantID, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlc.New(tx)
+		held, err := heldPermissions(ctx, q, p)
+		if err != nil {
+			return err
+		}
+		if err := ensureSubset(held, perms); err != nil {
+			return err
+		}
 		id := uuid.Must(uuid.NewV7())
 		if err := q.InsertRole(ctx, sqlc.InsertRoleParams{ID: id, TenantID: p.TenantID, Name: name, Code: code, Description: desc}); err != nil {
 			if _, ok := database.IsUniqueViolation(err); ok {
@@ -168,10 +172,14 @@ func (s *Service) UpdateRole(ctx context.Context, p *auth.Principal, id uuid.UUI
 		for i, c := range before.Permissions {
 			old[i] = rbac.Permission(c)
 		}
-		if err := ensureSubset(p, old); err != nil {
+		held, err := heldPermissions(ctx, q, p)
+		if err != nil {
 			return err
 		}
-		if err := ensureSubset(p, newPerms); err != nil {
+		if err := ensureSubset(held, old); err != nil {
+			return err
+		}
+		if err := ensureSubset(held, newPerms); err != nil {
 			return err
 		}
 		name, desc := before.Name, before.Description

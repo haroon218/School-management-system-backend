@@ -59,11 +59,11 @@ func TestRoleCode(t *testing.T) {
 }
 
 func TestEnsureSubset(t *testing.T) {
-	actor := &auth.Principal{Perms: rbac.NewSet("students.student.view", "iam.user.view")}
-	if err := ensureSubset(actor, []rbac.Permission{"students.student.view"}); err != nil {
+	held := rbac.NewSet("students.student.view", "iam.user.view")
+	if err := ensureSubset(held, []rbac.Permission{"students.student.view"}); err != nil {
 		t.Fatalf("subset rejected: %v", err)
 	}
-	if err := ensureSubset(actor, []rbac.Permission{"students.student.view", "fees.invoice.view"}); err == nil {
+	if err := ensureSubset(held, []rbac.Permission{"students.student.view", "fees.invoice.view"}); err == nil {
 		t.Fatal("escalation allowed")
 	}
 }

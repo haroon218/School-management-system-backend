@@ -9,7 +9,7 @@ import (
 
 // ErrReadOnly is returned for writes by a read-only (suspended school) session.
 var ErrReadOnly = apperr.ForbiddenCode("tenant_read_only",
-	"This school's account is suspended, so it is read-only. Contact Campus OS to restore it.")
+	"This school's account is suspended, so it is read-only. Contact EDVORA support to restore it.")
 
 // ErrImpersonationReadOnly is returned for writes from an impersonation session (D086).
 var ErrImpersonationReadOnly = apperr.ForbiddenCode("impersonation_read_only",

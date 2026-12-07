@@ -102,7 +102,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 
 	d := deps.Deps{
-		Cfg: cfg, Log: log, DB: pool, Tokens: tokens, Clock: clock.System{}, Mailer: mailer.Log{L: log},
+		Cfg: cfg, Log: log, DB: pool, Tokens: tokens, Clock: clock.System{}, Mailer: newMailer(cfg, log),
 		Jobs: jobs.New(pool, log), Storage: store, PDF: pdf.New(cfg.GotenbergURL), SMS: sms.New(cfg.SMSProvider, log),
 	}
 	if _, off := d.PDF.(pdf.Disabled); off {
@@ -163,7 +163,8 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		iamMod,
 		schoolMod,
 		academics.New(d),
-		hr.New(d, numbersAdapter{schoolMod.Service}, calendarAdapter{schoolMod.Service}, attendanceMod.Service),
+		hr.New(d, numbersAdapter{schoolMod.Service}, calendarAdapter{schoolMod.Service}, attendanceMod.Service,
+			staffLoginAdapter{iamMod.Service}),
 		payroll.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}, payrollLedger{accountsMod.Service}),
 		studentsMod,
 		admissions.New(d, numbersAdapter{schoolMod.Service}, studentsMod.Service, notifyAdapter{commsMod.Service}, filesAdapter{filesMod.Service}),
@@ -256,4 +257,25 @@ func NewRouter(d deps.Deps, mods []Module) http.Handler {
 		})
 	})
 	return r
+}
+
+// newMailer picks the email sender from MAIL_PROVIDER: smtp, brevo, or log (the default: emails only go to the log).
+func newMailer(cfg config.Config, log *slog.Logger) mailer.Mailer {
+	switch cfg.MailProvider {
+	case "smtp":
+		if cfg.SMTPHost != "" && cfg.MailFrom != "" {
+			log.Info("email: sending through SMTP", "host", cfg.SMTPHost, "port", cfg.SMTPPort)
+			return mailer.SMTP{Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, From: cfg.MailFrom}
+		}
+		log.Warn("MAIL_PROVIDER=smtp needs SMTP_HOST and MAIL_FROM: emails go to the log only")
+	case "brevo":
+		if cfg.BrevoAPIKey != "" && cfg.MailFrom != "" {
+			log.Info("email: sending through the Brevo API")
+			return mailer.Brevo{APIKey: cfg.BrevoAPIKey, From: cfg.MailFrom}
+		}
+		log.Warn("MAIL_PROVIDER=brevo needs BREVO_API_KEY and MAIL_FROM: emails go to the log only")
+	default:
+		log.Warn("MAIL_PROVIDER not set: emails (invites, password resets) only go to the log")
+	}
+	return mailer.Log{L: log}
 }

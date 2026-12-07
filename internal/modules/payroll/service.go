@@ -163,6 +163,14 @@ func ensureSetup(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) error
 	if err != nil || n > 0 {
 		return err
 	}
+	// Not set up yet: take the school's setup lock, then check again (another request may have just done it).
+	if err := q.PayLockSetup(ctx, tenantID); err != nil {
+		return err
+	}
+	n, err = q.PayCountComponents(ctx, tenantID)
+	if err != nil || n > 0 {
+		return err
+	}
 	ids := map[string]uuid.UUID{}
 	for i, c := range defaultComponents {
 		id := uuid.Must(uuid.NewV7())

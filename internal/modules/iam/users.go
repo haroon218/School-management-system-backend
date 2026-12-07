@@ -447,7 +447,7 @@ func (s *Service) sendInvite(ctx context.Context, email, name, school, token str
 	err := s.mail.Send(ctx, mailer.Message{
 		To:      email,
 		Subject: "You're invited to " + school,
-		Text: fmt.Sprintf("Hi %s,\n\n%s has invited you to Campus OS. Open this link to %s (valid for 7 days):\n%s\n",
+		Text: fmt.Sprintf("Hi %s,\n\n%s has invited you to EDVORA. Open this link to %s (valid for 7 days):\n%s\n",
 			name, school, action, link),
 	})
 	if err != nil {

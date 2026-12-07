@@ -53,6 +53,25 @@ func (s *Service) MyResults(ctx context.Context, p *auth.Principal, studentID uu
 	return out, err
 }
 
+// StudentResults lists one student's published results for staff who may view results (student profile).
+func (s *Service) StudentResults(ctx context.Context, p *auth.Principal, studentID uuid.UUID) ([]MyResult, error) {
+	out := []MyResult{}
+	err := s.tx(ctx, p, func(ctx context.Context, _ pgx.Tx, q *sqlc.Queries) error {
+		rows, err := q.ResMyList(ctx, sqlc.ResMyListParams{TenantID: p.TenantID, StudentID: studentID})
+		for _, r := range rows {
+			kind := "aggregation"
+			if r.IsExam {
+				kind = "exam"
+			}
+			out = append(out, MyResult{ID: r.ID, Kind: kind, Title: r.Title, YearName: r.YearName, ClassName: r.ClassName,
+				Percentage: Score(r.PctX100), Grade: r.Grade, Result: r.Result, SectionRank: optRank(r.SectionRank),
+				PublishedAt: r.PublishedAt})
+		}
+		return err
+	})
+	return out, err
+}
+
 // myResult checks the result is published and the caller is a guardian of its student; it returns the result's
 // source read without branch limits.
 func (s *Service) myResult(ctx context.Context, q *sqlc.Queries, p *auth.Principal, id uuid.UUID) (*auth.Principal, sqlc.ResSourceRow, error) {

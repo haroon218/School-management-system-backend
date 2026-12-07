@@ -146,6 +146,32 @@ func (q *Queries) HRDesignation(ctx context.Context, arg HRDesignationParams) (b
 	return is_teaching, err
 }
 
+const hRLinkUser = `-- name: HRLinkUser :execrows
+UPDATE employees SET user_id = $1, updated_by = $2
+WHERE tenant_id = $3 AND id = $4 AND user_id IS NULL
+`
+
+type HRLinkUserParams struct {
+	UserID    *uuid.UUID `json:"user_id"`
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	ID        uuid.UUID  `json:"id"`
+}
+
+// Links a staff record to its login (D089). Only an unlinked record changes.
+func (q *Queries) HRLinkUser(ctx context.Context, arg HRLinkUserParams) (int64, error) {
+	result, err := q.db.Exec(ctx, hRLinkUser,
+		arg.UserID,
+		arg.UpdatedBy,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const hRMembershipExists = `-- name: HRMembershipExists :one
 SELECT EXISTS (SELECT 1 FROM tenant_memberships WHERE tenant_id = $1 AND user_id = $2 AND status <> 'invited')
 `

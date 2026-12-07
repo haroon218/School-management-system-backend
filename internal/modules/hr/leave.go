@@ -210,6 +210,13 @@ func ensureLeaveTypes(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) 
 	if err != nil || n > 0 {
 		return err
 	}
+	// Not set up yet: take the school's setup lock, then check again (another request may have just done it).
+	if err := q.LeaveLockSetup(ctx, tenantID); err != nil {
+		return err
+	}
+	if n, err = q.LeaveCountTypes(ctx, tenantID); err != nil || n > 0 {
+		return err
+	}
 	for i, t := range defaultLeaveTypes {
 		if err := q.LeaveInsertType(ctx, sqlc.LeaveInsertTypeParams{ID: uuid.Must(uuid.NewV7()), TenantID: tenantID, Name: t.name,
 			Code: t.code, QuotaHalves: int32(t.quota), IsPaid: t.paid, CarryHalves: int32(t.carry), AppliesTo: "staff",

@@ -1,5 +1,9 @@
 -- M06 Leave (3.1, D047). Day amounts travel as integer half-days (`*_halves`).
 
+-- name: LeaveLockSetup :exec
+-- Serialises creating the default leave types per school (two first requests would both insert them).
+SELECT pg_advisory_xact_lock(hashtextextended('leave_setup:' || (sqlc.arg(tenant_id)::uuid)::text, 0));
+
 -- name: LeaveCountTypes :one
 SELECT count(*) FROM leave_types WHERE tenant_id = @tenant_id;
 

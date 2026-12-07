@@ -391,12 +391,16 @@ func (s *Service) ForgotPassword(ctx context.Context, email string) error {
 		return err
 	}
 	link := fmt.Sprintf("%s/reset-password?token=%s", strings.TrimRight(s.appBaseURL, "/"), raw)
-	return s.mail.Send(ctx, mailer.Message{
+	// A failed send is logged, not returned: the response must look the same whether or not the email exists.
+	if err := s.mail.Send(ctx, mailer.Message{
 		To:      *u.Email,
 		Subject: "Reset your password",
 		Text: fmt.Sprintf("Hi %s,\n\nUse this link to set a new password (valid for 1 hour):\n%s\n\n"+
 			"If you didn't ask for this, you can ignore this email.", u.FullName, link),
-	})
+	}); err != nil {
+		s.log.ErrorContext(ctx, "send password reset email", "err", err)
+	}
+	return nil
 }
 
 // ResetPassword sets a new password from a reset token and signs the user out everywhere.

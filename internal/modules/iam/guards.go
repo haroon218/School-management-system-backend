@@ -26,14 +26,32 @@ var (
 
 // The core anti-escalation rule: an actor may only touch access that is a subset of their own.
 // It applies to granting roles, removing roles, editing role permissions and suspending users,
-// so a Principal can't create an Owner, demote one, or lock one out.
-func ensureSubset(actor *auth.Principal, perms []rbac.Permission) error {
+// so a Principal can't create an Owner, demote one, or lock one out. held comes from heldPermissions.
+func ensureSubset(held rbac.Set, perms []rbac.Permission) error {
 	for _, p := range perms {
-		if !actor.Can(p) {
+		if !held.Has(p) {
 			return errEscalation
 		}
 	}
 	return nil
+}
+
+// heldPermissions is what the actor's roles grant, before the session drops the modules outside the school's
+// plan (D084). Escalation is judged against this, so a plan without, say, Payroll doesn't stop an owner from
+// inviting an accountant whose role still lists payroll permissions (D089).
+func heldPermissions(ctx context.Context, q *sqlc.Queries, actor *auth.Principal) (rbac.Set, error) {
+	if actor.MembershipID == uuid.Nil {
+		return actor.Perms, nil
+	}
+	codes, err := q.ListMembershipPermissions(ctx, sqlc.ListMembershipPermissionsParams{TenantID: actor.TenantID, MembershipID: actor.MembershipID})
+	if err != nil {
+		return nil, err
+	}
+	perms := actor.Perms.Codes()
+	for _, c := range codes {
+		perms = append(perms, rbac.Permission(c))
+	}
+	return rbac.NewSet(perms...), nil
 }
 
 // ensureBranches: a branch-scoped actor can only grant branch-scoped roles inside their branches.
@@ -119,8 +137,12 @@ func validateAssignments(ctx context.Context, q *sqlc.Queries, actor *auth.Princ
 	if err != nil {
 		return nil, nil, err
 	}
+	held, err := heldPermissions(ctx, q, actor)
+	if err != nil {
+		return nil, nil, err
+	}
 	for _, id := range roleIDs {
-		if err := ensureSubset(actor, perms[id]); err != nil {
+		if err := ensureSubset(held, perms[id]); err != nil {
 			return nil, nil, err
 		}
 	}
@@ -146,8 +168,12 @@ func ensureCanManage(ctx context.Context, q *sqlc.Queries, actor *auth.Principal
 	if err != nil {
 		return err
 	}
+	held, err := heldPermissions(ctx, q, actor)
+	if err != nil {
+		return err
+	}
 	for _, p := range perms {
-		if err := ensureSubset(actor, p); err != nil {
+		if err := ensureSubset(held, p); err != nil {
 			return err
 		}
 	}

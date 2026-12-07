@@ -40,11 +40,9 @@ func (q *Queries) LeaveAddUsed(ctx context.Context, arg LeaveAddUsedParams) erro
 }
 
 const leaveCountTypes = `-- name: LeaveCountTypes :one
-
 SELECT count(*) FROM leave_types WHERE tenant_id = $1
 `
 
-// M06 Leave (3.1, D047). Day amounts travel as integer half-days (`*_halves`).
 func (q *Queries) LeaveCountTypes(ctx context.Context, tenantID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, leaveCountTypes, tenantID)
 	var count int64
@@ -674,6 +672,18 @@ func (q *Queries) LeaveLockRequest(ctx context.Context, arg LeaveLockRequestPara
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const leaveLockSetup = `-- name: LeaveLockSetup :exec
+
+SELECT pg_advisory_xact_lock(hashtextextended('leave_setup:' || ($1::uuid)::text, 0))
+`
+
+// M06 Leave (3.1, D047). Day amounts travel as integer half-days (`*_halves`).
+// Serialises creating the default leave types per school (two first requests would both insert them).
+func (q *Queries) LeaveLockSetup(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, leaveLockSetup, tenantID)
+	return err
 }
 
 const leaveOverlaps = `-- name: LeaveOverlaps :one
