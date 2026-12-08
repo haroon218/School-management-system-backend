@@ -14,7 +14,7 @@ first: exams, payroll, HR).
 
 ## Resume here (read first after "continue")
 
-- **Current item:** E3 Date sheet and seating. **Step:** frontend (backend pushed: migration 00068, `exams/seating.go`, routes, OpenAPI, comms event `exams.date_sheet`; D096 entry still to write). Local test exam "E3 Mid-term check" exists for UI testing (delete after).
+- **Current item:** E4 Admit cards. **Step:** backend (E3 done: D096, migration 00068; seat numbers from E3 feed the card).
 - Steps for every item: backend (migration → queries → service → routes → unit/integration tests → OpenAPI) →
   frontend (models → api + demo → screens → specs) → local E2E (`scratchpad/e2e`) → DECISIONS entry → status here →
   PROGRESS in both repos → commit + push both → check Render deploy and the live page.
@@ -32,7 +32,7 @@ first: exams, payroll, HR).
 |---|---|---|
 | E1 | **Result rules per class level**: pass by subject (% or marks, theory/practical separately), aggregate minimum, compulsory subjects, "fail in more than N subjects = fail, up to N = supplementary"; grace marks (per subject and total cap, only to reach a pass); absence codes (Absent, Medical, Exempt, Late) and how each counts; rounding; rank method (competition 1-2-2-4 or dense 1-2-2-3, by percentage then by tie-break); result statuses (Pass, Pass by grace, Supplementary, Fail, Withheld) | ✅ D094 (theory/practical pass, total grace cap, "Late" code and a separate "Pass by grace" status deferred; the outcome note explains grace) |
 | E2 | **Mark entry controls**: entry window and deadline per exam with teacher reminders; progress board per paper/section/teacher; CSV/Excel mark import; moderation of a paper (add, scale with cap) with audit; unlock requests after approval with a reason | ✅ D095 (an entry window start, per-paper deadlines and SMS reminders deferred) |
-| E3 | **Date sheet and seating**: exam sessions (morning/afternoon), clash checks (class twice a day, invigilator double-booked, room over capacity), publish the date sheet to families; seating plan generator (rooms and capacity, mix classes, roll order, gaps), printable room charts and door lists; fair invigilation roster | |
+| E3 | **Date sheet and seating**: exam sessions (morning/afternoon), clash checks (class twice a day, invigilator double-booked, room over capacity), publish the date sheet to families; seating plan generator (rooms and capacity, mix classes, roll order, gaps), printable room charts and door lists; fair invigilation roster | ✅ D096 |
 | E4 | **Admit cards**: per-exam card with photo, roll/seat, papers with dates and rooms, instructions; withheld for fee defaulters (exam setting); bulk PDF per class; QR to verify | |
 | E5 | **Supplementary and improvement exams**: an exam linked to an earlier one for students with supplementary results (or opted in for improvement); the better/new mark replaces, the final status is recomputed | |
 | E6 | **Result analysis**: per class/section/subject average, pass %, grade distribution, toppers and subject toppers, teacher-wise results, comparison across exams and years, student trend, weak-student list; all exportable | |
