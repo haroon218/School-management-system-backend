@@ -1115,7 +1115,7 @@ SELECT en.id AS enrollment_id, st.id AS student_id, st.full_name, st.admission_n
        COALESCE(m.component_marks, 'null'::jsonb)::jsonb AS component_marks,
        COALESCE(m.grade, '')::text AS grade, COALESCE(m.is_absent, false)::bool AS is_absent,
        COALESCE(m.is_exempt, false)::bool AS is_exempt, COALESCE(m.remarks, '')::text AS remarks,
-       COALESCE(m.version, 0)::int AS version
+       COALESCE(m.absence_reason, '')::text AS absence_reason, COALESCE(m.version, 0)::int AS version
 FROM enrollments en
 JOIN students st ON st.id = en.student_id AND st.deleted_at IS NULL
 JOIN exam_papers p ON p.id = $1
@@ -1149,6 +1149,7 @@ type ExRosterRow struct {
 	IsAbsent         bool      `json:"is_absent"`
 	IsExempt         bool      `json:"is_exempt"`
 	Remarks          string    `json:"remarks"`
+	AbsenceReason    string    `json:"absence_reason"`
 	Version          int32     `json:"version"`
 }
 
@@ -1182,6 +1183,7 @@ func (q *Queries) ExRoster(ctx context.Context, arg ExRosterParams) ([]ExRosterR
 			&i.IsAbsent,
 			&i.IsExempt,
 			&i.Remarks,
+			&i.AbsenceReason,
 			&i.Version,
 		); err != nil {
 			return nil, err
@@ -1770,17 +1772,20 @@ func (q *Queries) ExUpdateScale(ctx context.Context, arg ExUpdateScaleParams) (i
 
 const exUpsertMarks = `-- name: ExUpsertMarks :exec
 INSERT INTO marks (id, tenant_id, exam_paper_id, enrollment_id, marks_obtained, component_marks, grade, is_absent,
-                   is_exempt, remarks, entered_by)
+                   is_exempt, remarks, absence_reason, entered_by)
 SELECT u.id, $1, $2, u.enrollment_id, NULLIF(u.marks_x100, -1)::numeric / 100,
-       NULLIF(u.component_marks, '')::jsonb, NULLIF(u.grade, ''), u.is_absent, u.is_exempt, NULLIF(u.remarks, ''), $3
-FROM (SELECT unnest($4::uuid[]) AS id, unnest($5::uuid[]) AS enrollment_id, unnest($6::bigint[]) AS marks_x100, unnest($7::text[]) AS component_marks, unnest($8::text[]) AS grade, unnest($9::bool[]) AS is_absent, unnest($10::bool[]) AS is_exempt, unnest($11::text[]) AS remarks) AS u
+       NULLIF(u.component_marks, '')::jsonb, NULLIF(u.grade, ''), u.is_absent, u.is_exempt, NULLIF(u.remarks, ''),
+       NULLIF(u.absence_reason, ''), $3
+FROM (SELECT unnest($4::uuid[]) AS id, unnest($5::uuid[]) AS enrollment_id, unnest($6::bigint[]) AS marks_x100, unnest($7::text[]) AS component_marks, unnest($8::text[]) AS grade, unnest($9::bool[]) AS is_absent, unnest($10::bool[]) AS is_exempt, unnest($11::text[]) AS remarks, unnest($12::text[]) AS absence_reason) AS u
 ON CONFLICT (exam_paper_id, enrollment_id) DO UPDATE SET
     marks_obtained = EXCLUDED.marks_obtained, component_marks = EXCLUDED.component_marks, grade = EXCLUDED.grade,
     is_absent = EXCLUDED.is_absent, is_exempt = EXCLUDED.is_exempt, remarks = EXCLUDED.remarks,
-    entered_by = EXCLUDED.entered_by, version = marks.version + 1, updated_at = now()
-WHERE (marks.marks_obtained, marks.component_marks, marks.grade, marks.is_absent, marks.is_exempt, marks.remarks)
+    absence_reason = EXCLUDED.absence_reason, entered_by = EXCLUDED.entered_by, version = marks.version + 1, updated_at = now()
+WHERE (marks.marks_obtained, marks.component_marks, marks.grade, marks.is_absent, marks.is_exempt, marks.remarks,
+       marks.absence_reason)
       IS DISTINCT FROM
-      (EXCLUDED.marks_obtained, EXCLUDED.component_marks, EXCLUDED.grade, EXCLUDED.is_absent, EXCLUDED.is_exempt, EXCLUDED.remarks)
+      (EXCLUDED.marks_obtained, EXCLUDED.component_marks, EXCLUDED.grade, EXCLUDED.is_absent, EXCLUDED.is_exempt, EXCLUDED.remarks,
+       EXCLUDED.absence_reason)
 `
 
 type ExUpsertMarksParams struct {
@@ -1795,6 +1800,7 @@ type ExUpsertMarksParams struct {
 	IsAbsent       []bool      `json:"is_absent"`
 	IsExempt       []bool      `json:"is_exempt"`
 	Remarks        []string    `json:"remarks"`
+	AbsenceReasons []string    `json:"absence_reasons"`
 }
 
 func (q *Queries) ExUpsertMarks(ctx context.Context, arg ExUpsertMarksParams) error {
@@ -1810,6 +1816,7 @@ func (q *Queries) ExUpsertMarks(ctx context.Context, arg ExUpsertMarksParams) er
 		arg.IsAbsent,
 		arg.IsExempt,
 		arg.Remarks,
+		arg.AbsenceReasons,
 	)
 	return err
 }

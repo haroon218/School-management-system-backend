@@ -58,6 +58,8 @@ type ResultSubject struct {
 	Grade       string    `json:"grade"`
 	GradePoint  *Score    `json:"grade_point"`
 	IsPass      bool      `json:"is_pass"`
+	// Grace marks added by the result rules (D094).
+	Grace Score `json:"grace"`
 }
 
 // StudentResult is one student's computed result.
@@ -86,6 +88,9 @@ type StudentResult struct {
 	PrincipalRemarks  string          `json:"principal_remarks"`
 	PublishedAt       *time.Time      `json:"published_at"`
 	Subjects          []ResultSubject `json:"subjects"`
+	// GraceTotal and OutcomeNote explain the outcome under the result rules (D094).
+	GraceTotal  Score  `json:"grace_total"`
+	OutcomeNote string `json:"outcome_note"`
 }
 
 // ResultStats summarises a result list.
@@ -236,7 +241,8 @@ func (s *Service) saveResults(ctx context.Context, q *sqlc.Queries, tenantID, ex
 		Ids: make([]uuid.UUID, n), EnrollmentIds: make([]uuid.UUID, n), ClassIds: make([]uuid.UUID, n),
 		SectionIds: make([]uuid.UUID, n), Obtained: make([]int64, n), Max: make([]int64, n), Pct: make([]int64, n),
 		Grades: make([]string, n), Gpa: make([]int64, n), Results: make([]string, n), Failed: make([]int32, n),
-		SectionRanks: make([]int32, n), ClassRanks: make([]int32, n), Attendance: make([]int64, n)}
+		SectionRanks: make([]int32, n), ClassRanks: make([]int32, n), Attendance: make([]int64, n),
+		Grace: make([]int64, n), Notes: make([]string, n), RuleSetIds: make([]uuid.UUID, n)}
 	var sub sqlc.ResInsertSubjectsParams
 	sub.TenantID = tenantID
 	for i, r := range rs {
@@ -249,6 +255,7 @@ func (s *Service) saveResults(ctx context.Context, q *sqlc.Queries, tenantID, ex
 		up.Gpa[i] = scoreOr(r.GPA, -1)
 		up.Results[i], up.Failed[i] = r.Result, int32(r.Failed)
 		up.SectionRanks[i], up.ClassRanks[i] = int32(r.SectionRank), int32(r.ClassRank)
+		up.Grace[i], up.Notes[i], up.RuleSetIds[i] = int64(r.Grace), r.Note, r.RuleSetID
 		up.Attendance[i] = -1
 		if a, ok := att[students[r.EnrollmentID]]; ok {
 			up.Attendance[i] = int64(a)
@@ -276,6 +283,7 @@ func (s *Service) saveResults(ctx context.Context, q *sqlc.Queries, tenantID, ex
 			sub.Points = append(sub.Points, scoreOr(sj.Point, -1))
 			sub.IsPass = append(sub.IsPass, sj.IsPass)
 			sub.Statuses = append(sub.Statuses, sj.Status)
+			sub.Grace = append(sub.Grace, int64(sj.Grace))
 		}
 	}
 	if err := q.ResDeleteExcept(ctx, sqlc.ResDeleteExceptParams{TenantID: tenantID, ExamID: examID,
@@ -339,13 +347,15 @@ func studentResult(r sqlc.ResListRow) StudentResult {
 		Max: Score(r.MaxX100), Percentage: Score(r.PctX100), Grade: r.Grade, GPA: optScore(r.GpaX100), Result: r.Result,
 		FailedSubjects: r.FailedSubjects, SectionRank: optRank(r.SectionRank), ClassRank: optRank(r.ClassRank),
 		AttendancePercent: optScore(r.AttendanceX100), TeacherRemarks: r.TeacherRemarks,
-		PrincipalRemarks: r.PrincipalRemarks, PublishedAt: r.PublishedAt, Subjects: []ResultSubject{}}
+		PrincipalRemarks: r.PrincipalRemarks, PublishedAt: r.PublishedAt, Subjects: []ResultSubject{},
+		GraceTotal: Score(r.GraceX100), OutcomeNote: r.OutcomeNote}
 }
 
 func resultSubject(sj sqlc.ResSubjectsRow) ResultSubject {
 	return ResultSubject{SubjectID: sj.SubjectID, SubjectName: sj.SubjectName, SubjectCode: sj.SubjectCode, Mode: sj.Mode,
 		Status: sj.Status, Obtained: optScore(sj.ObtainedX100), Max: optScore(sj.MaxX100), PassMarks: optScore(sj.PassX100),
-		Percentage: optScore(sj.PctX100), Grade: sj.Grade, GradePoint: optScore(sj.PointX100), IsPass: sj.IsPass}
+		Percentage: optScore(sj.PctX100), Grade: sj.Grade, GradePoint: optScore(sj.PointX100), IsPass: sj.IsPass,
+		Grace: Score(sj.GraceX100)}
 }
 
 func ratio(n, d int) Score {
@@ -485,7 +495,10 @@ func (s *Service) ComputeExam(ctx context.Context, p *auth.Principal, examID uui
 			return err
 		}
 		students, studentOf := examInputs(papers, cands)
-		rs := computeResults(students, scale.Bands, scale.Type == "gpa", s.compartmentMax(ctx, q, p.TenantID, x.BranchID))
+		if err := s.applyRules(ctx, q, p.TenantID, x.BranchID, students); err != nil {
+			return err
+		}
+		rs := computeResults(students, scale.Bands, scale.Type == "gpa")
 
 		from, to, err := s.examPeriod(ctx, q, p.TenantID, x)
 		if err != nil {
@@ -558,7 +571,7 @@ func examInputs(papers []sqlc.ExPapersRow, cands []sqlc.ResCandidatesRow) ([]cal
 			studentOf[c.EnrollmentID] = c.StudentID
 		}
 		sj := calcSubject{SubjectID: p.SubjectID, Mode: p.AssessmentMode, Max: Score(p.MaxX100), Pass: Score(p.PassX100),
-			Grade: c.Grade, Status: SubjectSat}
+			Grade: c.Grade, Status: SubjectSat, Name: c.SubjectName, Medical: c.AbsenceReason == "medical"}
 		switch {
 		case !c.HasMark:
 			sj.Status = SubjectMissing
@@ -1134,7 +1147,10 @@ func (s *Service) ComputeAggregation(ctx context.Context, p *auth.Principal, id 
 			return err
 		}
 		students, studentOf := aggInputs(comps, classesOf, ens, res, subs)
-		rs := computeResults(students, scale.Bands, scale.Type == "gpa", s.compartmentMax(ctx, q, p.TenantID, a.BranchID))
+		if err := s.applyRules(ctx, q, p.TenantID, a.BranchID, students); err != nil {
+			return err
+		}
+		rs := computeResults(students, scale.Bands, scale.Type == "gpa")
 		to := a.YearEnd.Time
 		if now := s.clock.Now(); now.Before(to) {
 			to = now
@@ -1187,6 +1203,7 @@ func aggInputs(comps []AggComponent, classesOf map[uuid.UUID][]uuid.UUID, ens []
 		var pcts, weights []Score
 		type subAcc struct {
 			mode         string
+			name         string
 			pcts, passes []Score
 			weights      []Score
 			grade        string
@@ -1212,7 +1229,7 @@ func aggInputs(comps []AggComponent, classesOf map[uuid.UUID][]uuid.UUID, ens []
 			for _, sj := range subjects[k] {
 				a, ok := acc[sj.SubjectID]
 				if !ok {
-					a = &subAcc{mode: sj.Mode}
+					a = &subAcc{mode: sj.Mode, name: sj.SubjectName}
 					acc[sj.SubjectID] = a
 					order = append(order, sj.SubjectID)
 				}
@@ -1238,7 +1255,7 @@ func aggInputs(comps []AggComponent, classesOf map[uuid.UUID][]uuid.UUID, ens []
 		slices.SortFunc(order, func(a, b uuid.UUID) int { return cmp.Compare(a.String(), b.String()) })
 		for _, sid := range order {
 			a := acc[sid]
-			sj := calcSubject{SubjectID: sid, Mode: a.mode, Status: SubjectSat}
+			sj := calcSubject{SubjectID: sid, Mode: a.mode, Status: SubjectSat, Name: a.name}
 			switch {
 			case a.mode == "grade":
 				sj.Grade = a.grade

@@ -40,6 +40,7 @@ type StudentMark struct {
 	Passed           *bool            `json:"passed"`
 	IsAbsent         bool             `json:"is_absent"`
 	IsExempt         bool             `json:"is_exempt"`
+	AbsenceReason    string           `json:"absence_reason"`
 	Remarks          string           `json:"remarks"`
 	Version          int32            `json:"version"`
 }
@@ -213,7 +214,7 @@ func (s *Service) buildSheet(ctx context.Context, q *sqlc.Queries, p *auth.Princ
 	for i, r := range rows {
 		sm := StudentMark{EnrollmentID: r.EnrollmentID, StudentID: r.StudentID, FullName: r.FullName, AdmissionNo: r.AdmissionNo,
 			RollNo: r.RollNo, EnrollmentStatus: r.EnrollmentStatus, Entered: r.MarkID != uuid.Nil, Marks: optScore(r.MarksX100),
-			Grade: r.Grade, IsAbsent: r.IsAbsent, IsExempt: r.IsExempt, Remarks: r.Remarks, Version: r.Version}
+			Grade: r.Grade, IsAbsent: r.IsAbsent, IsExempt: r.IsExempt, AbsenceReason: r.AbsenceReason, Remarks: r.Remarks, Version: r.Version}
 		if len(r.ComponentMarks) > 0 && string(r.ComponentMarks) != "null" {
 			_ = json.Unmarshal(r.ComponentMarks, &sm.Components)
 		}
@@ -357,6 +358,7 @@ func (s *Service) SaveMarks(ctx context.Context, p *auth.Principal, paperID, sec
 			up.IsAbsent = append(up.IsAbsent, n.IsAbsent)
 			up.IsExempt = append(up.IsExempt, n.IsExempt)
 			up.Remarks = append(up.Remarks, n.Remarks)
+			up.AbsenceReasons = append(up.AbsenceReasons, n.AbsenceReason)
 		}
 		if errs != nil {
 			return apperr.Validation(errs)

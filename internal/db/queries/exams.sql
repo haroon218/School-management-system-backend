@@ -291,7 +291,7 @@ SELECT en.id AS enrollment_id, st.id AS student_id, st.full_name, st.admission_n
        COALESCE(m.component_marks, 'null'::jsonb)::jsonb AS component_marks,
        COALESCE(m.grade, '')::text AS grade, COALESCE(m.is_absent, false)::bool AS is_absent,
        COALESCE(m.is_exempt, false)::bool AS is_exempt, COALESCE(m.remarks, '')::text AS remarks,
-       COALESCE(m.version, 0)::int AS version
+       COALESCE(m.absence_reason, '')::text AS absence_reason, COALESCE(m.version, 0)::int AS version
 FROM enrollments en
 JOIN students st ON st.id = en.student_id AND st.deleted_at IS NULL
 JOIN exam_papers p ON p.id = @exam_paper_id
@@ -305,17 +305,20 @@ ORDER BY en.roll_no IS NULL, lpad(en.roll_no, 12, '0'), st.full_name;
 
 -- name: ExUpsertMarks :exec
 INSERT INTO marks (id, tenant_id, exam_paper_id, enrollment_id, marks_obtained, component_marks, grade, is_absent,
-                   is_exempt, remarks, entered_by)
+                   is_exempt, remarks, absence_reason, entered_by)
 SELECT u.id, @tenant_id, @exam_paper_id, u.enrollment_id, NULLIF(u.marks_x100, -1)::numeric / 100,
-       NULLIF(u.component_marks, '')::jsonb, NULLIF(u.grade, ''), u.is_absent, u.is_exempt, NULLIF(u.remarks, ''), @user_id
-FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@enrollment_ids::uuid[]) AS enrollment_id, unnest(@marks_x100::bigint[]) AS marks_x100, unnest(@component_marks::text[]) AS component_marks, unnest(@grades::text[]) AS grade, unnest(@is_absent::bool[]) AS is_absent, unnest(@is_exempt::bool[]) AS is_exempt, unnest(@remarks::text[]) AS remarks) AS u
+       NULLIF(u.component_marks, '')::jsonb, NULLIF(u.grade, ''), u.is_absent, u.is_exempt, NULLIF(u.remarks, ''),
+       NULLIF(u.absence_reason, ''), @user_id
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@enrollment_ids::uuid[]) AS enrollment_id, unnest(@marks_x100::bigint[]) AS marks_x100, unnest(@component_marks::text[]) AS component_marks, unnest(@grades::text[]) AS grade, unnest(@is_absent::bool[]) AS is_absent, unnest(@is_exempt::bool[]) AS is_exempt, unnest(@remarks::text[]) AS remarks, unnest(@absence_reasons::text[]) AS absence_reason) AS u
 ON CONFLICT (exam_paper_id, enrollment_id) DO UPDATE SET
     marks_obtained = EXCLUDED.marks_obtained, component_marks = EXCLUDED.component_marks, grade = EXCLUDED.grade,
     is_absent = EXCLUDED.is_absent, is_exempt = EXCLUDED.is_exempt, remarks = EXCLUDED.remarks,
-    entered_by = EXCLUDED.entered_by, version = marks.version + 1, updated_at = now()
-WHERE (marks.marks_obtained, marks.component_marks, marks.grade, marks.is_absent, marks.is_exempt, marks.remarks)
+    absence_reason = EXCLUDED.absence_reason, entered_by = EXCLUDED.entered_by, version = marks.version + 1, updated_at = now()
+WHERE (marks.marks_obtained, marks.component_marks, marks.grade, marks.is_absent, marks.is_exempt, marks.remarks,
+       marks.absence_reason)
       IS DISTINCT FROM
-      (EXCLUDED.marks_obtained, EXCLUDED.component_marks, EXCLUDED.grade, EXCLUDED.is_absent, EXCLUDED.is_exempt, EXCLUDED.remarks);
+      (EXCLUDED.marks_obtained, EXCLUDED.component_marks, EXCLUDED.grade, EXCLUDED.is_absent, EXCLUDED.is_exempt, EXCLUDED.remarks,
+       EXCLUDED.absence_reason);
 
 -- name: ExDeleteMarks :exec
 DELETE FROM marks WHERE tenant_id = @tenant_id AND exam_paper_id = @exam_paper_id AND enrollment_id = ANY(@enrollment_ids::uuid[]);

@@ -1464,6 +1464,19 @@ type Querier interface {
 	RpDayBook(ctx context.Context, arg RpDayBookParams) ([]RpDayBookRow, error)
 	// Combined bank and cash balance up to a date.
 	RpMoneyBalance(ctx context.Context, arg RpMoneyBalanceParams) (int64, error)
+	RrAddLevels(ctx context.Context, arg RrAddLevelsParams) error
+	RrClassLevels(ctx context.Context, arg RrClassLevelsParams) ([]RrClassLevelsRow, error)
+	RrClearDefault(ctx context.Context, arg RrClearDefaultParams) error
+	RrClearLevels(ctx context.Context, arg RrClearLevelsParams) error
+	RrCount(ctx context.Context, tenantID uuid.UUID) (int32, error)
+	RrDelete(ctx context.Context, arg RrDeleteParams) (int64, error)
+	RrExists(ctx context.Context, arg RrExistsParams) (bool, error)
+	RrLevelsValid(ctx context.Context, arg RrLevelsValidParams) (int32, error)
+	// Result rule sets (E1, D094).
+	RrList(ctx context.Context, tenantID uuid.UUID) ([]RrListRow, error)
+	RrNameTaken(ctx context.Context, arg RrNameTakenParams) (bool, error)
+	RrSubjectsValid(ctx context.Context, arg RrSubjectsValidParams) (int32, error)
+	RrUpsert(ctx context.Context, arg RrUpsertParams) error
 	RuleDiscountTypes(ctx context.Context, tenantID uuid.UUID) ([]RuleDiscountTypesRow, error)
 	SchoolPublicPlans(ctx context.Context) ([]SchoolPublicPlansRow, error)
 	// 5.7 Subscription page: the school's subscription row and usage against its plan.

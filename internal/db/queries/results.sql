@@ -10,8 +10,10 @@ SELECT p.id AS paper_id, p.subject_id, en.id AS enrollment_id, en.student_id, en
        (m.id IS NOT NULL)::bool AS has_mark,
        COALESCE((m.marks_obtained * 100)::bigint, -1)::bigint AS marks_x100,
        COALESCE(m.grade, '')::text AS grade, COALESCE(m.is_absent, false)::bool AS is_absent,
-       COALESCE(m.is_exempt, false)::bool AS is_exempt
+       COALESCE(m.is_exempt, false)::bool AS is_exempt, COALESCE(m.absence_reason, '')::text AS absence_reason,
+       sub.name AS subject_name
 FROM exam_papers p
+JOIN subjects sub ON sub.id = p.subject_id
 JOIN exams x ON x.id = p.exam_id
 JOIN enrollments en ON en.class_id = p.class_id AND en.academic_year_id = x.academic_year_id
 JOIN students st ON st.id = en.student_id AND st.deleted_at IS NULL
@@ -49,18 +51,22 @@ WHERE r.tenant_id = @tenant_id
 -- name: ResUpsert :exec
 -- Saves computed results; remarks and publication survive a recompute.
 INSERT INTO results (id, tenant_id, exam_id, aggregation_id, enrollment_id, class_id, section_id, total_obtained, total_max,
-                     percentage, grade, gpa, result, failed_subjects, section_rank, class_rank, attendance_percent)
+                     percentage, grade, gpa, result, failed_subjects, section_rank, class_rank, attendance_percent,
+                     grace_total, outcome_note, rule_set_id)
 SELECT u.id, @tenant_id, NULLIF(@exam_id::uuid, '00000000-0000-0000-0000-000000000000'::uuid),
        NULLIF(@aggregation_id::uuid, '00000000-0000-0000-0000-000000000000'::uuid), u.enrollment_id, u.class_id,
        NULLIF(u.section_id, '00000000-0000-0000-0000-000000000000'::uuid), u.obtained::numeric / 100, u.max::numeric / 100,
        u.pct::numeric / 100, NULLIF(u.grade, ''), NULLIF(u.gpa, -1)::numeric / 100, u.result, u.failed,
-       NULLIF(u.section_rank, 0), NULLIF(u.class_rank, 0), NULLIF(u.attendance, -1)::numeric / 100
-FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@enrollment_ids::uuid[]) AS enrollment_id, unnest(@class_ids::uuid[]) AS class_id, unnest(@section_ids::uuid[]) AS section_id, unnest(@obtained::bigint[]) AS obtained, unnest(@max::bigint[]) AS max, unnest(@pct::bigint[]) AS pct, unnest(@grades::text[]) AS grade, unnest(@gpa::bigint[]) AS gpa, unnest(@results::text[]) AS result, unnest(@failed::int[]) AS failed, unnest(@section_ranks::int[]) AS section_rank, unnest(@class_ranks::int[]) AS class_rank, unnest(@attendance::bigint[]) AS attendance) AS u
+       NULLIF(u.section_rank, 0), NULLIF(u.class_rank, 0), NULLIF(u.attendance, -1)::numeric / 100,
+       u.grace::numeric / 100, u.note, NULLIF(u.rule_set_id, '00000000-0000-0000-0000-000000000000'::uuid)
+FROM (SELECT unnest(@grace::bigint[]) AS grace, unnest(@notes::text[]) AS note, unnest(@rule_set_ids::uuid[]) AS rule_set_id, unnest(@ids::uuid[]) AS id, unnest(@enrollment_ids::uuid[]) AS enrollment_id, unnest(@class_ids::uuid[]) AS class_id, unnest(@section_ids::uuid[]) AS section_id, unnest(@obtained::bigint[]) AS obtained, unnest(@max::bigint[]) AS max, unnest(@pct::bigint[]) AS pct, unnest(@grades::text[]) AS grade, unnest(@gpa::bigint[]) AS gpa, unnest(@results::text[]) AS result, unnest(@failed::int[]) AS failed, unnest(@section_ranks::int[]) AS section_rank, unnest(@class_ranks::int[]) AS class_rank, unnest(@attendance::bigint[]) AS attendance) AS u
 ON CONFLICT (id) DO UPDATE SET
     class_id = EXCLUDED.class_id, section_id = EXCLUDED.section_id, total_obtained = EXCLUDED.total_obtained,
     total_max = EXCLUDED.total_max, percentage = EXCLUDED.percentage, grade = EXCLUDED.grade, gpa = EXCLUDED.gpa,
     result = EXCLUDED.result, failed_subjects = EXCLUDED.failed_subjects, section_rank = EXCLUDED.section_rank,
-    class_rank = EXCLUDED.class_rank, attendance_percent = EXCLUDED.attendance_percent, updated_at = now();
+    class_rank = EXCLUDED.class_rank, attendance_percent = EXCLUDED.attendance_percent,
+    grace_total = EXCLUDED.grace_total, outcome_note = EXCLUDED.outcome_note, rule_set_id = EXCLUDED.rule_set_id,
+    updated_at = now();
 
 -- name: ResDeleteExcept :exec
 DELETE FROM results r
@@ -72,11 +78,11 @@ DELETE FROM result_subjects WHERE tenant_id = @tenant_id AND result_id = ANY(@re
 
 -- name: ResInsertSubjects :exec
 INSERT INTO result_subjects (id, tenant_id, result_id, subject_id, mode, obtained, max, pass_marks, percentage, grade,
-                             grade_point, is_pass, status)
+                             grade_point, is_pass, status, grace)
 SELECT u.id, @tenant_id, u.result_id, u.subject_id, u.mode, NULLIF(u.obtained, -1)::numeric / 100,
        NULLIF(u.max, -1)::numeric / 100, NULLIF(u.pass, -1)::numeric / 100, NULLIF(u.pct, -1)::numeric / 100,
-       NULLIF(u.grade, ''), NULLIF(u.point, -1)::numeric / 100, u.is_pass, u.status
-FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@result_ids::uuid[]) AS result_id, unnest(@subject_ids::uuid[]) AS subject_id, unnest(@modes::text[]) AS mode, unnest(@obtained::bigint[]) AS obtained, unnest(@max::bigint[]) AS max, unnest(@pass::bigint[]) AS pass, unnest(@pct::bigint[]) AS pct, unnest(@grades::text[]) AS grade, unnest(@points::bigint[]) AS point, unnest(@is_pass::bool[]) AS is_pass, unnest(@statuses::text[]) AS status) AS u;
+       NULLIF(u.grade, ''), NULLIF(u.point, -1)::numeric / 100, u.is_pass, u.status, u.grace::numeric / 100
+FROM (SELECT unnest(@grace::bigint[]) AS grace, unnest(@ids::uuid[]) AS id, unnest(@result_ids::uuid[]) AS result_id, unnest(@subject_ids::uuid[]) AS subject_id, unnest(@modes::text[]) AS mode, unnest(@obtained::bigint[]) AS obtained, unnest(@max::bigint[]) AS max, unnest(@pass::bigint[]) AS pass, unnest(@pct::bigint[]) AS pct, unnest(@grades::text[]) AS grade, unnest(@points::bigint[]) AS point, unnest(@is_pass::bool[]) AS is_pass, unnest(@statuses::text[]) AS status) AS u;
 
 -- name: ResSetExamState :exec
 UPDATE exams SET status = @status, computed_at = sqlc.narg(computed_at), published_at = sqlc.narg(published_at),
@@ -100,7 +106,7 @@ SELECT r.id, r.enrollment_id, st.id AS student_id, st.full_name, st.admission_no
        COALESCE(r.section_rank, 0)::int AS section_rank, COALESCE(r.class_rank, 0)::int AS class_rank,
        COALESCE((r.attendance_percent * 100)::bigint, -1)::bigint AS attendance_x100,
        COALESCE(r.teacher_remarks, '')::text AS teacher_remarks, COALESCE(r.principal_remarks, '')::text AS principal_remarks,
-       r.published_at
+       r.published_at, (r.grace_total * 100)::bigint AS grace_x100, r.outcome_note
 FROM results r
 JOIN enrollments en ON en.id = r.enrollment_id
 JOIN students st ON st.id = en.student_id
@@ -116,7 +122,8 @@ ORDER BY c.sort, c.name, s.name NULLS LAST, en.roll_no IS NULL, lpad(en.roll_no,
 SELECT rs.result_id, rs.subject_id, sj.name AS subject_name, sj.code AS subject_code, rs.mode, rs.status,
        COALESCE((rs.obtained * 100)::bigint, -1)::bigint AS obtained_x100, COALESCE((rs.max * 100)::bigint, -1)::bigint AS max_x100,
        COALESCE((rs.pass_marks * 100)::bigint, -1)::bigint AS pass_x100, COALESCE((rs.percentage * 100)::bigint, -1)::bigint AS pct_x100,
-       COALESCE(rs.grade, '')::text AS grade, COALESCE((rs.grade_point * 100)::bigint, -1)::bigint AS point_x100, rs.is_pass
+       COALESCE(rs.grade, '')::text AS grade, COALESCE((rs.grade_point * 100)::bigint, -1)::bigint AS point_x100, rs.is_pass,
+       (rs.grace * 100)::bigint AS grace_x100
 FROM result_subjects rs JOIN subjects sj ON sj.id = rs.subject_id
 WHERE rs.tenant_id = @tenant_id AND rs.result_id = ANY(@result_ids::uuid[])
 ORDER BY rs.mode DESC, sj.name;
@@ -204,8 +211,8 @@ WHERE r.tenant_id = @tenant_id AND r.exam_id = ANY(@exam_ids::uuid[]);
 SELECT r.exam_id::uuid AS exam_id, r.enrollment_id, rs.subject_id, rs.mode, rs.status,
        COALESCE((rs.percentage * 100)::bigint, -1)::bigint AS pct_x100,
        COALESCE((rs.pass_marks / NULLIF(rs.max, 0) * 10000)::bigint, -1)::bigint AS pass_pct_x100,
-       COALESCE(rs.grade, '')::text AS grade
-FROM result_subjects rs JOIN results r ON r.id = rs.result_id
+       COALESCE(rs.grade, '')::text AS grade, sb.name AS subject_name
+FROM result_subjects rs JOIN results r ON r.id = rs.result_id JOIN subjects sb ON sb.id = rs.subject_id
 WHERE rs.tenant_id = @tenant_id AND r.exam_id = ANY(@exam_ids::uuid[]);
 
 -- name: ResSetting :one

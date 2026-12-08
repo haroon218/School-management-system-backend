@@ -1802,6 +1802,7 @@ type Mark struct {
 	Version        int32          `json:"version"`
 	CreatedAt      time.Time      `json:"created_at"`
 	UpdatedAt      time.Time      `json:"updated_at"`
+	AbsenceReason  *string        `json:"absence_reason"`
 }
 
 type MarkSheet struct {
@@ -2288,6 +2289,9 @@ type Result struct {
 	PublishedAt       *time.Time     `json:"published_at"`
 	CreatedAt         time.Time      `json:"created_at"`
 	UpdatedAt         time.Time      `json:"updated_at"`
+	GraceTotal        pgtype.Numeric `json:"grace_total"`
+	OutcomeNote       string         `json:"outcome_note"`
+	RuleSetID         *uuid.UUID     `json:"rule_set_id"`
 }
 
 type ResultAggregation struct {
@@ -2308,6 +2312,38 @@ type ResultAggregation struct {
 	UpdatedAt      time.Time   `json:"updated_at"`
 }
 
+type ResultRuleLevel struct {
+	TenantID     uuid.UUID `json:"tenant_id"`
+	RuleSetID    uuid.UUID `json:"rule_set_id"`
+	ClassLevelID uuid.UUID `json:"class_level_id"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type ResultRuleSet struct {
+	ID                  uuid.UUID      `json:"id"`
+	TenantID            uuid.UUID      `json:"tenant_id"`
+	Name                string         `json:"name"`
+	IsDefault           bool           `json:"is_default"`
+	PassMode            string         `json:"pass_mode"`
+	PassPercent         pgtype.Numeric `json:"pass_percent"`
+	PassSubjects        string         `json:"pass_subjects"`
+	PassSubjectIds      []uuid.UUID    `json:"pass_subject_ids"`
+	AggregateMinPercent pgtype.Numeric `json:"aggregate_min_percent"`
+	SupplementaryMax    *int32         `json:"supplementary_max"`
+	GraceEnabled        bool           `json:"grace_enabled"`
+	GraceMaxPercent     pgtype.Numeric `json:"grace_max_percent"`
+	GraceMaxSubjects    int32          `json:"grace_max_subjects"`
+	MedicalPolicy       string         `json:"medical_policy"`
+	RoundMarks          string         `json:"round_marks"`
+	RankMethod          string         `json:"rank_method"`
+	RankPassedOnly      bool           `json:"rank_passed_only"`
+	CreatedBy           *uuid.UUID     `json:"created_by"`
+	UpdatedBy           *uuid.UUID     `json:"updated_by"`
+	CreatedAt           time.Time      `json:"created_at"`
+	UpdatedAt           time.Time      `json:"updated_at"`
+}
+
 type ResultSubject struct {
 	ID         uuid.UUID      `json:"id"`
 	TenantID   uuid.UUID      `json:"tenant_id"`
@@ -2324,6 +2360,7 @@ type ResultSubject struct {
 	Status     string         `json:"status"`
 	CreatedAt  time.Time      `json:"created_at"`
 	UpdatedAt  time.Time      `json:"updated_at"`
+	Grace      pgtype.Numeric `json:"grace"`
 }
 
 type Role struct {

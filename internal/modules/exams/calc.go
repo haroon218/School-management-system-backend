@@ -2,10 +2,55 @@ package exams
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 )
+
+// Rules decide a student's result (E1, D094). The zero value plus SupplementaryMax reproduces the rules before
+// E1: each paper's pass marks, every subject counts, no aggregate minimum, no grace, competition ranks.
+type Rules struct {
+	SetID        uuid.UUID // uuid.Nil = built-in defaults
+	PassMode     string    // paper | percent
+	PassPercent  Score     // hundredths of a percent (3300 = 33 %)
+	PassSubjects map[uuid.UUID]bool
+	// AggregateMin: an overall percentage below it fails a student who passed every subject.
+	AggregateMin     *Score
+	SupplementaryMax int
+	GraceMaxPercent  Score // of a subject's maximum; 0 = no grace
+	GraceMaxSubjects int
+	MedicalExempt    bool
+	RoundMarks       string // none | nearest | up
+	RankDense        bool
+	RankPassedOnly   bool
+}
+
+// counts reports whether failing the subject affects the result.
+func (r *Rules) counts(subject uuid.UUID) bool {
+	return r.PassSubjects == nil || r.PassSubjects[subject]
+}
+
+// passMark is the marks needed to pass a subject.
+func (r *Rules) passMark(sj calcSubject) Score {
+	if r.PassMode != "percent" && sj.Pass > 0 {
+		return sj.Pass
+	}
+	// ceil to the hundredth: 33 % of 45 = 14.85 marks
+	return Score((int64(sj.Max)*int64(r.PassPercent) + 9999) / 10000)
+}
+
+// round applies the marks rounding (to whole marks; scores are hundredths).
+func (r *Rules) round(v Score) Score {
+	switch r.RoundMarks {
+	case "nearest":
+		return (v + 50) / 100 * 100
+	case "up":
+		return (v + 99) / 100 * 100
+	}
+	return v
+}
 
 // Result outcomes (results.result).
 const (
@@ -33,6 +78,10 @@ type calcSubject struct {
 	Max       Score
 	Pass      Score
 	Grade     string // grade-only subjects
+	// Medical: absent for medical reasons (the rules may excuse it).
+	Medical bool
+	// Name is used in the outcome note.
+	Name string
 }
 
 type calcStudent struct {
@@ -44,6 +93,8 @@ type calcStudent struct {
 	Overall *Score
 	// Withheld forces a withheld result (a component result missing or withheld).
 	Withheld bool
+	// Rules decide the outcome; nil = built-in defaults with no supplementary.
+	Rules *Rules
 }
 
 type calcSubjectOut struct {
@@ -52,6 +103,7 @@ type calcSubjectOut struct {
 	GradeOut   string
 	Point      *Score
 	IsPass     bool
+	Grace      Score
 }
 
 type calcResult struct {
@@ -65,22 +117,33 @@ type calcResult struct {
 	GPA          *Score
 	Result       string
 	Failed       int
+	Grace        Score
+	Note         string
+	RuleSetID    uuid.UUID
 	SectionRank  int // 0 = unranked
 	ClassRank    int
 	Subjects     []calcSubjectOut
 }
 
-// computeResults applies D036: marks subjects add up to the total (exempt ones drop out; absent ones count 0 and
-// fail); grade-only subjects are reported but never change the total or the outcome. A missing mark withholds the
-// result. Failing up to compartmentMax subjects gives a compartment, more a fail. Non-withheld results are ranked
-// by percentage within section and class; equal percentages share a rank (1, 2, 2, 4).
-func computeResults(students []calcStudent, bands []Band, gpa bool, compartmentMax int) []calcResult {
+// computeResults applies D036 under each student's Rules (D094): marks subjects add up to the total (exempt ones
+// drop out; absent ones count 0 and fail unless a medical absence is excused); grade-only subjects are reported but
+// never change the total or the outcome. Grace lifts the subjects closest to passing, within the caps. A missing
+// mark withholds the result. Failing up to SupplementaryMax counting subjects gives a supplementary (compartment)
+// result, more a fail; passing every subject below the aggregate minimum fails. Results are ranked by percentage
+// within section and class.
+func computeResults(students []calcStudent, bands []Band, gpa bool) []calcResult {
 	out := make([]calcResult, len(students))
+	defaults := &Rules{}
 	for i, st := range students {
+		rules := st.Rules
+		if rules == nil {
+			rules = defaults
+		}
 		r := calcResult{EnrollmentID: st.EnrollmentID, ClassID: st.ClassID, SectionID: st.SectionID,
-			Subjects: make([]calcSubjectOut, len(st.Subjects))}
+			RuleSetID: rules.SetID, Subjects: make([]calcSubjectOut, len(st.Subjects))}
 		missing := st.Withheld
-		var points, counted int64
+		// first pass: statuses, rounded marks and pass/fail per subject
+		var near []int // failing, sat, counting subjects (grace candidates)
 		for k, sj := range st.Subjects {
 			o := calcSubjectOut{calcSubject: sj, IsPass: true}
 			switch {
@@ -92,35 +155,73 @@ func computeResults(students []calcStudent, bands []Band, gpa bool, compartmentM
 				if b, ok := bandByGrade(bands, sj.Grade); ok {
 					o.Point = b.GradePoint
 				}
-				// grade-only subjects never fail a result (o.IsPass stays true)
+			case sj.Status == SubjectAbsent && sj.Medical && rules.MedicalExempt:
+				o.Status = SubjectExempt
 			default:
-				got := sj.Obtained
-				if sj.Status == SubjectAbsent {
-					got = 0
+				got := Score(0)
+				if sj.Status == SubjectSat {
+					got = rules.round(sj.Obtained)
 				}
 				o.Obtained = got
-				pc := pct(got, sj.Max)
-				o.Percentage = &pc
-				if b, ok := gradeFor(bands, pc); ok {
-					o.GradeOut, o.Point = b.Grade, b.GradePoint
+				need := rules.passMark(sj)
+				o.Pass = need
+				o.IsPass = sj.Status == SubjectSat && got >= need
+				if !o.IsPass && sj.Status == SubjectSat && rules.counts(sj.SubjectID) {
+					near = append(near, k)
 				}
-				o.IsPass = sj.Status == SubjectSat && got >= sj.Pass
-				if !o.IsPass {
-					r.Failed++
-				}
-				r.Obtained += got
-				r.Max += sj.Max
-				if o.Point != nil {
-					points += int64(*o.Point)
-				}
-				counted++
 			}
 			r.Subjects[k] = o
 		}
+		// grace: smallest shortfalls first, each within the per-subject cap
+		if rules.GraceMaxPercent > 0 && len(near) > 0 {
+			slices.SortStableFunc(near, func(a, b int) int {
+				sa, sb := r.Subjects[a], r.Subjects[b]
+				return cmp.Compare(sa.Pass-sa.Obtained, sb.Pass-sb.Obtained)
+			})
+			given := 0
+			var names []string
+			for _, k := range near {
+				o := &r.Subjects[k]
+				short := o.Pass - o.Obtained
+				limit := Score((int64(o.Max)*int64(rules.GraceMaxPercent) + 9999) / 10000)
+				if given >= max(rules.GraceMaxSubjects, 1) || short > limit {
+					continue
+				}
+				o.Grace, o.Obtained, o.IsPass = short, o.Pass, true
+				r.Grace += short
+				given++
+				names = append(names, fmt.Sprintf("%s %s in %s", fmtScore(short), plural(short, "mark"), nameOr(o.Name)))
+			}
+			if len(names) > 0 {
+				r.Note = "Grace: " + strings.Join(names, ", ") + "."
+			}
+		}
+		// totals, grades and points
+		var points, counted int64
+		for k := range r.Subjects {
+			o := &r.Subjects[k]
+			if o.Status == SubjectMissing || o.Status == SubjectExempt || o.Mode == "grade" {
+				continue
+			}
+			pc := pct(o.Obtained, o.Max)
+			o.Percentage = &pc
+			if b, ok := gradeFor(bands, pc); ok {
+				o.GradeOut, o.Point = b.Grade, b.GradePoint
+			}
+			if !o.IsPass && rules.counts(o.SubjectID) {
+				r.Failed++
+			}
+			r.Obtained += o.Obtained
+			r.Max += o.Max
+			if o.Point != nil {
+				points += int64(*o.Point)
+			}
+			counted++
+		}
 		switch {
 		case st.Overall != nil:
-			r.Percentage = *st.Overall
-			r.Obtained, r.Max = *st.Overall, 10000
+			r.Percentage = *st.Overall + pct(r.Grace, r.Max)
+			r.Obtained, r.Max = r.Percentage, 10000
 		case r.Max > 0:
 			r.Percentage = pct(r.Obtained, r.Max)
 		}
@@ -133,39 +234,75 @@ func computeResults(students []calcStudent, bands []Band, gpa bool, compartmentM
 		}
 		switch {
 		case missing:
-			r.Result = ResultWithheld
+			r.Result, r.Note = ResultWithheld, ""
+		case r.Failed == 0 && rules.AggregateMin != nil && r.Max > 0 && r.Percentage < *rules.AggregateMin:
+			r.Result = ResultFail
+			r.Note = strings.TrimSpace(r.Note + fmt.Sprintf(" Overall %s%% is below the %s%% needed to pass.",
+				fmtScore(r.Percentage), fmtScore(*rules.AggregateMin)))
 		case r.Failed == 0:
 			r.Result = ResultPass
-		case r.Failed <= compartmentMax:
+		case r.Failed <= rules.SupplementaryMax:
 			r.Result = ResultCompartment
 		default:
 			r.Result = ResultFail
 		}
 		out[i] = r
 	}
-	rank(out, func(r calcResult) uuid.UUID { return r.SectionID }, func(r *calcResult, n int) { r.SectionRank = n })
-	rank(out, func(r calcResult) uuid.UUID { return r.ClassID }, func(r *calcResult, n int) { r.ClassRank = n })
+	rank(out, func(r calcResult) uuid.UUID { return r.SectionID }, func(r *calcResult, n int) { r.SectionRank = n }, students)
+	rank(out, func(r calcResult) uuid.UUID { return r.ClassID }, func(r *calcResult, n int) { r.ClassRank = n }, students)
 	return out
 }
 
-func rankable(r calcResult) bool { return r.Result != ResultWithheld && r.Max > 0 }
+func nameOr(n string) string {
+	if n == "" {
+		return "a subject"
+	}
+	return n
+}
 
-// rank gives standard competition ranks by percentage within each group.
-func rank(rs []calcResult, key func(calcResult) uuid.UUID, set func(*calcResult, int)) {
+func plural(v Score, word string) string {
+	if v == 100 {
+		return word
+	}
+	return word + "s"
+}
+
+// fmtScore prints hundredths without trailing zeros: 250 → "2.5", 300 → "3".
+func fmtScore(v Score) string {
+	s := fmt.Sprintf("%d.%02d", v/100, v%100)
+	s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+	return s
+}
+
+func rankable(r calcResult, rules *Rules) bool {
+	if r.Result == ResultWithheld || r.Max <= 0 {
+		return false
+	}
+	return rules == nil || !rules.RankPassedOnly || r.Result == ResultPass
+}
+
+// rank ranks by percentage within each group: competition (1, 2, 2, 4) or dense (1, 2, 2, 3) per the rules.
+func rank(rs []calcResult, key func(calcResult) uuid.UUID, set func(*calcResult, int), in []calcStudent) {
 	groups := map[uuid.UUID][]int{}
 	for i, r := range rs {
-		if rankable(r) && key(r) != uuid.Nil {
+		if rankable(r, in[i].Rules) && key(r) != uuid.Nil {
 			groups[key(r)] = append(groups[key(r)], i)
 		}
 	}
 	for _, idx := range groups {
 		slices.SortFunc(idx, func(a, b int) int { return cmp.Compare(rs[b].Percentage, rs[a].Percentage) })
-		pos := 0
+		dense := in[idx[0]].Rules != nil && in[idx[0]].Rules.RankDense
+		pos, distinct := 0, 0
 		for n, i := range idx {
 			if n == 0 || rs[idx[n-1]].Percentage != rs[i].Percentage {
 				pos = n + 1
+				distinct++
 			}
-			set(&rs[i], pos)
+			if dense {
+				set(&rs[i], distinct)
+			} else {
+				set(&rs[i], pos)
+			}
 		}
 	}
 }

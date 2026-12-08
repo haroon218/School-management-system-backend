@@ -24,6 +24,7 @@
   th { background: #f0f4f8; font-weight: 600; text-align: left; font-size: 9pt; }
   td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
   td.fail { color: #ab091e; font-weight: 600; }
+  p.note { color: #555; font-size: 12px; }
   tfoot td { font-weight: 700; background: #f8fafc; }
   .summary { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
   .summary div { border: 1px solid #cbd2d9; padding: 5px 6px; text-align: center; }
@@ -72,7 +73,7 @@
         {{if hasCols $c}}{{range $i, $col := $c.Columns}}<td class="n">{{pct (colpct $c $s.SubjectID $i)}}</td>{{end}}
         <td class="n{{if not .IsPass}} fail{{end}}">{{pct .Percentage}}</td>
         {{else}}<td class="n">{{score .Max}}</td><td class="n">{{score .PassMarks}}</td>
-        <td class="n{{if not .IsPass}} fail{{end}}">{{score .Obtained}}</td><td class="n">{{pct .Percentage}}</td>{{end}}
+        <td class="n{{if not .IsPass}} fail{{end}}">{{score .Obtained}}{{if .Grace}}<sup title="Includes grace marks">G</sup>{{end}}</td><td class="n">{{pct .Percentage}}</td>{{end}}
         <td>{{if .Grade}}{{.Grade}}{{else}}—{{end}}</td>
       </tr>
       {{end}}
@@ -92,6 +93,7 @@
   </div>
   {{if $r.GPA}}<p><b>Result:</b> {{title $r.Result}}{{if $r.FailedSubjects}} ({{$r.FailedSubjects}} subject{{if gt $r.FailedSubjects 1}}s{{end}} below pass){{end}}</p>
   {{else if $r.FailedSubjects}}<p>{{$r.FailedSubjects}} subject{{if gt $r.FailedSubjects 1}}s{{end}} below pass.</p>{{end}}
+  {{if $r.OutcomeNote}}<p class="note">{{$r.OutcomeNote}}</p>{{end}}
 
   <div class="row">
     {{with graded $r.Subjects}}

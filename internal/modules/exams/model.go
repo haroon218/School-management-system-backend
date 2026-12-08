@@ -310,7 +310,10 @@ type MarkInput struct {
 	Grade        string           `json:"grade"`
 	IsAbsent     bool             `json:"is_absent"`
 	IsExempt     bool             `json:"is_exempt"`
-	Remarks      string           `json:"remarks"`
+	// AbsenceReason says why an absent student missed the paper: absent (default), medical or leave. Result rules can
+	// excuse a medical absence instead of failing it.
+	AbsenceReason string `json:"absence_reason"`
+	Remarks       string `json:"remarks"`
 }
 
 // blank: nothing entered — the row is cleared.
@@ -349,6 +352,15 @@ func normalize(field string, r PaperRules, m MarkInput) (MarkInput, []apperr.Fie
 	}
 	if m.IsAbsent && m.IsExempt {
 		return m, append(errs, fe(field, "flags", "A student can't be both absent and exempt."))
+	}
+	m.AbsenceReason = strings.TrimSpace(m.AbsenceReason)
+	switch {
+	case !m.IsAbsent && m.AbsenceReason != "":
+		errs = append(errs, fe(field+".absence_reason", "not_absent", "Only absent students have an absence reason."))
+	case m.IsAbsent && m.AbsenceReason == "":
+		m.AbsenceReason = "absent"
+	case m.IsAbsent && m.AbsenceReason != "absent" && m.AbsenceReason != "medical" && m.AbsenceReason != "leave":
+		errs = append(errs, fe(field+".absence_reason", "oneof", "Choose absent, medical or leave."))
 	}
 	if m.IsAbsent || m.IsExempt {
 		if m.Marks != nil || len(m.Components) > 0 || m.Grade != "" {

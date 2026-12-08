@@ -3629,6 +3629,34 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "204": { description: Deleted }
+  /api/v1/exams/result-rules:
+    get:
+      tags: [exams]
+      summary: "Result rule sets (D094): pass mode, subjects that must pass, aggregate minimum, supplementary limit, grace, medical absence, rounding and ranking, with the class levels each set covers. Levels without a set use the default (exams.exam.view | .manage | exams.setup.manage)"
+      responses:
+        "200": { description: Sets, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ResultRuleSet" } } } } } } }
+    post:
+      tags: [exams]
+      summary: "Create a rule set; the first one becomes the default; class levels move from any other set (exams.setup.manage). 409 too_many_rule_sets; 422 name taken, unknown levels or subjects"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ResultRuleSetInput" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultRuleSet" } } } } } }
+  /api/v1/exams/result-rules/{id}:
+    put:
+      tags: [exams]
+      summary: "Replace a rule set. Takes effect when results are next computed (exams.setup.manage). 409 default_rule_set when un-defaulting the default"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ResultRuleSetInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ResultRuleSet" } } } } } }
+    delete:
+      tags: [exams]
+      summary: "Delete a rule set; its class levels fall back to the default (exams.setup.manage). 409 default_rule_set"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted }
   /api/v1/exams/assessment-types:
     get:
       tags: [exams]
@@ -3945,7 +3973,7 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MarkSheet" } } } } } }
     put:
       tags: [exams]
-      summary: "Save entries {records[{enrollment_id, marks_obtained? | component_marks? | grade? (graded subjects), is_absent, is_exempt, remarks}], submit?}; blank entries clear. Teachers edit drafts, approvers drafts and submitted sheets. 409 marks_closed | sheet_submitted | sheet_approved | academic_year_closed (exams.marks.enter | .approve)"
+      summary: "Save entries {records[{enrollment_id, marks_obtained? | component_marks? | grade? (graded subjects), is_absent, absence_reason? (absent|medical|leave, absent only), is_exempt, remarks}], submit?}; blank entries clear. Teachers edit drafts, approvers drafts and submitted sheets. 409 marks_closed | sheet_submitted | sheet_approved | academic_year_closed (exams.marks.enter | .approve)"
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -7413,6 +7441,31 @@ components:
         - $ref: "#/components/schemas/GradingScaleInput"
         - type: object
           properties: { id: { type: string, format: uuid }, in_use: { type: boolean }, updated_at: { type: string, format: date-time } }
+    ResultRuleSetInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 60 }
+        is_default: { type: boolean }
+        pass_mode: { type: string, enum: [paper, percent], description: "paper: each paper's own pass mark; percent: pass_percent of every paper's maximum" }
+        pass_percent: { type: number, minimum: 0, maximum: 100, default: 33 }
+        pass_subjects: { type: string, enum: [all, selected], description: "selected: only pass_subject_ids decide pass/fail" }
+        pass_subject_ids: { type: array, items: { type: string, format: uuid } }
+        aggregate_min_percent: { type: number, nullable: true, description: "Overall percentage needed to pass, on top of subject passes" }
+        supplementary_max: { type: integer, nullable: true, minimum: 0, maximum: 10, description: "Failed subjects that still give compartment; null uses the exams.compartment_max_subjects setting" }
+        grace_enabled: { type: boolean }
+        grace_max_percent: { type: number, minimum: 0, maximum: 20, description: "Grace per subject as a percent of its maximum" }
+        grace_max_subjects: { type: integer, minimum: 1, maximum: 10, default: 1 }
+        medical_policy: { type: string, enum: [fail, exempt], description: "exempt: a medical absence is left out instead of failing the subject" }
+        round_marks: { type: string, enum: [none, nearest, up] }
+        rank_method: { type: string, enum: [competition, dense], description: "competition: 1,1,3; dense: 1,1,2" }
+        rank_passed_only: { type: boolean }
+        class_level_ids: { type: array, items: { type: string, format: uuid } }
+    ResultRuleSet:
+      allOf:
+        - $ref: "#/components/schemas/ResultRuleSetInput"
+        - type: object
+          properties: { id: { type: string, format: uuid }, updated_at: { type: string, format: date-time } }
     ExamDetail:
       type: object
       description: Exam summary fields plus class_list, paper_list (with invigilators and has_marks), sheets (progress per paper × section) and transitions. Marks are JSON numbers with at most two decimals.
@@ -7421,7 +7474,7 @@ components:
       description: source (exam|aggregation), id, name, status, computed_at, published_at, stale, actions[] (compute|publish|unpublish|lock|reopen), classes[], sections[], stats (students, passed, failed, compartment, withheld, pass_rate, average, highest), subjects[] (subject_id, name, students, average, highest, pass_rate) and results[] (StudentResult).
     StudentResult:
       type: object
-      description: id, enrollment_id, student_id, full_name, admission_no, roll_no, class/section, total_obtained, total_max, percentage, grade, gpa, result (pass|fail|compartment|withheld), failed_subjects, section_rank, class_rank (ties share a rank), attendance_percent, teacher_remarks, principal_remarks, published_at, subjects[] (subject_id, subject_name, mode marks|grade, status sat|absent|exempt|missing, obtained, max, pass_marks, percentage, grade, grade_point, is_pass).
+      description: id, enrollment_id, student_id, full_name, admission_no, roll_no, class/section, total_obtained, total_max, percentage, grade, gpa, result (pass|fail|compartment|withheld), failed_subjects, grace_total, outcome_note (why — grace given, aggregate minimum missed), section_rank, class_rank (ties share a rank), attendance_percent, teacher_remarks, principal_remarks, published_at, subjects[] (subject_id, subject_name, mode marks|grade, status sat|absent|exempt|missing, obtained, max, pass_marks, percentage, grade, grade_point, is_pass, grace).
     RemarksInput:
       type: object
       properties:

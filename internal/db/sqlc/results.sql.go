@@ -65,8 +65,8 @@ const aggComponentSubjects = `-- name: AggComponentSubjects :many
 SELECT r.exam_id::uuid AS exam_id, r.enrollment_id, rs.subject_id, rs.mode, rs.status,
        COALESCE((rs.percentage * 100)::bigint, -1)::bigint AS pct_x100,
        COALESCE((rs.pass_marks / NULLIF(rs.max, 0) * 10000)::bigint, -1)::bigint AS pass_pct_x100,
-       COALESCE(rs.grade, '')::text AS grade
-FROM result_subjects rs JOIN results r ON r.id = rs.result_id
+       COALESCE(rs.grade, '')::text AS grade, sb.name AS subject_name
+FROM result_subjects rs JOIN results r ON r.id = rs.result_id JOIN subjects sb ON sb.id = rs.subject_id
 WHERE rs.tenant_id = $1 AND r.exam_id = ANY($2::uuid[])
 `
 
@@ -84,6 +84,7 @@ type AggComponentSubjectsRow struct {
 	PctX100      int64     `json:"pct_x100"`
 	PassPctX100  int64     `json:"pass_pct_x100"`
 	Grade        string    `json:"grade"`
+	SubjectName  string    `json:"subject_name"`
 }
 
 func (q *Queries) AggComponentSubjects(ctx context.Context, arg AggComponentSubjectsParams) ([]AggComponentSubjectsRow, error) {
@@ -104,6 +105,7 @@ func (q *Queries) AggComponentSubjects(ctx context.Context, arg AggComponentSubj
 			&i.PctX100,
 			&i.PassPctX100,
 			&i.Grade,
+			&i.SubjectName,
 		); err != nil {
 			return nil, err
 		}
@@ -493,8 +495,10 @@ SELECT p.id AS paper_id, p.subject_id, en.id AS enrollment_id, en.student_id, en
        (m.id IS NOT NULL)::bool AS has_mark,
        COALESCE((m.marks_obtained * 100)::bigint, -1)::bigint AS marks_x100,
        COALESCE(m.grade, '')::text AS grade, COALESCE(m.is_absent, false)::bool AS is_absent,
-       COALESCE(m.is_exempt, false)::bool AS is_exempt
+       COALESCE(m.is_exempt, false)::bool AS is_exempt, COALESCE(m.absence_reason, '')::text AS absence_reason,
+       sub.name AS subject_name
 FROM exam_papers p
+JOIN subjects sub ON sub.id = p.subject_id
 JOIN exams x ON x.id = p.exam_id
 JOIN enrollments en ON en.class_id = p.class_id AND en.academic_year_id = x.academic_year_id
 JOIN students st ON st.id = en.student_id AND st.deleted_at IS NULL
@@ -512,17 +516,19 @@ type ResCandidatesParams struct {
 }
 
 type ResCandidatesRow struct {
-	PaperID      uuid.UUID `json:"paper_id"`
-	SubjectID    uuid.UUID `json:"subject_id"`
-	EnrollmentID uuid.UUID `json:"enrollment_id"`
-	StudentID    uuid.UUID `json:"student_id"`
-	ClassID      uuid.UUID `json:"class_id"`
-	SectionID    uuid.UUID `json:"section_id"`
-	HasMark      bool      `json:"has_mark"`
-	MarksX100    int64     `json:"marks_x100"`
-	Grade        string    `json:"grade"`
-	IsAbsent     bool      `json:"is_absent"`
-	IsExempt     bool      `json:"is_exempt"`
+	PaperID       uuid.UUID `json:"paper_id"`
+	SubjectID     uuid.UUID `json:"subject_id"`
+	EnrollmentID  uuid.UUID `json:"enrollment_id"`
+	StudentID     uuid.UUID `json:"student_id"`
+	ClassID       uuid.UUID `json:"class_id"`
+	SectionID     uuid.UUID `json:"section_id"`
+	HasMark       bool      `json:"has_mark"`
+	MarksX100     int64     `json:"marks_x100"`
+	Grade         string    `json:"grade"`
+	IsAbsent      bool      `json:"is_absent"`
+	IsExempt      bool      `json:"is_exempt"`
+	AbsenceReason string    `json:"absence_reason"`
+	SubjectName   string    `json:"subject_name"`
 }
 
 // M10 results (2.4, D036). Sentinels: uuid.Nil for "none", -1 for null numbers, ” for null text.
@@ -550,6 +556,8 @@ func (q *Queries) ResCandidates(ctx context.Context, arg ResCandidatesParams) ([
 			&i.Grade,
 			&i.IsAbsent,
 			&i.IsExempt,
+			&i.AbsenceReason,
+			&i.SubjectName,
 		); err != nil {
 			return nil, err
 		}
@@ -679,15 +687,16 @@ func (q *Queries) ResGuardianOf(ctx context.Context, arg ResGuardianOfParams) (b
 
 const resInsertSubjects = `-- name: ResInsertSubjects :exec
 INSERT INTO result_subjects (id, tenant_id, result_id, subject_id, mode, obtained, max, pass_marks, percentage, grade,
-                             grade_point, is_pass, status)
+                             grade_point, is_pass, status, grace)
 SELECT u.id, $1, u.result_id, u.subject_id, u.mode, NULLIF(u.obtained, -1)::numeric / 100,
        NULLIF(u.max, -1)::numeric / 100, NULLIF(u.pass, -1)::numeric / 100, NULLIF(u.pct, -1)::numeric / 100,
-       NULLIF(u.grade, ''), NULLIF(u.point, -1)::numeric / 100, u.is_pass, u.status
-FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::uuid[]) AS result_id, unnest($4::uuid[]) AS subject_id, unnest($5::text[]) AS mode, unnest($6::bigint[]) AS obtained, unnest($7::bigint[]) AS max, unnest($8::bigint[]) AS pass, unnest($9::bigint[]) AS pct, unnest($10::text[]) AS grade, unnest($11::bigint[]) AS point, unnest($12::bool[]) AS is_pass, unnest($13::text[]) AS status) AS u
+       NULLIF(u.grade, ''), NULLIF(u.point, -1)::numeric / 100, u.is_pass, u.status, u.grace::numeric / 100
+FROM (SELECT unnest($2::bigint[]) AS grace, unnest($3::uuid[]) AS id, unnest($4::uuid[]) AS result_id, unnest($5::uuid[]) AS subject_id, unnest($6::text[]) AS mode, unnest($7::bigint[]) AS obtained, unnest($8::bigint[]) AS max, unnest($9::bigint[]) AS pass, unnest($10::bigint[]) AS pct, unnest($11::text[]) AS grade, unnest($12::bigint[]) AS point, unnest($13::bool[]) AS is_pass, unnest($14::text[]) AS status) AS u
 `
 
 type ResInsertSubjectsParams struct {
 	TenantID   uuid.UUID   `json:"tenant_id"`
+	Grace      []int64     `json:"grace"`
 	Ids        []uuid.UUID `json:"ids"`
 	ResultIds  []uuid.UUID `json:"result_ids"`
 	SubjectIds []uuid.UUID `json:"subject_ids"`
@@ -705,6 +714,7 @@ type ResInsertSubjectsParams struct {
 func (q *Queries) ResInsertSubjects(ctx context.Context, arg ResInsertSubjectsParams) error {
 	_, err := q.db.Exec(ctx, resInsertSubjects,
 		arg.TenantID,
+		arg.Grace,
 		arg.Ids,
 		arg.ResultIds,
 		arg.SubjectIds,
@@ -733,7 +743,7 @@ SELECT r.id, r.enrollment_id, st.id AS student_id, st.full_name, st.admission_no
        COALESCE(r.section_rank, 0)::int AS section_rank, COALESCE(r.class_rank, 0)::int AS class_rank,
        COALESCE((r.attendance_percent * 100)::bigint, -1)::bigint AS attendance_x100,
        COALESCE(r.teacher_remarks, '')::text AS teacher_remarks, COALESCE(r.principal_remarks, '')::text AS principal_remarks,
-       r.published_at
+       r.published_at, (r.grace_total * 100)::bigint AS grace_x100, r.outcome_note
 FROM results r
 JOIN enrollments en ON en.id = r.enrollment_id
 JOIN students st ON st.id = en.student_id
@@ -779,6 +789,8 @@ type ResListRow struct {
 	TeacherRemarks   string     `json:"teacher_remarks"`
 	PrincipalRemarks string     `json:"principal_remarks"`
 	PublishedAt      *time.Time `json:"published_at"`
+	GraceX100        int64      `json:"grace_x100"`
+	OutcomeNote      string     `json:"outcome_note"`
 }
 
 // ── Reading results ────────────────────────────────────────────────────
@@ -822,6 +834,8 @@ func (q *Queries) ResList(ctx context.Context, arg ResListParams) ([]ResListRow,
 			&i.TeacherRemarks,
 			&i.PrincipalRemarks,
 			&i.PublishedAt,
+			&i.GraceX100,
+			&i.OutcomeNote,
 		); err != nil {
 			return nil, err
 		}
@@ -1101,7 +1115,8 @@ const resSubjects = `-- name: ResSubjects :many
 SELECT rs.result_id, rs.subject_id, sj.name AS subject_name, sj.code AS subject_code, rs.mode, rs.status,
        COALESCE((rs.obtained * 100)::bigint, -1)::bigint AS obtained_x100, COALESCE((rs.max * 100)::bigint, -1)::bigint AS max_x100,
        COALESCE((rs.pass_marks * 100)::bigint, -1)::bigint AS pass_x100, COALESCE((rs.percentage * 100)::bigint, -1)::bigint AS pct_x100,
-       COALESCE(rs.grade, '')::text AS grade, COALESCE((rs.grade_point * 100)::bigint, -1)::bigint AS point_x100, rs.is_pass
+       COALESCE(rs.grade, '')::text AS grade, COALESCE((rs.grade_point * 100)::bigint, -1)::bigint AS point_x100, rs.is_pass,
+       (rs.grace * 100)::bigint AS grace_x100
 FROM result_subjects rs JOIN subjects sj ON sj.id = rs.subject_id
 WHERE rs.tenant_id = $1 AND rs.result_id = ANY($2::uuid[])
 ORDER BY rs.mode DESC, sj.name
@@ -1126,6 +1141,7 @@ type ResSubjectsRow struct {
 	Grade        string    `json:"grade"`
 	PointX100    int64     `json:"point_x100"`
 	IsPass       bool      `json:"is_pass"`
+	GraceX100    int64     `json:"grace_x100"`
 }
 
 func (q *Queries) ResSubjects(ctx context.Context, arg ResSubjectsParams) ([]ResSubjectsRow, error) {
@@ -1151,6 +1167,7 @@ func (q *Queries) ResSubjects(ctx context.Context, arg ResSubjectsParams) ([]Res
 			&i.Grade,
 			&i.PointX100,
 			&i.IsPass,
+			&i.GraceX100,
 		); err != nil {
 			return nil, err
 		}
@@ -1185,24 +1202,31 @@ func (q *Queries) ResTerm(ctx context.Context, arg ResTermParams) (ResTermRow, e
 
 const resUpsert = `-- name: ResUpsert :exec
 INSERT INTO results (id, tenant_id, exam_id, aggregation_id, enrollment_id, class_id, section_id, total_obtained, total_max,
-                     percentage, grade, gpa, result, failed_subjects, section_rank, class_rank, attendance_percent)
+                     percentage, grade, gpa, result, failed_subjects, section_rank, class_rank, attendance_percent,
+                     grace_total, outcome_note, rule_set_id)
 SELECT u.id, $1, NULLIF($2::uuid, '00000000-0000-0000-0000-000000000000'::uuid),
        NULLIF($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid), u.enrollment_id, u.class_id,
        NULLIF(u.section_id, '00000000-0000-0000-0000-000000000000'::uuid), u.obtained::numeric / 100, u.max::numeric / 100,
        u.pct::numeric / 100, NULLIF(u.grade, ''), NULLIF(u.gpa, -1)::numeric / 100, u.result, u.failed,
-       NULLIF(u.section_rank, 0), NULLIF(u.class_rank, 0), NULLIF(u.attendance, -1)::numeric / 100
-FROM (SELECT unnest($4::uuid[]) AS id, unnest($5::uuid[]) AS enrollment_id, unnest($6::uuid[]) AS class_id, unnest($7::uuid[]) AS section_id, unnest($8::bigint[]) AS obtained, unnest($9::bigint[]) AS max, unnest($10::bigint[]) AS pct, unnest($11::text[]) AS grade, unnest($12::bigint[]) AS gpa, unnest($13::text[]) AS result, unnest($14::int[]) AS failed, unnest($15::int[]) AS section_rank, unnest($16::int[]) AS class_rank, unnest($17::bigint[]) AS attendance) AS u
+       NULLIF(u.section_rank, 0), NULLIF(u.class_rank, 0), NULLIF(u.attendance, -1)::numeric / 100,
+       u.grace::numeric / 100, u.note, NULLIF(u.rule_set_id, '00000000-0000-0000-0000-000000000000'::uuid)
+FROM (SELECT unnest($4::bigint[]) AS grace, unnest($5::text[]) AS note, unnest($6::uuid[]) AS rule_set_id, unnest($7::uuid[]) AS id, unnest($8::uuid[]) AS enrollment_id, unnest($9::uuid[]) AS class_id, unnest($10::uuid[]) AS section_id, unnest($11::bigint[]) AS obtained, unnest($12::bigint[]) AS max, unnest($13::bigint[]) AS pct, unnest($14::text[]) AS grade, unnest($15::bigint[]) AS gpa, unnest($16::text[]) AS result, unnest($17::int[]) AS failed, unnest($18::int[]) AS section_rank, unnest($19::int[]) AS class_rank, unnest($20::bigint[]) AS attendance) AS u
 ON CONFLICT (id) DO UPDATE SET
     class_id = EXCLUDED.class_id, section_id = EXCLUDED.section_id, total_obtained = EXCLUDED.total_obtained,
     total_max = EXCLUDED.total_max, percentage = EXCLUDED.percentage, grade = EXCLUDED.grade, gpa = EXCLUDED.gpa,
     result = EXCLUDED.result, failed_subjects = EXCLUDED.failed_subjects, section_rank = EXCLUDED.section_rank,
-    class_rank = EXCLUDED.class_rank, attendance_percent = EXCLUDED.attendance_percent, updated_at = now()
+    class_rank = EXCLUDED.class_rank, attendance_percent = EXCLUDED.attendance_percent,
+    grace_total = EXCLUDED.grace_total, outcome_note = EXCLUDED.outcome_note, rule_set_id = EXCLUDED.rule_set_id,
+    updated_at = now()
 `
 
 type ResUpsertParams struct {
 	TenantID      uuid.UUID   `json:"tenant_id"`
 	ExamID        uuid.UUID   `json:"exam_id"`
 	AggregationID uuid.UUID   `json:"aggregation_id"`
+	Grace         []int64     `json:"grace"`
+	Notes         []string    `json:"notes"`
+	RuleSetIds    []uuid.UUID `json:"rule_set_ids"`
 	Ids           []uuid.UUID `json:"ids"`
 	EnrollmentIds []uuid.UUID `json:"enrollment_ids"`
 	ClassIds      []uuid.UUID `json:"class_ids"`
@@ -1225,6 +1249,9 @@ func (q *Queries) ResUpsert(ctx context.Context, arg ResUpsertParams) error {
 		arg.TenantID,
 		arg.ExamID,
 		arg.AggregationID,
+		arg.Grace,
+		arg.Notes,
+		arg.RuleSetIds,
 		arg.Ids,
 		arg.EnrollmentIds,
 		arg.ClassIds,
