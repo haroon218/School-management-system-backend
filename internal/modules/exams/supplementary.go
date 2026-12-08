@@ -158,7 +158,14 @@ func (s *Service) candidateList(ctx context.Context, q *sqlc.Queries, p *auth.Pr
 	for _, c := range cands {
 		chosen[c.EnrollmentID] = c
 	}
+	classes, err := examClassSet(ctx, q, p.TenantID, x.ID)
+	if err != nil {
+		return out, err
+	}
 	for _, r := range pool {
+		if !classes[r.ClassID] {
+			continue
+		}
 		ps := PoolStudent{EnrollmentID: r.EnrollmentID, FullName: r.FullName, AdmissionNo: r.AdmissionNo, RollNo: r.RollNo,
 			ClassID: r.ClassID, ClassName: r.ClassName, SectionName: r.SectionName, Result: r.Result,
 			Percentage: Score(r.PctX100), FailedSubjects: []CandidateSubject{}, Subjects: byClass[r.ClassID], Chosen: []uuid.UUID{}}
@@ -180,6 +187,19 @@ func (s *Service) candidateList(ctx context.Context, q *sqlc.Queries, p *auth.Pr
 			continue
 		}
 		out.Students = append(out.Students, ps)
+	}
+	return out, nil
+}
+
+// examClassSet is the classes the re-exam is held for; candidates come only from these.
+func examClassSet(ctx context.Context, q *sqlc.Queries, tenantID, examID uuid.UUID) (map[uuid.UUID]bool, error) {
+	rows, err := q.ExClasses(ctx, sqlc.ExClassesParams{TenantID: tenantID, ExamID: examID})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]bool, len(rows))
+	for _, r := range rows {
+		out[r.ClassID] = true
 	}
 	return out, nil
 }
@@ -215,18 +235,28 @@ func (s *Service) SaveCandidates(ctx context.Context, p *auth.Principal, examID 
 		for _, pp := range ppapers {
 			offered[[2]uuid.UUID{pp.ClassID, pp.SubjectID}] = pp
 		}
+		classes, err := examClassSet(ctx, q, p.TenantID, x.ID)
+		if err != nil {
+			return err
+		}
+		cur, err := q.ExCandidates(ctx, sqlc.ExCandidatesParams{TenantID: p.TenantID, ExamID: x.ID})
+		if err != nil {
+			return err
+		}
+		entered := map[uuid.UUID]string{}
+		for _, c := range cur {
+			entered[c.EnrollmentID] = c.Source
+		}
 		poolOf := map[uuid.UUID]sqlc.ExParentResultsRow{}
 		for _, r := range pool {
-			poolOf[r.EnrollmentID] = r
+			if classes[r.ClassID] {
+				poolOf[r.EnrollmentID] = r
+			}
 		}
 		sources := map[uuid.UUID]string{}
 		if fromParent {
 			if x.Kind != KindSupplementary {
 				return apperr.Conflict("not_supplementary", "Only a supplementary exam takes the compartment students.")
-			}
-			cur, err := q.ExCandidates(ctx, sqlc.ExCandidatesParams{TenantID: p.TenantID, ExamID: x.ID})
-			if err != nil {
-				return err
 			}
 			in = nil
 			for _, c := range cur {
@@ -235,7 +265,7 @@ func (s *Service) SaveCandidates(ctx context.Context, p *auth.Principal, examID 
 					sources[c.EnrollmentID] = "manual"
 				}
 			}
-			for _, r := range pool {
+			for _, r := range poolOf {
 				if r.Result == ResultCompartment && len(r.FailedSubjects) > 0 && sources[r.EnrollmentID] == "" {
 					in = append(in, CandidateInput{EnrollmentID: r.EnrollmentID, SubjectIDs: r.FailedSubjects})
 					sources[r.EnrollmentID] = "compartment"
@@ -251,10 +281,13 @@ func (s *Service) SaveCandidates(ctx context.Context, p *auth.Principal, examID 
 			field := "candidates[" + itoa(i) + "]"
 			switch {
 			case !ok:
-				errs = append(errs, fe(field, "not_in_parent", "This student has no result in the earlier exam."))
+				errs = append(errs, fe(field, "not_in_parent", "This student has no result in the earlier exam for the classes sitting this one."))
 				continue
 			case seen[c.EnrollmentID]:
 				errs = append(errs, fe(field, "duplicate", "This student is listed twice."))
+				continue
+			case x.Kind == KindSupplementary && r.Result != ResultCompartment && entered[c.EnrollmentID] == "":
+				errs = append(errs, fe(field, "not_compartment", "Only students with a compartment result sit a supplementary exam."))
 				continue
 			}
 			seen[c.EnrollmentID] = true

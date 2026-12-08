@@ -4135,7 +4135,7 @@ paths:
         "200": { description: The candidate list }
     put:
       tags: [exams]
-      summary: "Replace the candidates {candidates: [{enrollment_id, subject_ids}]} (up to 2000). Each student needs a parent result; subjects must be parent papers of the class, and for a supplementary only subjects the student failed (not_in_parent, not_offered, not_failed, duplicate). Missing papers are added with the parent's marks. 409 candidates_closed (exams.exam.manage)"
+      summary: "Replace the candidates {candidates: [{enrollment_id, subject_ids}]} (up to 2000). Each student needs a parent result; subjects must be parent papers of the class, a supplementary takes only compartment students and the subjects they failed (not_in_parent, not_offered, not_compartment, not_failed, duplicate); students come from the re-exam's classes. Missing papers are added with the parent's marks. 409 candidates_closed (exams.exam.manage)"
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
