@@ -14,7 +14,7 @@ first: exams, payroll, HR).
 
 ## Resume here (read first after "continue")
 
-- **Current item:** E6 Result analysis. **Step:** frontend (backend done: D099, `GET /exams/{id}/analysis`, catalog reports exams.grades/subject_toppers/teachers/weak).
+- **Current item:** E7 Report card designer. **Step:** backend (E6 done: D099).
 - Steps for every item: backend (migration → queries → service → routes → unit/integration tests → OpenAPI) →
   frontend (models → api + demo → screens → specs) → local E2E (`scratchpad/e2e`) → DECISIONS entry → status here →
   PROGRESS in both repos → commit + push both → check Render deploy and the live page.
@@ -35,7 +35,7 @@ first: exams, payroll, HR).
 | E3 | **Date sheet and seating**: exam sessions (morning/afternoon), clash checks (class twice a day, invigilator double-booked, room over capacity), publish the date sheet to families; seating plan generator (rooms and capacity, mix classes, roll order, gaps), printable room charts and door lists; fair invigilation roster | ✅ D096 |
 | E4 | **Admit cards**: per-exam card with photo, roll/seat, papers with dates and rooms, instructions; withheld for fee defaulters (exam setting); bulk PDF per class; QR to verify | ✅ D097 |
 | E5 | **Supplementary and improvement exams**: an exam linked to an earlier one for students with supplementary results (or opted in for improvement); the better/new mark replaces, the final status is recomputed | ✅ D098 |
-| E6 | **Result analysis**: per class/section/subject average, pass %, grade distribution, toppers and subject toppers, teacher-wise results, comparison across exams and years, student trend, weak-student list; all exportable | |
+| E6 | **Result analysis**: per class/section/subject average, pass %, grade distribution, toppers and subject toppers, teacher-wise results, comparison across exams and years, student trend, weak-student list; all exportable | ✅ D099 |
 | E7 | **Report card designer**: per class level choose blocks (marks, grades, co-scholastic, attendance, rank, graph, remarks, signatures, grade key), remarks bank by grade band and bulk remarks entry, publish date, parent acknowledgement | |
 | E8 | **Question bank and paper generator**: questions by subject/chapter/topic/difficulty/type/marks with answers, a blueprint picks questions, print-ready paper with sections and answer key | |
 | E9 | **Recheck requests**: families ask for a recheck per paper (fee optional), teacher outcome, mark change audited and result recomputed | |
