@@ -14,7 +14,7 @@ first: exams, payroll, HR).
 
 ## Resume here (read first after "continue")
 
-- **Current item:** E9 Recheck requests. **Step:** frontend (backend done: D102, migration 00073).
+- **Current item:** E10 Cumulative results. **Step:** backend (E9 done: D102).
 - Steps for every item: backend (migration → queries → service → routes → unit/integration tests → OpenAPI) →
   frontend (models → api + demo → screens → specs) → local E2E (`scratchpad/e2e`) → DECISIONS entry → status here →
   PROGRESS in both repos → commit + push both → check Render deploy and the live page.
@@ -38,7 +38,7 @@ first: exams, payroll, HR).
 | E6 | **Result analysis**: per class/section/subject average, pass %, grade distribution, toppers and subject toppers, teacher-wise results, comparison across exams and years, student trend, weak-student list; all exportable | ✅ D099 |
 | E7 | **Report card designer**: per class level choose blocks (marks, grades, co-scholastic, attendance, rank, graph, remarks, signatures, grade key), remarks bank by grade band and bulk remarks entry, publish date, parent acknowledgement | ✅ D100 |
 | E8 | **Question bank and paper generator**: questions by subject/chapter/topic/difficulty/type/marks with answers, a blueprint picks questions, print-ready paper with sections and answer key | ✅ D101 |
-| E9 | **Recheck requests**: families ask for a recheck per paper (fee optional), teacher outcome, mark change audited and result recomputed | |
+| E9 | **Recheck requests**: families ask for a recheck per paper (fee optional), teacher outcome, mark change audited and result recomputed | ✅ D102 |
 | E10 | **Cumulative results**: GPA/CGPA across terms and years, transcript PDF | |
 
 ## Wave 1 — HR (M06) and Payroll (M13)
