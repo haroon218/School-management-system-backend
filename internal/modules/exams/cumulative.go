@@ -175,6 +175,7 @@ func cumulate(rows []cumRow) ([]TranscriptYear, *Score, *Score) {
 		y.Results = append(y.Results, r.Result)
 	}
 	var pcts, gpas []Score
+	allGPA := true // a CGPA only while every year so far has a GPA
 	for i := range years {
 		y := &years[i]
 		var basis []TranscriptResult
@@ -211,9 +212,13 @@ func cumulate(rows []cumRow) ([]TranscriptYear, *Score, *Score) {
 		}
 		if y.GPA != nil {
 			gpas = append(gpas, *y.GPA)
+		} else if y.Percentage != nil {
+			allGPA = false
 		}
 		y.CumulativePercentage = meanScore(pcts)
-		y.CGPA = meanScore(gpas)
+		if allGPA {
+			y.CGPA = meanScore(gpas)
+		}
 	}
 	if len(years) == 0 {
 		return []TranscriptYear{}, nil, nil

@@ -58,9 +58,9 @@ func TestCumulateBasis(t *testing.T) {
 		cgpa    *Score
 	}{
 		{KindYear, 8200, cumS(350), "pass", 8200, cumS(350)},
-		{KindTerm, 6501, cumS(275), "", 7351, cumS(313)},  // (6000+7001)/2 = 6500.5 → 6501; CGPA (350+275)/2 = 312.5 → 313
-		{kindExam, 6250, nil, "", 6984, cumS(313)},        // (8200+6501+6250)/3 = 6983.67 → 6984
-		{KindOther, 9000, cumS(400), "", 7488, cumS(342)}, // (…+9000)/4 = 7487.75 → 7488; (350+275+400)/3 = 341.67 → 342
+		{KindTerm, 6501, cumS(275), "", 7351, cumS(313)}, // (6000+7001)/2 = 6500.5 → 6501; CGPA (350+275)/2 = 312.5 → 313
+		{kindExam, 6250, nil, "", 6984, nil},             // (8200+6501+6250)/3 = 6983.67 → 6984; a year without a GPA ends the CGPA
+		{KindOther, 9000, cumS(400), "", 7488, nil},      // (…+9000)/4 = 7487.75 → 7488
 	}
 	for i, w := range want {
 		y := years[i]
@@ -70,12 +70,12 @@ func TestCumulateBasis(t *testing.T) {
 		if (y.GPA == nil) != (w.gpa == nil) || (y.GPA != nil && *y.GPA != *w.gpa) {
 			t.Errorf("year %d gpa %v", i, y.GPA)
 		}
-		if *y.CGPA != *w.cgpa {
-			t.Errorf("year %d cgpa %v", i, *y.CGPA)
+		if (y.CGPA == nil) != (w.cgpa == nil) || (y.CGPA != nil && *y.CGPA != *w.cgpa) {
+			t.Errorf("year %d cgpa %v", i, y.CGPA)
 		}
 	}
-	if *pct != 7488 || *gpa != 342 {
-		t.Fatalf("final %v %v", *pct, *gpa)
+	if *pct != 7488 || gpa != nil {
+		t.Fatalf("final %v %v", *pct, gpa)
 	}
 	if years[0].headline != rows[2].ID || years[1].headline != rows[5].ID {
 		t.Fatal("subjects come from the deciding (latest) result")
@@ -87,6 +87,11 @@ func TestCumulateMixedGPA(t *testing.T) {
 	years, _, gpa := cumulate([]cumRow{row(y, "2026", KindTerm, 7000, cumS(300), "pass"), row(y, "2026", KindTerm, 8000, nil, "pass")})
 	if years[0].GPA != nil || gpa != nil {
 		t.Fatal("a year has a GPA only when every deciding result has one")
+	}
+	y2 := uuid.New()
+	years, _, gpa = cumulate([]cumRow{row(y2, "2025", KindYear, 7000, cumS(300), "pass"), row(y, "2026", KindTerm, 8000, nil, "pass")})
+	if years[0].CGPA == nil || years[1].CGPA != nil || gpa != nil {
+		t.Fatal("CGPA stops once a year has no GPA")
 	}
 	if ys, p, g := cumulate(nil); len(ys) != 0 || p != nil || g != nil {
 		t.Fatal("no results, no figures")
