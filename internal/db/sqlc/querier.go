@@ -67,6 +67,8 @@ type Querier interface {
 	// The student's enrollment (any status) in the year: an achievement belongs to a year the student was in.
 	AchStudentYear(ctx context.Context, arg AchStudentYearParams) (AchStudentYearRow, error)
 	AchUpdate(ctx context.Context, arg AchUpdateParams) error
+	// ── Acknowledgements ─────────────────────────────────────────────────────
+	AckUpsert(ctx context.Context, arg AckUpsertParams) error
 	ActDelete(ctx context.Context, arg ActDeleteParams) error
 	ActDeleteMember(ctx context.Context, arg ActDeleteMemberParams) error
 	ActEmployee(ctx context.Context, arg ActEmployeeParams) (ActEmployeeRow, error)
@@ -1349,6 +1351,12 @@ type Querier interface {
 	PromoSetStudentStatus(ctx context.Context, arg PromoSetStudentStatusParams) error
 	// ── Year-end promotion (M04, D041) ──
 	PromoYear(ctx context.Context, arg PromoYearParams) (PromoYearRow, error)
+	RbCount(ctx context.Context, tenantID uuid.UUID) (int32, error)
+	RbDelete(ctx context.Context, arg RbDeleteParams) (int64, error)
+	RbExists(ctx context.Context, arg RbExistsParams) (bool, error)
+	// ── Remarks bank ─────────────────────────────────────────────────────────
+	RbList(ctx context.Context, tenantID uuid.UUID) ([]RbListRow, error)
+	RbUpsert(ctx context.Context, arg RbUpsertParams) (int64, error)
 	// Achievements to print on report cards: those of the students in the year marked for the report (D069).
 	RcAchievements(ctx context.Context, arg RcAchievementsParams) ([]RcAchievementsRow, error)
 	// ── Admissions ────────────────────────────────────────────────────────────────
@@ -1528,6 +1536,19 @@ type Querier interface {
 	RevokeRefreshToken(ctx context.Context, arg RevokeRefreshTokenParams) (int64, error)
 	RevokeUserRefreshTokens(ctx context.Context, userID uuid.UUID) error
 	RevokeUserTenantRefreshTokens(ctx context.Context, arg RevokeUserTenantRefreshTokensParams) error
+	RlAddLevels(ctx context.Context, arg RlAddLevelsParams) error
+	RlClearDefault(ctx context.Context, arg RlClearDefaultParams) error
+	RlClearLevels(ctx context.Context, arg RlClearLevelsParams) error
+	RlDelete(ctx context.Context, arg RlDeleteParams) (int64, error)
+	// The layout each class prints with: its level's layout, else the default. No row = the built-in layout.
+	RlForClasses(ctx context.Context, arg RlForClassesParams) ([]RlForClassesRow, error)
+	// Report card designer (E7, D100): layouts per class level, remarks bank, issue date, acknowledgements.
+	RlList(ctx context.Context, tenantID uuid.UUID) ([]RlListRow, error)
+	RlNameTaken(ctx context.Context, arg RlNameTakenParams) (bool, error)
+	RlSetAggIssueDate(ctx context.Context, arg RlSetAggIssueDateParams) (int64, error)
+	// ── Issue date ───────────────────────────────────────────────────────────
+	RlSetExamIssueDate(ctx context.Context, arg RlSetExamIssueDateParams) (int64, error)
+	RlUpsert(ctx context.Context, arg RlUpsertParams) error
 	// 3.9 (D055): financial reports, budgets, bank reconciliation.
 	// Posted totals per account in a range, optionally leaving out year-end closing entries (for P&L).
 	RpBalances(ctx context.Context, arg RpBalancesParams) ([]RpBalancesRow, error)

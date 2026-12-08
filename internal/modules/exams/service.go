@@ -119,6 +119,14 @@ func nilIfZero(id *uuid.UUID) uuid.UUID {
 	return *id
 }
 
+// optText reads ” as nil.
+func optText(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
 func newID() uuid.UUID { return uuid.Must(uuid.NewV7()) }
 
 func dup(err error) bool {
@@ -694,16 +702,18 @@ type SheetProgress struct {
 // ExamDetail is an exam with its classes, date sheet and marks progress.
 type ExamDetail struct {
 	ExamSummary
-	BranchID       uuid.UUID       `json:"branch_id"`
-	AcademicYearID uuid.UUID       `json:"academic_year_id"`
-	YearName       string          `json:"academic_year_name"`
-	YearClosed     bool            `json:"year_closed"`
-	ClassList      []IDName        `json:"class_list"`
-	PaperList      []Paper         `json:"paper_list"`
-	Sheets         []SheetProgress `json:"sheets"`
-	Transitions    []string        `json:"transitions"`
-	Sessions       []Session       `json:"sessions"`
-	ParentName     string          `json:"parent_name"`
+	// ReportIssueDate is printed on report cards (E7); nil = the publish date.
+	ReportIssueDate *string         `json:"report_issue_date"`
+	BranchID        uuid.UUID       `json:"branch_id"`
+	AcademicYearID  uuid.UUID       `json:"academic_year_id"`
+	YearName        string          `json:"academic_year_name"`
+	YearClosed      bool            `json:"year_closed"`
+	ClassList       []IDName        `json:"class_list"`
+	PaperList       []Paper         `json:"paper_list"`
+	Sheets          []SheetProgress `json:"sheets"`
+	Transitions     []string        `json:"transitions"`
+	Sessions        []Session       `json:"sessions"`
+	ParentName      string          `json:"parent_name"`
 	// Reexams are the supplementary and improvement exams of this exam (E5).
 	Reexams []ReexamLink `json:"reexams"`
 }
@@ -764,7 +774,7 @@ func (s *Service) detail(ctx context.Context, q *sqlc.Queries, p *auth.Principal
 			GradingScaleID: x.GradingScaleID, GradingScaleName: x.GradingScaleName, BlockDefaulters: x.BlockDefaulters,
 			MarksDueOn: dateOf(x.MarksDueOn), DateSheetPublishedAt: x.DateSheetPublishedAt, UpdatedAt: x.UpdatedAt,
 			Kind: x.Kind, ParentExamID: x.ParentExamID, Candidates: x.Candidates},
-		Sessions: parseSessions(x.Sessions), ParentName: x.ParentName,
+		Sessions: parseSessions(x.Sessions), ParentName: x.ParentName, ReportIssueDate: optText(x.ReportIssueDate),
 		BranchID: x.BranchID, AcademicYearID: x.AcademicYearID, YearName: x.YearName, YearClosed: x.YearStatus == "closed",
 		ClassList: []IDName{}, PaperList: []Paper{}, Transitions: []string{}, Reexams: []ReexamLink{},
 	}

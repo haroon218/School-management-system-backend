@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -259,6 +260,11 @@ type ReportCard struct {
 	ComponentScores  map[uuid.UUID][]*Score `json:"component_scores"` // subject → percentage per column (null = not sat)
 	CoScholastic     []CoGrade              `json:"co_scholastic"`
 	Achievements     []CardAchievement      `json:"achievements"`
+	// Layout is what the card prints (E7); IssuedOn is the date printed, else the publish date; GradeKey lists
+	// the grading scale's bands for the grade key block.
+	Layout   CardLayout    `json:"layout"`
+	IssuedOn *Date         `json:"issued_on"`
+	GradeKey []GradeKeyRow `json:"grade_key"`
 }
 
 // CardAchievement is an achievement printed on a report card (D069).
@@ -392,6 +398,28 @@ func (s *Service) reportCards(ctx context.Context, q *sqlc.Queries, p *auth.Prin
 	if cols == nil {
 		cols = []ReportColumn{}
 	}
+	classIDs := []uuid.UUID{}
+	for _, r := range rows {
+		if !slices.Contains(classIDs, r.ClassID) {
+			classIDs = append(classIDs, r.ClassID)
+		}
+	}
+	layouts, err := layoutsFor(ctx, q, p.TenantID, classIDs)
+	if err != nil {
+		return nil, err
+	}
+	bands, err := q.ExBands(ctx, sqlc.ExBandsParams{TenantID: p.TenantID, ScaleIds: []uuid.UUID{src.GradingScaleID}})
+	if err != nil {
+		return nil, err
+	}
+	key := make([]GradeKeyRow, len(bands))
+	for i, b := range bands {
+		key[i] = GradeKeyRow{Grade: b.Grade, Min: Score(b.MinX100), Max: Score(b.MaxX100), Remark: b.Remark}
+	}
+	var issued *Date
+	if t, err := time.Parse(time.DateOnly, src.IssueDate); err == nil {
+		issued = &Date{t}
+	}
 	out := make([]ReportCard, len(rows))
 	for i, r := range rows {
 		res := studentResult(r)
@@ -402,7 +430,16 @@ func (s *Service) reportCards(ctx context.Context, q *sqlc.Queries, p *auth.Prin
 		card := ReportCard{School: school, Title: src.Name, YearName: h.YearName, TermName: src.TermName,
 			Published: r.PublishedAt != nil, DOB: dateOf(st.Dob), GuardianName: st.GuardianName,
 			ClassTeacherName: st.ClassTeacherName, Result: res, Columns: cols,
-			ComponentScores: map[uuid.UUID][]*Score{}, CoScholastic: coBy[r.EnrollmentID]}
+			ComponentScores: map[uuid.UUID][]*Score{}, CoScholastic: coBy[r.EnrollmentID], GradeKey: key,
+			IssuedOn: issued}
+		if l, ok := layouts[r.ClassID]; ok {
+			card.Layout = l
+		} else {
+			card.Layout = BuiltinLayout()
+		}
+		if card.IssuedOn == nil && r.PublishedAt != nil {
+			card.IssuedOn = &Date{*r.PublishedAt}
+		}
 		if card.Achievements = achBy[r.EnrollmentID]; card.Achievements == nil {
 			card.Achievements = []CardAchievement{}
 		}
@@ -510,6 +547,8 @@ var reportCardTmpl = template.Must(template.New("card").Funcs(template.FuncMap{
 	"title":   func(s string) string { return strings.ToUpper(s[:1]) + s[1:] },
 	"colpct":  func(c ReportCard, sid uuid.UUID, i int) *Score { return colScore(c, sid, i) },
 	"hasCols": func(c ReportCard) bool { return len(c.Columns) > 0 },
+	"graph":   subjectGraph,
+	"signer":  signatureName,
 	"marks": func(subs []ResultSubject) []ResultSubject {
 		return slices.DeleteFunc(slices.Clone(subs), func(s ResultSubject) bool { return s.Mode != "marks" })
 	},
@@ -547,6 +586,11 @@ func ordinal(n *int32) string {
 
 // RenderReportCards renders report cards as one HTML document (a page each); used for PDFs and previews.
 func RenderReportCards(cards []ReportCard) ([]byte, error) {
+	for i := range cards {
+		if len(cards[i].Layout.Blocks) == 0 {
+			cards[i].Layout = BuiltinLayout()
+		}
+	}
 	var b bytes.Buffer
 	err := reportCardTmpl.Execute(&b, cards)
 	return b.Bytes(), err

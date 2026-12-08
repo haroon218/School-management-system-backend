@@ -233,7 +233,8 @@ func (q *Queries) AggExams(ctx context.Context, arg AggExamsParams) ([]AggExamsR
 const aggGet = `-- name: AggGet :one
 SELECT a.id, a.branch_id, a.academic_year_id, a.name, a.class_ids, a.components, a.grading_scale_id,
        g.name AS grading_scale_name, g.type AS scale_type, a.status, a.computed_at, a.published_at, a.updated_at,
-       y.status AS year_status, y.start_date AS year_start, y.end_date AS year_end
+       y.status AS year_status, y.start_date AS year_start, y.end_date AS year_end,
+       COALESCE(to_char(a.report_issue_date, 'YYYY-MM-DD'), '')::text AS report_issue_date
 FROM result_aggregations a
 JOIN grading_scales g ON g.id = a.grading_scale_id
 JOIN academic_years y ON y.id = a.academic_year_id
@@ -262,6 +263,7 @@ type AggGetRow struct {
 	YearStatus       string      `json:"year_status"`
 	YearStart        pgtype.Date `json:"year_start"`
 	YearEnd          pgtype.Date `json:"year_end"`
+	ReportIssueDate  string      `json:"report_issue_date"`
 }
 
 func (q *Queries) AggGet(ctx context.Context, arg AggGetParams) (AggGetRow, error) {
@@ -284,6 +286,7 @@ func (q *Queries) AggGet(ctx context.Context, arg AggGetParams) (AggGetRow, erro
 		&i.YearStatus,
 		&i.YearStart,
 		&i.YearEnd,
+		&i.ReportIssueDate,
 	)
 	return i, err
 }
@@ -324,7 +327,8 @@ func (q *Queries) AggInsert(ctx context.Context, arg AggInsertParams) error {
 const aggList = `-- name: AggList :many
 
 SELECT a.id, a.name, a.class_ids, a.components, a.grading_scale_id, g.name AS grading_scale_name, a.status,
-       a.computed_at, a.published_at, a.updated_at
+       a.computed_at, a.published_at, a.updated_at,
+       COALESCE(to_char(a.report_issue_date, 'YYYY-MM-DD'), '')::text AS report_issue_date
 FROM result_aggregations a JOIN grading_scales g ON g.id = a.grading_scale_id
 WHERE a.tenant_id = $1 AND a.branch_id = $2 AND a.academic_year_id = $3
 ORDER BY a.created_at
@@ -347,6 +351,7 @@ type AggListRow struct {
 	ComputedAt       *time.Time  `json:"computed_at"`
 	PublishedAt      *time.Time  `json:"published_at"`
 	UpdatedAt        time.Time   `json:"updated_at"`
+	ReportIssueDate  string      `json:"report_issue_date"`
 }
 
 // ── Aggregations ───────────────────────────────────────────────────────
@@ -370,6 +375,7 @@ func (q *Queries) AggList(ctx context.Context, arg AggListParams) ([]AggListRow,
 			&i.ComputedAt,
 			&i.PublishedAt,
 			&i.UpdatedAt,
+			&i.ReportIssueDate,
 		); err != nil {
 			return nil, err
 		}
@@ -838,12 +844,14 @@ SELECT r.id, r.enrollment_id, st.id AS student_id, st.full_name, st.admission_no
        COALESCE(r.section_rank, 0)::int AS section_rank, COALESCE(r.class_rank, 0)::int AS class_rank,
        COALESCE((r.attendance_percent * 100)::bigint, -1)::bigint AS attendance_x100,
        COALESCE(r.teacher_remarks, '')::text AS teacher_remarks, COALESCE(r.principal_remarks, '')::text AS principal_remarks,
-       r.published_at, (r.grace_total * 100)::bigint AS grace_x100, r.outcome_note
+       r.published_at, (r.grace_total * 100)::bigint AS grace_x100, r.outcome_note,
+       ack.acknowledged_at, COALESCE(ack.comment, '')::text AS ack_comment
 FROM results r
 JOIN enrollments en ON en.id = r.enrollment_id
 JOIN students st ON st.id = en.student_id
 JOIN classes c ON c.id = r.class_id
 LEFT JOIN sections s ON s.id = r.section_id
+LEFT JOIN result_acknowledgements ack ON ack.tenant_id = r.tenant_id AND ack.result_id = r.id
 WHERE r.tenant_id = $1 AND (r.exam_id = $2::uuid OR r.aggregation_id = $3::uuid)
   AND ($4::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.section_id = $4::uuid)
   AND ($5::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.class_id = $5::uuid)
@@ -886,6 +894,8 @@ type ResListRow struct {
 	PublishedAt      *time.Time `json:"published_at"`
 	GraceX100        int64      `json:"grace_x100"`
 	OutcomeNote      string     `json:"outcome_note"`
+	AcknowledgedAt   *time.Time `json:"acknowledged_at"`
+	AckComment       string     `json:"ack_comment"`
 }
 
 // ── Reading results ────────────────────────────────────────────────────
@@ -931,6 +941,8 @@ func (q *Queries) ResList(ctx context.Context, arg ResListParams) ([]ResListRow,
 			&i.PublishedAt,
 			&i.GraceX100,
 			&i.OutcomeNote,
+			&i.AcknowledgedAt,
+			&i.AckComment,
 		); err != nil {
 			return nil, err
 		}
@@ -945,10 +957,11 @@ func (q *Queries) ResList(ctx context.Context, arg ResListParams) ([]ResListRow,
 const resMyList = `-- name: ResMyList :many
 SELECT r.id, (r.exam_id IS NOT NULL)::bool AS is_exam, COALESCE(x.name, a.name)::text AS title, y.name AS year_name,
        c.name AS class_name, (r.percentage * 100)::bigint AS pct_x100, COALESCE(r.grade, '')::text AS grade, r.result,
-       COALESCE(r.section_rank, 0)::int AS section_rank, r.published_at
+       COALESCE(r.section_rank, 0)::int AS section_rank, r.published_at, ack.acknowledged_at
 FROM results r
 JOIN enrollments en ON en.id = r.enrollment_id
 JOIN classes c ON c.id = r.class_id
+LEFT JOIN result_acknowledgements ack ON ack.tenant_id = r.tenant_id AND ack.result_id = r.id
 LEFT JOIN exams x ON x.id = r.exam_id
 LEFT JOIN result_aggregations a ON a.id = r.aggregation_id
 JOIN academic_years y ON y.id = COALESCE(x.academic_year_id, a.academic_year_id)
@@ -962,16 +975,17 @@ type ResMyListParams struct {
 }
 
 type ResMyListRow struct {
-	ID          uuid.UUID  `json:"id"`
-	IsExam      bool       `json:"is_exam"`
-	Title       string     `json:"title"`
-	YearName    string     `json:"year_name"`
-	ClassName   string     `json:"class_name"`
-	PctX100     int64      `json:"pct_x100"`
-	Grade       string     `json:"grade"`
-	Result      string     `json:"result"`
-	SectionRank int32      `json:"section_rank"`
-	PublishedAt *time.Time `json:"published_at"`
+	ID             uuid.UUID  `json:"id"`
+	IsExam         bool       `json:"is_exam"`
+	Title          string     `json:"title"`
+	YearName       string     `json:"year_name"`
+	ClassName      string     `json:"class_name"`
+	PctX100        int64      `json:"pct_x100"`
+	Grade          string     `json:"grade"`
+	Result         string     `json:"result"`
+	SectionRank    int32      `json:"section_rank"`
+	PublishedAt    *time.Time `json:"published_at"`
+	AcknowledgedAt *time.Time `json:"acknowledged_at"`
 }
 
 // A student's published results, latest first.
@@ -995,6 +1009,7 @@ func (q *Queries) ResMyList(ctx context.Context, arg ResMyListParams) ([]ResMyLi
 			&i.Result,
 			&i.SectionRank,
 			&i.PublishedAt,
+			&i.AcknowledgedAt,
 		); err != nil {
 			return nil, err
 		}

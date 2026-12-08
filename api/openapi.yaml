@@ -3941,6 +3941,98 @@ paths:
       responses:
         "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
         "503": { description: "pdf_unavailable (GOTENBERG_URL not set)" }
+  /api/v1/exams/report-card-layouts:
+    get:
+      tags: [exams]
+      summary: "Report card layouts, default first (exams.view | .manage | .setup.manage). No layouts = every card prints the built-in Standard layout (E7, D100)"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Layout" } } } } } } }
+    post:
+      tags: [exams]
+      summary: "Create a layout (exams.setup.manage). The first becomes the default; class levels move from any other layout. 409 too_many_layouts (20)"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LayoutInput" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Layout" } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/exams/report-card-layouts/{id}:
+    put:
+      tags: [exams]
+      summary: "Replace a layout (exams.setup.manage). 409 default_layout when un-defaulting the default"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LayoutInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Layout" } } } } } }
+    delete:
+      tags: [exams]
+      summary: "Delete a non-default layout; its class levels print with the default (exams.setup.manage). 409 default_layout"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted }
+  /api/v1/exams/remark-bank:
+    get:
+      tags: [exams]
+      summary: "Ready-made remarks, highest band first (exams.results.remark | .manage | exams.setup.manage). Suggest those whose band holds the result's percentage and whose kind matches"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/BankRemark" } } } } } } }
+    post:
+      tags: [exams]
+      summary: "Add a remark (exams.setup.manage). 409 too_many_remarks (300)"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BankRemarkInput" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BankRemark" } } } } } }
+  /api/v1/exams/remark-bank/{id}:
+    put:
+      tags: [exams]
+      summary: "Edit a remark (exams.setup.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BankRemarkInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/BankRemark" } } } } } }
+    delete:
+      tags: [exams]
+      summary: "Delete a remark; remarks already written on results stay (exams.setup.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted }
+  /api/v1/exams/results/remarks:
+    put:
+      tags: [exams]
+      summary: "Write many results' remarks at once (1-300 rows), same rules as one result's remarks; all or none are saved. A null field is left as it is"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items: { type: array, minItems: 1, maxItems: 300, items: { type: object, required: [result_id], properties: { result_id: { type: string, format: uuid }, teacher_remarks: { type: [string, "null"], maxLength: 500 }, principal_remarks: { type: [string, "null"], maxLength: 500 } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { updated: { type: integer } } } } } } } }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /api/v1/exams/{id}/report-cards/issue-date:
+    put:
+      tags: [exams]
+      summary: "Set (or clear with null) the date printed on the exam's report cards; without one cards show the publish date (exams.results.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/IssueDate" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/IssueDate" } } } } } }
+  /api/v1/exams/aggregations/{id}/report-cards/issue-date:
+    put:
+      tags: [exams]
+      summary: "Set (or clear) the date printed on an aggregation's report cards (exams.results.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/IssueDate" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/IssueDate" } } } } } }
   /api/v1/exams/aggregations/{id}/promotion:
     get:
       tags: [exams]
@@ -5489,6 +5581,8 @@ paths:
     get: { tags: [exams], summary: "The report card for a child's published result (guardians)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ReportCard" } } } } } }, "404": { $ref: "#/components/responses/Problem" } } }
   /api/v1/my/results/{id}/report-card.pdf:
     get: { tags: [exams], summary: "The report card as a PDF (guardians)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/my/results/{id}/acknowledge:
+    post: { tags: [exams], summary: "Confirm a child's published report card has been seen, with an optional note (guardians; again updates the note and time). Staff see acknowledged_at and ack_comment on the result and stats.acknowledged", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { content: { application/json: { schema: { type: object, properties: { comment: { type: string, maxLength: 500 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { acknowledged_at: { type: string, format: date-time }, comment: { type: string } } } } } } } }, "404": { $ref: "#/components/responses/Problem" } } }
   /api/v1/transport/crew:
     get: { tags: [transport], summary: Drivers and conductors, parameters: [{ name: role, in: query, schema: { type: string, enum: [driver, conductor] } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/TransportCrew" } } } } } } } } }
     post: { tags: [transport], summary: Put an employee on the transport crew (D061), requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/TransportCrewInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportCrew" } } } } } }, "409": { $ref: "#/components/responses/Problem" } } }
@@ -7713,13 +7807,13 @@ components:
           properties: { id: { type: string, format: uuid }, updated_at: { type: string, format: date-time } }
     ExamDetail:
       type: object
-      description: Exam summary fields (incl. kind, parent_exam_id, candidates) plus parent_name, reexams[] {id, name, kind, status}, class_list, paper_list (with invigilators and has_marks), sheets (progress per paper × section) and transitions. Marks are JSON numbers with at most two decimals.
+      description: Exam summary fields (incl. kind, parent_exam_id, candidates) plus report_issue_date (YYYY-MM-DD or null), parent_name, reexams[] {id, name, kind, status}, class_list, paper_list (with invigilators and has_marks), sheets (progress per paper × section) and transitions. Marks are JSON numbers with at most two decimals.
     ResultSheet:
       type: object
-      description: source (exam|aggregation), id, name, status, computed_at, published_at, stale, actions[] (compute|publish|unpublish|lock|reopen), classes[], sections[], stats (students, passed, failed, compartment, withheld, pass_rate, average, highest), subjects[] (subject_id, name, students, average, highest, pass_rate) and results[] (StudentResult).
+      description: source (exam|aggregation), id, name, status, computed_at, published_at, stale, actions[] (compute|publish|unpublish|lock|reopen), classes[], sections[], stats (students, passed, failed, compartment, withheld, pass_rate, average, highest, acknowledged), subjects[] (subject_id, name, students, average, highest, pass_rate) and results[] (StudentResult).
     StudentResult:
       type: object
-      description: id, enrollment_id, student_id, full_name, admission_no, roll_no, class/section, total_obtained, total_max, percentage, grade, gpa, result (pass|fail|compartment|withheld), failed_subjects, grace_total, outcome_note (why — grace given, aggregate minimum missed), section_rank, class_rank (ties share a rank), attendance_percent, teacher_remarks, principal_remarks, published_at, subjects[] (subject_id, subject_name, mode marks|grade, status sat|absent|exempt|missing, obtained, max, pass_marks, percentage, grade, grade_point, is_pass, grace).
+      description: id, enrollment_id, student_id, full_name, admission_no, roll_no, class/section, total_obtained, total_max, percentage, grade, gpa, result (pass|fail|compartment|withheld), failed_subjects, grace_total, outcome_note (why — grace given, aggregate minimum missed), acknowledged_at and ack_comment (a guardian confirmed seeing the report card), section_rank, class_rank (ties share a rank), attendance_percent, teacher_remarks, principal_remarks, published_at, subjects[] (subject_id, subject_name, mode marks|grade, status sat|absent|exempt|missing, obtained, max, pass_marks, percentage, grade, grade_point, is_pass, grace).
     RemarksInput:
       type: object
       properties:
@@ -7737,13 +7831,60 @@ components:
         grading_scale_id: { type: string, format: uuid, nullable: true, description: default scale when omitted }
     Aggregation:
       type: object
-      description: id, name, class_ids, components [{exam_id, weight}], grading_scale_id, grading_scale_name, status (draft|computed|published|locked), computed_at, published_at, updated_at.
+      description: id, name, class_ids, components [{exam_id, weight}], grading_scale_id, grading_scale_name, status (draft|computed|published|locked), computed_at, published_at, updated_at, report_issue_date (YYYY-MM-DD or null).
     AggregationList:
       type: object
       description: items[] (Aggregation) and exams[] (id, name, status, default_weight, class_ids).
     ReportCard:
       type: object
-      description: school (name, motto, affiliation, branch, address, phone, email, principal_name), title, academic_year_name, term_name, published, dob, guardian_name, class_teacher_name, result (StudentResult), columns [{exam_id, name, weight}] and component_scores {subject_id → [percentage|null per column]} for aggregations, co_scholastic [{area, grade}].
+      description: school (name, motto, affiliation, branch, address, phone, email, principal_name), title, academic_year_name, term_name, published, dob, guardian_name, class_teacher_name, result (StudentResult), columns [{exam_id, name, weight}] and component_scores {subject_id → [percentage|null per column]} for aggregations, co_scholastic [{area, grade}], achievements, layout {id (null = built-in), name, blocks, heading, footer_note, signatures} (by the class's level, else the default), issued_on (issue date, else publish date) and grade_key [{grade, min_percent, max_percent, remark}].
+    Layout:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        is_default: { type: boolean }
+        blocks: { type: array, items: { $ref: "#/components/schemas/CardBlock" } }
+        heading: { type: string, description: "printed instead of the exam's name when set" }
+        footer_note: { type: string }
+        signatures: { type: array, items: { type: string } }
+        class_level_ids: { type: array, items: { type: string, format: uuid } }
+        updated_at: { type: string, format: date-time }
+    CardBlock:
+      type: string
+      description: "Report card blocks, printed in the layout's order after the header and student details. rank (section and class position) and attendance are cells of the summary."
+      enum: [marks, graded, summary, rank, attendance, graph, co_scholastic, achievements, remarks, grade_key, signatures]
+    LayoutInput:
+      type: object
+      required: [name, blocks]
+      properties:
+        name: { type: string, maxLength: 60 }
+        is_default: { type: boolean }
+        blocks: { type: array, minItems: 1, items: { $ref: "#/components/schemas/CardBlock" }, description: "must include marks or summary" }
+        heading: { type: string, maxLength: 80 }
+        footer_note: { type: string, maxLength: 300 }
+        signatures: { type: array, maxItems: 4, items: { type: string, maxLength: 40 }, description: "defaults to Class teacher, Principal, Parent / guardian when the signatures block is on" }
+        class_level_ids: { type: array, items: { type: string, format: uuid } }
+    BankRemark:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        body: { type: string }
+        kind: { type: string, enum: [teacher, principal, both] }
+        min_percent: { type: number }
+        max_percent: { type: number }
+    BankRemarkInput:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string, maxLength: 300 }
+        kind: { type: string, enum: [teacher, principal, both], default: both }
+        min_percent: { type: number, minimum: 0, maximum: 100, default: 0 }
+        max_percent: { type: number, minimum: 0, maximum: 100, default: 100 }
+    IssueDate:
+      type: object
+      properties:
+        issue_date: { type: [string, "null"], format: date }
     CoSheet:
       type: object
       description: section_id, section_name, class_name, term_id, areas[], grades[], editable, students [{enrollment_id, full_name, admission_no, roll_no, grades {area → grade}}].
@@ -7907,7 +8048,7 @@ components:
               teacher_absent: { type: boolean }
               substitution: { allOf: [{ $ref: "#/components/schemas/SubLesson" }], nullable: true }
     MyTimetable: { type: object, properties: { student_id: { type: string, format: uuid }, full_name: { type: string }, section: { type: [object, "null"], properties: { id: { type: string, format: uuid }, name: { type: string }, class_name: { type: string } } }, date: { type: string, format: date }, week_start: { type: string, format: date }, slots: { type: array, items: { $ref: "#/components/schemas/TimetableSlot" } }, substitutions: { type: array, items: { $ref: "#/components/schemas/SubLesson" } } } }
-    MyResult: { type: object, properties: { id: { type: string, format: uuid }, kind: { type: string, enum: [exam, aggregation] }, title: { type: string }, year_name: { type: string }, class_name: { type: string }, percentage: { type: number }, grade: { type: string }, result: { type: string, enum: [pass, fail, compartment, withheld] }, section_rank: { type: [integer, "null"] }, published_at: { type: string, format: date-time } } }
+    MyResult: { type: object, properties: { id: { type: string, format: uuid }, kind: { type: string, enum: [exam, aggregation] }, title: { type: string }, year_name: { type: string }, class_name: { type: string }, percentage: { type: number }, grade: { type: string }, result: { type: string, enum: [pass, fail, compartment, withheld] }, section_rank: { type: [integer, "null"] }, published_at: { type: string, format: date-time }, acknowledged_at: { type: [string, "null"], format: date-time } } }
     MyFees: { type: object, properties: { student: { type: object, properties: { id: { type: string, format: uuid }, full_name: { type: string }, admission_no: { type: string } } }, balance_minor: { type: integer, format: int64, description: "Owed; negative = advance" }, available_credit_minor: { type: integer, format: int64 }, overdue_minor: { type: integer, format: int64 }, next_due: { type: [string, "null"], format: date }, invoices: { type: array, items: { $ref: "#/components/schemas/InvoiceSummary" } }, payments: { type: array, items: { $ref: "#/components/schemas/PaymentSummary" } } } }
     MyAttendance: { type: object, properties: { student_id: { type: string, format: uuid }, full_name: { type: string }, month: { type: string }, today: { type: [string, "null"] }, days: { type: array, items: { type: object, properties: { date: { type: string, format: date }, status: { type: string, enum: [present, absent, late, half_day, leave, excused] }, remarks: { type: [string, "null"] } } } }, counts: { $ref: "#/components/schemas/AttendanceCounts" }, percentage: { type: [number, "null"] }, year: { type: object, properties: { academic_year: { type: [object, "null"], properties: { id: { type: string, format: uuid }, name: { type: string }, status: { type: string } } }, counts: { $ref: "#/components/schemas/AttendanceCounts" }, percentage: { type: [number, "null"] } } } } }
     AttendanceCounts: { type: object, properties: { present: { type: integer }, absent: { type: integer }, late: { type: integer }, half_day: { type: integer }, leave: { type: integer }, excused: { type: integer }, total: { type: integer } } }

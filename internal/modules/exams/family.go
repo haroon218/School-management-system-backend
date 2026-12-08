@@ -25,6 +25,8 @@ type MyResult struct {
 	Result      string     `json:"result"`
 	SectionRank *int32     `json:"section_rank"`
 	PublishedAt *time.Time `json:"published_at"`
+	// AcknowledgedAt is when a guardian confirmed seeing the report card (E7).
+	AcknowledgedAt *time.Time `json:"acknowledged_at"`
 }
 
 // MyResults lists a guardian's child's published results, latest first.
@@ -46,7 +48,7 @@ func (s *Service) MyResults(ctx context.Context, p *auth.Principal, studentID uu
 			}
 			out = append(out, MyResult{ID: r.ID, Kind: kind, Title: r.Title, YearName: r.YearName, ClassName: r.ClassName,
 				Percentage: Score(r.PctX100), Grade: r.Grade, Result: r.Result, SectionRank: optRank(r.SectionRank),
-				PublishedAt: r.PublishedAt})
+				PublishedAt: r.PublishedAt, AcknowledgedAt: r.AcknowledgedAt})
 		}
 		return err
 	})
@@ -65,7 +67,7 @@ func (s *Service) StudentResults(ctx context.Context, p *auth.Principal, student
 			}
 			out = append(out, MyResult{ID: r.ID, Kind: kind, Title: r.Title, YearName: r.YearName, ClassName: r.ClassName,
 				Percentage: Score(r.PctX100), Grade: r.Grade, Result: r.Result, SectionRank: optRank(r.SectionRank),
-				PublishedAt: r.PublishedAt})
+				PublishedAt: r.PublishedAt, AcknowledgedAt: r.AcknowledgedAt})
 		}
 		return err
 	})

@@ -64,7 +64,9 @@ SELECT COALESCE(x.name, a.name)::text AS name, COALESCE(x.branch_id, a.branch_id
        COALESCE(x.academic_year_id, a.academic_year_id)::uuid AS academic_year_id,
        COALESCE(x.term_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS term_id,
        COALESCE(t.name, '')::text AS term_name, COALESCE(x.status, a.status)::text AS status,
-       COALESCE(a.components, '[]'::jsonb)::jsonb AS components
+       COALESCE(a.components, '[]'::jsonb)::jsonb AS components,
+       COALESCE(x.grading_scale_id, a.grading_scale_id)::uuid AS grading_scale_id,
+       COALESCE(to_char(COALESCE(x.report_issue_date, a.report_issue_date), 'YYYY-MM-DD'), '')::text AS issue_date
 FROM (SELECT 1) one
 LEFT JOIN exams x ON x.tenant_id = @tenant_id AND x.id = @exam_id::uuid
 LEFT JOIN result_aggregations a ON a.tenant_id = @tenant_id AND a.id = @aggregation_id::uuid

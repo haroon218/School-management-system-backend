@@ -91,6 +91,9 @@ type StudentResult struct {
 	// GraceTotal and OutcomeNote explain the outcome under the result rules (D094).
 	GraceTotal  Score  `json:"grace_total"`
 	OutcomeNote string `json:"outcome_note"`
+	// AcknowledgedAt is when a guardian confirmed seeing the report card (E7); AckComment is their note.
+	AcknowledgedAt *time.Time `json:"acknowledged_at"`
+	AckComment     string     `json:"ack_comment"`
 }
 
 // ResultStats summarises a result list.
@@ -103,6 +106,8 @@ type ResultStats struct {
 	PassRate    Score `json:"pass_rate"`
 	Average     Score `json:"average"`
 	Highest     Score `json:"highest"`
+	// Acknowledged counts report cards a guardian has confirmed seeing (E7).
+	Acknowledged int `json:"acknowledged"`
 }
 
 // SubjectStat is a subject's performance across the listed students (marks subjects only).
@@ -348,7 +353,8 @@ func studentResult(r sqlc.ResListRow) StudentResult {
 		FailedSubjects: r.FailedSubjects, SectionRank: optRank(r.SectionRank), ClassRank: optRank(r.ClassRank),
 		AttendancePercent: optScore(r.AttendanceX100), TeacherRemarks: r.TeacherRemarks,
 		PrincipalRemarks: r.PrincipalRemarks, PublishedAt: r.PublishedAt, Subjects: []ResultSubject{},
-		GraceTotal: Score(r.GraceX100), OutcomeNote: r.OutcomeNote}
+		GraceTotal: Score(r.GraceX100), OutcomeNote: r.OutcomeNote, AcknowledgedAt: r.AcknowledgedAt,
+		AckComment: r.AckComment}
 }
 
 func resultSubject(sj sqlc.ResSubjectsRow) ResultSubject {
@@ -377,6 +383,9 @@ func resultStats(rs []StudentResult) (ResultStats, []SubjectStat) {
 	}
 	subs := map[uuid.UUID]*acc{}
 	for _, r := range rs {
+		if r.AcknowledgedAt != nil {
+			st.Acknowledged++
+		}
 		switch r.Result {
 		case ResultPass:
 			st.Passed++
@@ -773,13 +782,7 @@ func (s *Service) Result(ctx context.Context, p *auth.Principal, id uuid.UUID) (
 // SetRemarks writes the class teacher's and/or principal's remarks on a result (not once locked).
 func (s *Service) SetRemarks(ctx context.Context, p *auth.Principal, id uuid.UUID, in RemarksInput, m audit.Meta) (StudentResult, error) {
 	var out StudentResult
-	var errs []apperr.FieldError
-	for f, v := range map[string]*string{"teacher_remarks": in.TeacherRemarks, "principal_remarks": in.PrincipalRemarks} {
-		if v != nil && len([]rune(strings.TrimSpace(*v))) > 500 {
-			errs = append(errs, fe(f, "too_long", "Keep remarks under 500 characters."))
-		}
-	}
-	if errs != nil {
+	if errs := checkRemarks("", in.TeacherRemarks, in.PrincipalRemarks); errs != nil {
 		return out, apperr.Validation(errs)
 	}
 	err := s.tx(ctx, p, func(ctx context.Context, tx pgx.Tx, q *sqlc.Queries) error {
@@ -787,33 +790,8 @@ func (s *Service) SetRemarks(ctx context.Context, p *auth.Principal, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		if src.Status == StatusLocked {
-			return errResultsLocked
-		}
-		manager := p.Can(permResultsManage)
-		teacher, principal := src.TeacherRemarks, src.PrincipalRemarks
-		if in.TeacherRemarks != nil && strings.TrimSpace(*in.TeacherRemarks) != teacher {
-			if !manager && !(p.Can(permResultsRemark) && src.ClassTeacherUserID == p.UserID) {
-				return errNotYourSection
-			}
-			teacher = strings.TrimSpace(*in.TeacherRemarks)
-		}
-		if in.PrincipalRemarks != nil && strings.TrimSpace(*in.PrincipalRemarks) != principal {
-			if !manager {
-				return errPrincipalOnly
-			}
-			principal = strings.TrimSpace(*in.PrincipalRemarks)
-		}
-		if teacher != src.TeacherRemarks || principal != src.PrincipalRemarks {
-			if err := q.ResSetRemarks(ctx, sqlc.ResSetRemarksParams{TeacherRemarks: teacher, PrincipalRemarks: principal,
-				TenantID: p.TenantID, ID: id}); err != nil {
-				return err
-			}
-			if err := s.audit(ctx, tx, p, "exams.results.remarks", "result", id, &src.BranchID,
-				map[string]any{"teacher_remarks": src.TeacherRemarks, "principal_remarks": src.PrincipalRemarks},
-				map[string]any{"teacher_remarks": teacher, "principal_remarks": principal}, m); err != nil {
-				return err
-			}
+		if _, err := s.writeRemarks(ctx, tx, q, p, src, in.TeacherRemarks, in.PrincipalRemarks, m); err != nil {
+			return err
 		}
 		out, err = s.oneResult(ctx, q, p, src)
 		return err
@@ -841,6 +819,8 @@ type Aggregation struct {
 	ComputedAt       *time.Time     `json:"computed_at"`
 	PublishedAt      *time.Time     `json:"published_at"`
 	UpdatedAt        time.Time      `json:"updated_at"`
+	// ReportIssueDate is printed on report cards (E7); nil = the publish date.
+	ReportIssueDate *string `json:"report_issue_date"`
 }
 
 // AggExam is an exam that can be part of an aggregation.
@@ -900,7 +880,7 @@ func (s *Service) Aggregations(ctx context.Context, p *auth.Principal, branchID,
 			out.Items = append(out.Items, Aggregation{ID: r.ID, Name: r.Name, ClassIDs: r.ClassIds,
 				Components: parseAggComponents(r.Components), GradingScaleID: r.GradingScaleID,
 				GradingScaleName: r.GradingScaleName, Status: r.Status, ComputedAt: r.ComputedAt,
-				PublishedAt: r.PublishedAt, UpdatedAt: r.UpdatedAt})
+				PublishedAt: r.PublishedAt, UpdatedAt: r.UpdatedAt, ReportIssueDate: optText(r.ReportIssueDate)})
 		}
 		ex, err := q.AggExams(ctx, sqlc.AggExamsParams{TenantID: p.TenantID, BranchID: branchID, AcademicYearID: yearID})
 		out.Exams = aggExams(ex)
@@ -926,7 +906,8 @@ func (s *Service) aggregation(ctx context.Context, q *sqlc.Queries, p *auth.Prin
 func aggregationOf(a sqlc.AggGetRow) Aggregation {
 	return Aggregation{ID: a.ID, Name: a.Name, ClassIDs: a.ClassIds, Components: parseAggComponents(a.Components),
 		GradingScaleID: a.GradingScaleID, GradingScaleName: a.GradingScaleName, Status: a.Status,
-		ComputedAt: a.ComputedAt, PublishedAt: a.PublishedAt, UpdatedAt: a.UpdatedAt}
+		ComputedAt: a.ComputedAt, PublishedAt: a.PublishedAt, UpdatedAt: a.UpdatedAt,
+		ReportIssueDate: optText(a.ReportIssueDate)}
 }
 
 // validateAggregation checks names, classes, components (weights add up to 100 %) and that every class sits at

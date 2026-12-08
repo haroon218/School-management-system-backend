@@ -1060,6 +1060,7 @@ type Exam struct {
 	AdmitInstructions    string      `json:"admit_instructions"`
 	Kind                 string      `json:"kind"`
 	ParentExamID         *uuid.UUID  `json:"parent_exam_id"`
+	ReportIssueDate      pgtype.Date `json:"report_issue_date"`
 }
 
 type ExamCandidate struct {
@@ -2333,6 +2334,41 @@ type RefreshToken struct {
 	CreatedAt  time.Time   `json:"created_at"`
 }
 
+type RemarkBank struct {
+	ID         uuid.UUID      `json:"id"`
+	TenantID   uuid.UUID      `json:"tenant_id"`
+	Body       string         `json:"body"`
+	Kind       string         `json:"kind"`
+	MinPercent pgtype.Numeric `json:"min_percent"`
+	MaxPercent pgtype.Numeric `json:"max_percent"`
+	CreatedBy  *uuid.UUID     `json:"created_by"`
+	CreatedAt  time.Time      `json:"created_at"`
+	UpdatedAt  time.Time      `json:"updated_at"`
+}
+
+type ReportCardLayout struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	Name       string     `json:"name"`
+	IsDefault  bool       `json:"is_default"`
+	Blocks     []string   `json:"blocks"`
+	Heading    string     `json:"heading"`
+	FooterNote string     `json:"footer_note"`
+	Signatures []string   `json:"signatures"`
+	CreatedBy  *uuid.UUID `json:"created_by"`
+	UpdatedBy  *uuid.UUID `json:"updated_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
+type ReportCardLayoutLevel struct {
+	TenantID     uuid.UUID `json:"tenant_id"`
+	LayoutID     uuid.UUID `json:"layout_id"`
+	ClassLevelID uuid.UUID `json:"class_level_id"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
 type ReportView struct {
 	ID        uuid.UUID `json:"id"`
 	TenantID  uuid.UUID `json:"tenant_id"`
@@ -2373,22 +2409,33 @@ type Result struct {
 	RuleSetID         *uuid.UUID     `json:"rule_set_id"`
 }
 
+type ResultAcknowledgement struct {
+	TenantID       uuid.UUID `json:"tenant_id"`
+	ResultID       uuid.UUID `json:"result_id"`
+	UserID         uuid.UUID `json:"user_id"`
+	Comment        string    `json:"comment"`
+	AcknowledgedAt time.Time `json:"acknowledged_at"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
 type ResultAggregation struct {
-	ID             uuid.UUID   `json:"id"`
-	TenantID       uuid.UUID   `json:"tenant_id"`
-	BranchID       uuid.UUID   `json:"branch_id"`
-	AcademicYearID uuid.UUID   `json:"academic_year_id"`
-	Name           string      `json:"name"`
-	ClassIds       []uuid.UUID `json:"class_ids"`
-	Components     []byte      `json:"components"`
-	GradingScaleID uuid.UUID   `json:"grading_scale_id"`
-	Status         string      `json:"status"`
-	ComputedAt     *time.Time  `json:"computed_at"`
-	PublishedAt    *time.Time  `json:"published_at"`
-	CreatedBy      *uuid.UUID  `json:"created_by"`
-	UpdatedBy      *uuid.UUID  `json:"updated_by"`
-	CreatedAt      time.Time   `json:"created_at"`
-	UpdatedAt      time.Time   `json:"updated_at"`
+	ID              uuid.UUID   `json:"id"`
+	TenantID        uuid.UUID   `json:"tenant_id"`
+	BranchID        uuid.UUID   `json:"branch_id"`
+	AcademicYearID  uuid.UUID   `json:"academic_year_id"`
+	Name            string      `json:"name"`
+	ClassIds        []uuid.UUID `json:"class_ids"`
+	Components      []byte      `json:"components"`
+	GradingScaleID  uuid.UUID   `json:"grading_scale_id"`
+	Status          string      `json:"status"`
+	ComputedAt      *time.Time  `json:"computed_at"`
+	PublishedAt     *time.Time  `json:"published_at"`
+	CreatedBy       *uuid.UUID  `json:"created_by"`
+	UpdatedBy       *uuid.UUID  `json:"updated_by"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+	ReportIssueDate pgtype.Date `json:"report_issue_date"`
 }
 
 type ResultRuleLevel struct {

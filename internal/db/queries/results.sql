@@ -106,12 +106,14 @@ SELECT r.id, r.enrollment_id, st.id AS student_id, st.full_name, st.admission_no
        COALESCE(r.section_rank, 0)::int AS section_rank, COALESCE(r.class_rank, 0)::int AS class_rank,
        COALESCE((r.attendance_percent * 100)::bigint, -1)::bigint AS attendance_x100,
        COALESCE(r.teacher_remarks, '')::text AS teacher_remarks, COALESCE(r.principal_remarks, '')::text AS principal_remarks,
-       r.published_at, (r.grace_total * 100)::bigint AS grace_x100, r.outcome_note
+       r.published_at, (r.grace_total * 100)::bigint AS grace_x100, r.outcome_note,
+       ack.acknowledged_at, COALESCE(ack.comment, '')::text AS ack_comment
 FROM results r
 JOIN enrollments en ON en.id = r.enrollment_id
 JOIN students st ON st.id = en.student_id
 JOIN classes c ON c.id = r.class_id
 LEFT JOIN sections s ON s.id = r.section_id
+LEFT JOIN result_acknowledgements ack ON ack.tenant_id = r.tenant_id AND ack.result_id = r.id
 WHERE r.tenant_id = @tenant_id AND (r.exam_id = @exam_id::uuid OR r.aggregation_id = @aggregation_id::uuid)
   AND (@section_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.section_id = @section_id::uuid)
   AND (@class_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR r.class_id = @class_id::uuid)
@@ -150,7 +152,8 @@ WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: AggList :many
 SELECT a.id, a.name, a.class_ids, a.components, a.grading_scale_id, g.name AS grading_scale_name, a.status,
-       a.computed_at, a.published_at, a.updated_at
+       a.computed_at, a.published_at, a.updated_at,
+       COALESCE(to_char(a.report_issue_date, 'YYYY-MM-DD'), '')::text AS report_issue_date
 FROM result_aggregations a JOIN grading_scales g ON g.id = a.grading_scale_id
 WHERE a.tenant_id = @tenant_id AND a.branch_id = @branch_id AND a.academic_year_id = @academic_year_id
 ORDER BY a.created_at;
@@ -158,7 +161,8 @@ ORDER BY a.created_at;
 -- name: AggGet :one
 SELECT a.id, a.branch_id, a.academic_year_id, a.name, a.class_ids, a.components, a.grading_scale_id,
        g.name AS grading_scale_name, g.type AS scale_type, a.status, a.computed_at, a.published_at, a.updated_at,
-       y.status AS year_status, y.start_date AS year_start, y.end_date AS year_end
+       y.status AS year_status, y.start_date AS year_start, y.end_date AS year_end,
+       COALESCE(to_char(a.report_issue_date, 'YYYY-MM-DD'), '')::text AS report_issue_date
 FROM result_aggregations a
 JOIN grading_scales g ON g.id = a.grading_scale_id
 JOIN academic_years y ON y.id = a.academic_year_id
@@ -234,10 +238,11 @@ SELECT EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.
 -- A student's published results, latest first.
 SELECT r.id, (r.exam_id IS NOT NULL)::bool AS is_exam, COALESCE(x.name, a.name)::text AS title, y.name AS year_name,
        c.name AS class_name, (r.percentage * 100)::bigint AS pct_x100, COALESCE(r.grade, '')::text AS grade, r.result,
-       COALESCE(r.section_rank, 0)::int AS section_rank, r.published_at
+       COALESCE(r.section_rank, 0)::int AS section_rank, r.published_at, ack.acknowledged_at
 FROM results r
 JOIN enrollments en ON en.id = r.enrollment_id
 JOIN classes c ON c.id = r.class_id
+LEFT JOIN result_acknowledgements ack ON ack.tenant_id = r.tenant_id AND ack.result_id = r.id
 LEFT JOIN exams x ON x.id = r.exam_id
 LEFT JOIN result_aggregations a ON a.id = r.aggregation_id
 JOIN academic_years y ON y.id = COALESCE(x.academic_year_id, a.academic_year_id)

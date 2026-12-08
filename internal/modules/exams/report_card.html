@@ -26,7 +26,7 @@
   td.fail { color: #ab091e; font-weight: 600; }
   p.note { color: #555; font-size: 12px; }
   tfoot td { font-weight: 700; background: #f8fafc; }
-  .summary { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
+  .summary { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-bottom: 10px; }
   .summary div { border: 1px solid #cbd2d9; padding: 5px 6px; text-align: center; }
   .summary span { display: block; color: #52606d; font-size: 8.5pt; }
   .summary b { font-size: 12pt; }
@@ -35,16 +35,24 @@
   .remarks span { display: block; color: #52606d; font-size: 8.5pt; }
   .signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 36px; text-align: center; font-size: 9pt; }
   .signs div { border-top: 1px solid #1f2933; padding-top: 4px; }
+  table.half { width: 49%; display: inline-table; vertical-align: top; margin-right: 1%; }
+  .block h3, .key span { margin: 0 0 4px; font-size: 9pt; color: #52606d; font-weight: 600; }
+  .block { margin-bottom: 10px; }
+  .key { border: 1px solid #cbd2d9; padding: 5px 8px; margin-bottom: 10px; font-size: 9pt; }
+  .key span { display: block; }
+  .key i { font-style: normal; display: inline-block; margin-right: 12px; }
+  p.footer { margin-top: 14px; color: #52606d; font-size: 8.5pt; text-align: center; }
 </style>
 </head>
 <body>
-{{range .}}{{$c := .}}{{$r := .Result}}
+{{range .}}{{$c := .}}{{$r := .Result}}{{$l := .Layout}}
 <section class="card">
   <header>
     <h1>{{.School.Name}}</h1>
     <div class="sub">{{.School.Branch}}{{if .School.Address}} · {{.School.Address}}{{end}}{{if .School.Phone}} · {{.School.Phone}}{{end}}</div>
     {{if .School.Affiliation}}<div class="sub">{{.School.Affiliation}}</div>{{end}}
-    <h2>{{.Title}} · {{.YearName}}{{if .TermName}} · {{.TermName}}{{end}}</h2>
+    <h2>{{if $l.Heading}}{{$l.Heading}}{{else}}{{.Title}}{{end}} · {{.YearName}}{{if .TermName}} · {{.TermName}}{{end}}</h2>
+    {{if .IssuedOn}}<div class="sub">Issued on {{.IssuedOn.Format "2 January 2006"}}</div>{{end}}
     {{if not .Published}}<div class="draft">Draft — not published</div>{{end}}
   </header>
 
@@ -57,11 +65,13 @@
     <div><dt>Date of birth</dt><dd>{{if .DOB}}{{.DOB.Format "02 Jan 2006"}}{{else}}—{{end}}</dd></div>
   </dl>
 
+  {{range $l.Blocks}}
+  {{if eq . "marks"}}
   <table>
     <thead>
       <tr>
         <th>Subject</th>
-        {{if hasCols $c}}{{range .Columns}}<th class="n">{{.Name}} ({{val .Weight}}%)</th>{{end}}<th class="n">Weighted %</th>
+        {{if hasCols $c}}{{range $c.Columns}}<th class="n">{{.Name}} ({{val .Weight}}%)</th>{{end}}<th class="n">Weighted %</th>
         {{else}}<th class="n">Max</th><th class="n">Pass</th><th class="n">Obtained</th><th class="n">%</th>{{end}}
         <th>Grade</th>
       </tr>
@@ -82,48 +92,55 @@
     <tfoot><tr><td>Total</td><td class="n">{{val $r.Max}}</td><td></td><td class="n">{{val $r.Obtained}}</td><td class="n">{{val $r.Percentage}}%</td><td>{{$r.Grade}}</td></tr></tfoot>
     {{end}}
   </table>
-
+  {{else if eq . "summary"}}
   <div class="summary">
     <div><span>Percentage</span><b>{{val $r.Percentage}}%</b></div>
     <div><span>Grade</span><b>{{if $r.Grade}}{{$r.Grade}}{{else}}—{{end}}</b></div>
     <div><span>{{if $r.GPA}}GPA{{else}}Result{{end}}</span><b>{{if $r.GPA}}{{score $r.GPA}}{{else}}{{title $r.Result}}{{end}}</b></div>
-    <div><span>Section position</span><b>{{ord $r.SectionRank}}</b></div>
-    <div><span>Class position</span><b>{{ord $r.ClassRank}}</b></div>
-    <div><span>Attendance</span><b>{{pct $r.AttendancePercent}}</b></div>
+    {{if $l.Has "rank"}}<div><span>Section position</span><b>{{ord $r.SectionRank}}</b></div>
+    <div><span>Class position</span><b>{{ord $r.ClassRank}}</b></div>{{end}}
+    {{if $l.Has "attendance"}}<div><span>Attendance</span><b>{{pct $r.AttendancePercent}}</b></div>{{end}}
   </div>
   {{if $r.GPA}}<p><b>Result:</b> {{title $r.Result}}{{if $r.FailedSubjects}} ({{$r.FailedSubjects}} subject{{if gt $r.FailedSubjects 1}}s{{end}} below pass){{end}}</p>
   {{else if $r.FailedSubjects}}<p>{{$r.FailedSubjects}} subject{{if gt $r.FailedSubjects 1}}s{{end}} below pass.</p>{{end}}
   {{if $r.OutcomeNote}}<p class="note">{{$r.OutcomeNote}}</p>{{end}}
-
-  <div class="row">
-    {{with graded $r.Subjects}}
-    <table>
-      <thead><tr><th>Graded subject</th><th>Grade</th></tr></thead>
-      <tbody>{{range .}}<tr><td>{{.SubjectName}}</td><td>{{if .Grade}}{{.Grade}}{{else}}—{{end}}</td></tr>{{end}}</tbody>
-    </table>
-    {{end}}
-    {{with $c.CoScholastic}}
-    <table>
-      <thead><tr><th>Co-scholastic area</th><th>Grade</th></tr></thead>
-      <tbody>{{range .}}<tr><td>{{.Area}}</td><td>{{.Grade}}</td></tr>{{end}}</tbody>
-    </table>
-    {{end}}
-  </div>
+  {{else if eq . "graph"}}
+  {{with graph $r.Subjects}}<div class="block"><h3>Subject performance</h3>{{.}}</div>{{end}}
+  {{else if eq . "graded"}}
+  {{with graded $r.Subjects}}
+  <table class="half">
+    <thead><tr><th>Graded subject</th><th>Grade</th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{.SubjectName}}</td><td>{{if .Grade}}{{.Grade}}{{else}}—{{end}}</td></tr>{{end}}</tbody>
+  </table>
+  {{end}}
+  {{else if eq . "co_scholastic"}}
+  {{with $c.CoScholastic}}
+  <table class="half">
+    <thead><tr><th>Co-scholastic area</th><th>Grade</th></tr></thead>
+    <tbody>{{range .}}<tr><td>{{.Area}}</td><td>{{.Grade}}</td></tr>{{end}}</tbody>
+  </table>
+  {{end}}
+  {{else if eq . "achievements"}}
   {{with $c.Achievements}}
   <table>
     <thead><tr><th>Achievement</th><th>Level</th><th>Position</th><th>Date</th></tr></thead>
     <tbody>{{range .}}<tr><td>{{.Title}}</td><td>{{.LevelName}}</td><td>{{if .Position}}{{.Position}}{{else}}—{{end}}</td><td>{{.AchievedOn.Format "2 Jan 2006"}}</td></tr>{{end}}</tbody>
   </table>
   {{end}}
-
+  {{else if eq . "remarks"}}
   <div class="remarks"><span>Class teacher's remarks</span>{{$r.TeacherRemarks}}</div>
   <div class="remarks"><span>Principal's remarks</span>{{$r.PrincipalRemarks}}</div>
-
-  <div class="signs">
-    <div>Class teacher{{if $c.ClassTeacherName}}<br>{{$c.ClassTeacherName}}{{end}}</div>
-    <div>Principal{{if $c.School.PrincipalName}}<br>{{$c.School.PrincipalName}}{{end}}</div>
-    <div>Parent / guardian</div>
+  {{else if eq . "grade_key"}}
+  {{with $c.GradeKey}}
+  <div class="key"><span>Grade key</span>{{range .}}<i><b>{{.Grade}}</b> {{val .Min}}–{{val .Max}}%{{if .Remark}} ({{.Remark}}){{end}}</i>{{end}}</div>
+  {{end}}
+  {{else if eq . "signatures"}}
+  <div class="signs" style="grid-template-columns: repeat({{len $l.Signatures}}, 1fr)">
+    {{range $l.Signatures}}<div>{{.}}{{with signer $c .}}<br>{{.}}{{end}}</div>{{end}}
   </div>
+  {{end}}
+  {{end}}
+  {{if $l.FooterNote}}<p class="footer">{{$l.FooterNote}}</p>{{end}}
 </section>
 {{end}}
 </body>

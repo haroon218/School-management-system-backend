@@ -999,7 +999,8 @@ SELECT x.id, x.branch_id, x.academic_year_id, x.name, x.status, x.start_date, x.
        COALESCE(x.sessions, '[]'::jsonb)::jsonb AS sessions, x.date_sheet_published_at,
        COALESCE(x.seating, '{}'::jsonb)::jsonb AS seating, x.kind, x.parent_exam_id,
        COALESCE(px.name, '')::text AS parent_name,
-       (SELECT count(*) FROM exam_candidates xc WHERE xc.exam_id = x.id)::int AS candidates
+       (SELECT count(*) FROM exam_candidates xc WHERE xc.exam_id = x.id)::int AS candidates,
+       COALESCE(to_char(x.report_issue_date, 'YYYY-MM-DD'), '')::text AS report_issue_date
 FROM exams x
 LEFT JOIN exams px ON px.id = x.parent_exam_id
 JOIN assessment_types a ON a.id = x.assessment_type_id
@@ -1041,6 +1042,7 @@ type ExGetRow struct {
 	ParentExamID         *uuid.UUID  `json:"parent_exam_id"`
 	ParentName           string      `json:"parent_name"`
 	Candidates           int32       `json:"candidates"`
+	ReportIssueDate      string      `json:"report_issue_date"`
 }
 
 func (q *Queries) ExGet(ctx context.Context, arg ExGetParams) (ExGetRow, error) {
@@ -1073,6 +1075,7 @@ func (q *Queries) ExGet(ctx context.Context, arg ExGetParams) (ExGetRow, error) 
 		&i.ParentExamID,
 		&i.ParentName,
 		&i.Candidates,
+		&i.ReportIssueDate,
 	)
 	return i, err
 }
