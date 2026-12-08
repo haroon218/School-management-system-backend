@@ -14,6 +14,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
+	"github.com/haroon218/school-management-system-backend/internal/core/customfields"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
 	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
@@ -49,6 +50,8 @@ type StudentFilter struct {
 	Q                                            string
 	Status                                       string
 	BranchID, AcademicYearID, ClassID, SectionID *uuid.UUID
+	// Custom: custom-field filters, field key → value (query `cf.<key>=`).
+	Custom map[string]string
 }
 
 // ListStudents returns students (newest first, keyset-paginated) with their enrollment in the given year
@@ -72,12 +75,23 @@ func (s *Service) ListStudents(ctx context.Context, p *auth.Principal, f Student
 	}
 	out := []StudentSummary{}
 	err := database.WithTenantTx(ctx, s.db, p.TenantID, func(ctx context.Context, tx pgx.Tx) error {
+		if len(f.Custom) > 0 {
+			defs, err := customfields.Load(ctx, sqlc.New(tx), p.TenantID, "student")
+			if err != nil {
+				return err
+			}
+			filter, errs := customfields.Filter(defs, f.Custom)
+			if len(errs) > 0 {
+				return apperr.Validation(errs)
+			}
+			arg.Custom = filter
+		}
 		rows, err := sqlc.New(tx).ListStudents(ctx, arg)
 		for _, r := range rows {
 			st := StudentSummary{
 				ID: r.ID, BranchID: r.BranchID, AdmissionNo: r.AdmissionNo, FullName: r.FullName, FirstName: r.FirstName,
 				LastName: r.LastName, Gender: r.Gender, DOB: fromPG(r.Dob), Status: r.Status, PhotoFileID: r.PhotoFileID,
-				CreatedAt: r.CreatedAt,
+				CreatedAt: r.CreatedAt, CustomFields: r.CustomFields,
 			}
 			if r.EnrollmentID != nil {
 				st.Enrollment = &EnrollmentRef{
@@ -259,7 +273,7 @@ func (s *Service) admit(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth
 	if pr.address, err = object("address", in.Address, "{}"); err != nil {
 		return uuid.Nil, err
 	}
-	if pr.custom, err = object("custom_fields", in.CustomFields, "{}"); err != nil {
+	if pr.custom, err = customValues(ctx, q, p.TenantID, "student", nil, in.CustomFields); err != nil {
 		return uuid.Nil, err
 	}
 	if err := pr.check(now); err != nil {
@@ -355,6 +369,11 @@ func (s *Service) UpdateStudent(ctx context.Context, p *auth.Principal, id uuid.
 		if err := applyPatch(&pr, in); err != nil {
 			return err
 		}
+		if in.CustomFields != nil {
+			if pr.custom, err = customValues(ctx, q, p.TenantID, "student", cur.CustomFields, in.CustomFields); err != nil {
+				return err
+			}
+		}
 		if err := pr.check(s.clock.Now()); err != nil {
 			return err
 		}
@@ -424,11 +443,6 @@ func applyPatch(pr *profile, in studentPatch) error {
 			return err
 		}
 	}
-	if in.CustomFields != nil {
-		if pr.custom, err = object("custom_fields", in.CustomFields, "{}"); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -469,4 +483,19 @@ func (s *Service) AdmitInTx(ctx context.Context, tx pgx.Tx, p *auth.Principal, b
 		return uuid.Nil, "", err
 	}
 	return id, st.AdmissionNo, nil
+}
+
+// ListColumns returns the student custom fields shown in lists and exports (active, "show in list").
+func (s *Service) ListColumns(ctx context.Context, p *auth.Principal) ([]customfields.Def, error) {
+	var out []customfields.Def
+	err := database.WithTenantTx(ctx, s.db, p.TenantID, func(ctx context.Context, tx pgx.Tx) error {
+		defs, err := customfields.Load(ctx, sqlc.New(tx), p.TenantID, "student")
+		for _, d := range defs {
+			if d.Active && d.InList {
+				out = append(out, d)
+			}
+		}
+		return err
+	})
+	return out, err
 }

@@ -744,7 +744,7 @@ func (q *Queries) ListStudentGuardians(ctx context.Context, arg ListStudentGuard
 const listStudents = `-- name: ListStudents :many
 
 SELECT s.id, s.branch_id, s.admission_no, s.full_name, s.first_name, s.last_name, s.gender, s.dob, s.status,
-       s.photo_file_id, s.created_at,
+       s.photo_file_id, s.created_at, s.custom_fields,
        en.id AS enrollment_id, en.academic_year_id, en.class_id, COALESCE(c.name, '')::text AS class_name,
        en.section_id, COALESCE(sc.name, '')::text AS section_name, en.roll_no, en.status AS enrollment_status
 FROM students s
@@ -764,14 +764,15 @@ WHERE s.tenant_id = $2 AND s.deleted_at IS NULL
   AND ($1::uuid IS NULL OR en.id IS NOT NULL)
   AND ($6::uuid IS NULL OR en.class_id = $6::uuid)
   AND ($7::uuid IS NULL OR en.section_id = $7::uuid)
-  AND ($8::text IS NULL OR s.full_name ILIKE '%' || $8 || '%'
-       OR s.admission_no ILIKE '%' || $8 || '%'
+  AND ($8::jsonb IS NULL OR s.custom_fields @> $8::jsonb)
+  AND ($9::text IS NULL OR s.full_name ILIKE '%' || $9 || '%'
+       OR s.admission_no ILIKE '%' || $9 || '%'
        OR EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id
-                  WHERE sg.student_id = s.id AND g.deleted_at IS NULL AND g.phone LIKE '%' || $8 || '%'))
-  AND ($9::timestamptz IS NULL
-       OR (s.created_at, s.id) < ($9::timestamptz, $10::uuid))
+                  WHERE sg.student_id = s.id AND g.deleted_at IS NULL AND g.phone LIKE '%' || $9 || '%'))
+  AND ($10::timestamptz IS NULL
+       OR (s.created_at, s.id) < ($10::timestamptz, $11::uuid))
 ORDER BY s.created_at DESC, s.id DESC
-LIMIT $11
+LIMIT $12
 `
 
 type ListStudentsParams struct {
@@ -782,6 +783,7 @@ type ListStudentsParams struct {
 	Status         *string     `json:"status"`
 	ClassID        *uuid.UUID  `json:"class_id"`
 	SectionID      *uuid.UUID  `json:"section_id"`
+	Custom         []byte      `json:"custom"`
 	Q              *string     `json:"q"`
 	CursorTs       *time.Time  `json:"cursor_ts"`
 	CursorID       *uuid.UUID  `json:"cursor_id"`
@@ -800,6 +802,7 @@ type ListStudentsRow struct {
 	Status           string      `json:"status"`
 	PhotoFileID      *uuid.UUID  `json:"photo_file_id"`
 	CreatedAt        time.Time   `json:"created_at"`
+	CustomFields     []byte      `json:"custom_fields"`
 	EnrollmentID     *uuid.UUID  `json:"enrollment_id"`
 	AcademicYearID   *uuid.UUID  `json:"academic_year_id"`
 	ClassID          *uuid.UUID  `json:"class_id"`
@@ -822,6 +825,7 @@ func (q *Queries) ListStudents(ctx context.Context, arg ListStudentsParams) ([]L
 		arg.Status,
 		arg.ClassID,
 		arg.SectionID,
+		arg.Custom,
 		arg.Q,
 		arg.CursorTs,
 		arg.CursorID,
@@ -846,6 +850,7 @@ func (q *Queries) ListStudents(ctx context.Context, arg ListStudentsParams) ([]L
 			&i.Status,
 			&i.PhotoFileID,
 			&i.CreatedAt,
+			&i.CustomFields,
 			&i.EnrollmentID,
 			&i.AcademicYearID,
 			&i.ClassID,

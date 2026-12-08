@@ -29,7 +29,9 @@ func (m *Module) PublicRoutes(chi.Router) {}
 
 // Routes mounts the authenticated endpoints.
 func (m *Module) Routes(r chi.Router) {
-	req := func(perm rbac.Permission) func(http.Handler) http.Handler { return auth.Require(httpx.Error, perm) }
+	req := func(perms ...rbac.Permission) func(http.Handler) http.Handler {
+		return auth.Require(httpx.Error, perms...)
+	}
 
 	// Any member may read the profile (app header, branding); editing needs school.profile.update.
 	r.Get("/school", m.h.getProfile)
@@ -93,6 +95,14 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(infra).Post("/", m.h.createDesignation)
 		r.With(infra).Patch("/{id}", m.h.updateDesignation)
 		r.With(infra).Delete("/{id}", m.h.deleteDesignation)
+	})
+	r.Route("/custom-fields", func(r chi.Router) {
+		// Forms and profiles need the definitions; only settings managers change them.
+		r.With(req("school.settings.manage", "students.student.view", "hr.employee.view")).Get("/", m.h.listCustomFields)
+		r.With(req("school.settings.manage")).Post("/", m.h.createCustomField)
+		r.With(req("school.settings.manage")).Put("/order", m.h.orderCustomFields)
+		r.With(req("school.settings.manage")).Patch("/{id}", m.h.updateCustomField)
+		r.With(req("school.settings.manage")).Delete("/{id}", m.h.deleteCustomField)
 	})
 	r.Route("/number-sequences", func(r chi.Router) {
 		r.With(req("school.settings.manage")).Get("/", m.h.listSequences)

@@ -672,6 +672,25 @@ type CreditApplication struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type CustomFieldDef struct {
+	ID        uuid.UUID  `json:"id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	Entity    string     `json:"entity"`
+	Key       string     `json:"key"`
+	Label     string     `json:"label"`
+	Type      string     `json:"type"`
+	Options   []byte     `json:"options"`
+	Required  bool       `json:"required"`
+	Help      string     `json:"help"`
+	InList    bool       `json:"in_list"`
+	SortOrder int32      `json:"sort_order"`
+	IsActive  bool       `json:"is_active"`
+	CreatedBy *uuid.UUID `json:"created_by"`
+	UpdatedBy *uuid.UUID `json:"updated_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
 type Department struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`

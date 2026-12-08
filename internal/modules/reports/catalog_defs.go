@@ -53,7 +53,7 @@ var catalog = []Definition{
 	{
 		ID: "students.register", Category: catStudents, Title: "Student register",
 		Description: "Every enrolled student with class, roll number, guardian and contact.",
-		Permissions: viewStud, Year: true,
+		Permissions: viewStud, Year: true, Custom: "student",
 		Params: []Param{pClass, pSection,
 			{Key: "status", Label: "Enrolment status", Kind: PSelect, Default: "active", Options: []Option{
 				{Value: "active", Label: "Active"}, {Value: "promoted", Label: "Promoted"}, {Value: "detained", Label: "Detained"},
@@ -278,7 +278,7 @@ var catalog = []Definition{
 	{
 		ID: "hr.staff", Category: catStaff, Title: "Staff directory",
 		Description: "Staff with department, designation, contact and joining date.",
-		Permissions: viewStaff,
+		Permissions: viewStaff, Custom: "employee",
 		Params: []Param{pDept,
 			{Key: "status", Label: "Status", Kind: PSelect, Default: "active", Options: []Option{
 				{Value: "active", Label: "Active"}, {Value: "on_leave", Label: "On leave"}, {Value: "resigned", Label: "Resigned"}, {Value: "terminated", Label: "Terminated"}}},

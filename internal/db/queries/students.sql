@@ -4,7 +4,7 @@
 -- The listing joins each student's enrollment in the given year, or their latest one when no year is given.
 -- name: ListStudents :many
 SELECT s.id, s.branch_id, s.admission_no, s.full_name, s.first_name, s.last_name, s.gender, s.dob, s.status,
-       s.photo_file_id, s.created_at,
+       s.photo_file_id, s.created_at, s.custom_fields,
        en.id AS enrollment_id, en.academic_year_id, en.class_id, COALESCE(c.name, '')::text AS class_name,
        en.section_id, COALESCE(sc.name, '')::text AS section_name, en.roll_no, en.status AS enrollment_status
 FROM students s
@@ -24,6 +24,7 @@ WHERE s.tenant_id = @tenant_id AND s.deleted_at IS NULL
   AND (sqlc.narg(academic_year_id)::uuid IS NULL OR en.id IS NOT NULL)
   AND (sqlc.narg(class_id)::uuid IS NULL OR en.class_id = sqlc.narg(class_id)::uuid)
   AND (sqlc.narg(section_id)::uuid IS NULL OR en.section_id = sqlc.narg(section_id)::uuid)
+  AND (sqlc.narg(custom)::jsonb IS NULL OR s.custom_fields @> sqlc.narg(custom)::jsonb)
   AND (sqlc.narg(q)::text IS NULL OR s.full_name ILIKE '%' || sqlc.narg(q) || '%'
        OR s.admission_no ILIKE '%' || sqlc.narg(q) || '%'
        OR EXISTS (SELECT 1 FROM student_guardians sg JOIN guardians g ON g.id = sg.guardian_id

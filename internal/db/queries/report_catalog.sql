@@ -102,7 +102,7 @@ SELECT count(*)::int FROM report_views WHERE tenant_id = @tenant_id AND user_id 
 -- name: RcStudentRegister :many
 SELECT s.admission_no, s.full_name AS student, c.name AS class, sec.name AS section, COALESCE(e.roll_no, '') AS roll_no,
        s.gender, s.dob, COALESCE(g.full_name, '') AS guardian, COALESCE(g.phone, '') AS phone,
-       s.admission_date AS admitted_on, e.status
+       s.admission_date AS admitted_on, e.status, s.custom_fields
 FROM enrollments e
 JOIN students s ON s.id = e.student_id AND s.deleted_at IS NULL
 JOIN classes c ON c.id = e.class_id
@@ -362,7 +362,7 @@ ORDER BY class_sort, class, position, student;
 -- name: RcStaffDirectory :many
 SELECT e.employee_code AS code, e.full_name AS staff, COALESCE(d.name, '') AS department, COALESCE(g.name, '') AS designation,
        e.employment_type, e.is_teaching AS teaching, COALESCE(e.gender, '') AS gender, COALESCE(e.phone, '') AS phone,
-       COALESCE(e.email::text, '') AS email, e.joining_date AS joined, e.status
+       COALESCE(e.email::text, '') AS email, e.joining_date AS joined, e.status, e.custom_fields
 FROM employees e
 LEFT JOIN departments d ON d.id = e.department_id
 LEFT JOIN designations g ON g.id = e.designation_id

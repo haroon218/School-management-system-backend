@@ -2197,6 +2197,52 @@ paths:
         "201": { description: Enrolled, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Student" } } } } } }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /api/v1/custom-fields:
+    get:
+      tags: [school]
+      summary: Custom field definitions (school.settings.manage, students.student.view or hr.employee.view)
+      description: Extra fields a school adds to student, guardian and staff records (D093). Inactive fields only with include_inactive=true and school.settings.manage.
+      parameters:
+        - { name: entity, in: query, schema: { type: string, enum: [student, guardian, employee] } }
+        - { name: include_inactive, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: Fields in display order, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/CustomField" } } } } } } }
+        default: { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [school]
+      summary: Add a custom field (school.settings.manage; school-wide admins only)
+      description: Key is 2–40 lowercase letters, digits or underscores; key, entity and type never change. select/multiselect need options. Up to 50 per entity (409 too_many_fields). Duplicate key → 422 key/taken.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CustomFieldInput" } } } }
+      responses:
+        "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/CustomField" } } } } } }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/v1/custom-fields/order:
+    put:
+      tags: [school]
+      summary: Reorder one entity's custom fields (school.settings.manage)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [entity, ids], properties: { entity: { type: string }, ids: { type: array, items: { type: string, format: uuid } } } } } }
+      responses:
+        "204": { description: Reordered }
+        default: { $ref: "#/components/responses/Problem" }
+  /api/v1/custom-fields/{id}:
+    patch:
+      tags: [school]
+      summary: Change a custom field's label, options, required, help, in_list or is_active (school.settings.manage)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CustomFieldInput" } } } }
+      responses:
+        "200": { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/CustomField" } } } } } }
+        default: { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [school]
+      summary: Delete a custom field no record uses (school.settings.manage)
+      description: 409 field_in_use when any record has a value; deactivate it instead so the data is kept.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+        default: { $ref: "#/components/responses/Problem" }
   /api/v1/enrollments/{id}:
     patch:
       tags: [students]
@@ -5549,6 +5595,33 @@ components:
             properties:
               data: { $ref: "#/components/schemas/TokenResponse" }
   schemas:
+    CustomField:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        entity: { type: string, enum: [student, guardian, employee] }
+        key: { type: string }
+        label: { type: string }
+        type: { type: string, enum: [text, textarea, number, date, select, multiselect, boolean, phone, email] }
+        options: { type: array, items: { type: string } }
+        required: { type: boolean }
+        help: { type: string }
+        in_list: { type: boolean }
+        sort_order: { type: integer }
+        is_active: { type: boolean }
+    CustomFieldInput:
+      type: object
+      description: Values are saved in the record's custom_fields object, keyed by field key; errors use the field name custom_fields.<key>. Student lists filter with cf.<key>=value.
+      properties:
+        entity: { type: string, enum: [student, guardian, employee] }
+        key: { type: string }
+        label: { type: string, maxLength: 60 }
+        type: { type: string }
+        options: { type: array, items: { type: string } }
+        required: { type: boolean }
+        help: { type: string, maxLength: 200 }
+        in_list: { type: boolean }
+        is_active: { type: boolean }
     ReportEntry:
       type: object
       properties:

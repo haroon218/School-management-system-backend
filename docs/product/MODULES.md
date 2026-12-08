@@ -44,6 +44,7 @@
 - Departments (Science, Admin …) and designations (Teacher, Senior Teacher, Clerk …).
 - Settings registry (key/value with a JSON schema): grading defaults, roll-number format, admission-number format, invoice numbering, attendance mode (daily or per period), and the late-fee policy.
 - Number sequences: gap-free, per tenant/branch/year, for admission numbers, invoice numbers and receipt numbers.
+- Custom fields (D093): the school adds its own fields to student, guardian and staff records (text, paragraph, number, date, dropdown, checklist, yes/no, phone, email) with required, help text, order, "show in lists" and on/off. Forms, profiles, the student list (column and `cf.<key>` filter), CSV exports and the register reports use them.
 
 ## M03 Academic Structure — `academics.*`
 **Features**

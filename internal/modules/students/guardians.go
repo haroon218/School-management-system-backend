@@ -2,6 +2,7 @@ package students
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	"github.com/google/uuid"
@@ -25,13 +26,15 @@ type guardianDraft struct {
 	alt, email, nationalID, occupation, employer *string
 	income                                       *int64
 	address, custom                              []byte
+	// customIn is custom_fields as sent (nil when absent), validated against the definitions on insert.
+	customIn json.RawMessage
 }
 
 func draftFrom(in guardianFields) (guardianDraft, error) {
 	d := guardianDraft{
 		name: strings.TrimSpace(in.FullName), phone: strings.TrimSpace(in.Phone), alt: trimPtr(in.AltPhone),
 		email: lowerPtr(in.Email), nationalID: trimPtr(in.NationalID), occupation: trimPtr(in.Occupation),
-		employer: trimPtr(in.Employer), income: in.AnnualIncomeMinor,
+		employer: trimPtr(in.Employer), income: in.AnnualIncomeMinor, customIn: in.CustomFields,
 	}
 	var err error
 	if d.address, err = object("address", in.Address, "{}"); err != nil {
@@ -134,8 +137,12 @@ func (s *Service) link(ctx context.Context, q *sqlc.Queries, p *auth.Principal, 
 			return err
 		}
 	} else {
+		d := *l.draft
 		var err error
-		if gid, err = insertGuardian(ctx, q, p, *l.draft); err != nil {
+		if d.custom, err = customValues(ctx, q, p.TenantID, "guardian", nil, d.customIn); err != nil {
+			return err
+		}
+		if gid, err = insertGuardian(ctx, q, p, d); err != nil {
 			return err
 		}
 	}
@@ -225,6 +232,10 @@ func (s *Service) CreateGuardian(ctx context.Context, p *auth.Principal, in guar
 	var out GuardianResponse
 	err = database.WithTenantTx(ctx, s.db, p.TenantID, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlc.New(tx)
+		var err error
+		if d.custom, err = customValues(ctx, q, p.TenantID, "guardian", nil, in.CustomFields); err != nil {
+			return err
+		}
 		id, err := insertGuardian(ctx, q, p, d)
 		if err != nil {
 			return err
@@ -273,12 +284,14 @@ func (s *Service) UpdateGuardian(ctx context.Context, p *auth.Principal, id uuid
 		if in.Address != nil {
 			f.Address = in.Address
 		}
-		if in.CustomFields != nil {
-			f.CustomFields = in.CustomFields
-		}
 		d, err := draftFrom(f)
 		if err != nil {
 			return err
+		}
+		if in.CustomFields != nil {
+			if d.custom, err = customValues(ctx, q, p.TenantID, "guardian", before.CustomFields, in.CustomFields); err != nil {
+				return err
+			}
 		}
 		if d.email != nil && !strings.Contains(*d.email, "@") {
 			return fieldErr("email", "email", "Enter a valid email address.")

@@ -1823,7 +1823,7 @@ const rcStaffDirectory = `-- name: RcStaffDirectory :many
 
 SELECT e.employee_code AS code, e.full_name AS staff, COALESCE(d.name, '') AS department, COALESCE(g.name, '') AS designation,
        e.employment_type, e.is_teaching AS teaching, COALESCE(e.gender, '') AS gender, COALESCE(e.phone, '') AS phone,
-       COALESCE(e.email::text, '') AS email, e.joining_date AS joined, e.status
+       COALESCE(e.email::text, '') AS email, e.joining_date AS joined, e.status, e.custom_fields
 FROM employees e
 LEFT JOIN departments d ON d.id = e.department_id
 LEFT JOIN designations g ON g.id = e.designation_id
@@ -1857,6 +1857,7 @@ type RcStaffDirectoryRow struct {
 	Email          interface{} `json:"email"`
 	Joined         pgtype.Date `json:"joined"`
 	Status         string      `json:"status"`
+	CustomFields   []byte      `json:"custom_fields"`
 }
 
 // ── Staff ─────────────────────────────────────────────────────────────────────
@@ -1888,6 +1889,7 @@ func (q *Queries) RcStaffDirectory(ctx context.Context, arg RcStaffDirectoryPara
 			&i.Email,
 			&i.Joined,
 			&i.Status,
+			&i.CustomFields,
 		); err != nil {
 			return nil, err
 		}
@@ -2086,7 +2088,7 @@ const rcStudentRegister = `-- name: RcStudentRegister :many
 
 SELECT s.admission_no, s.full_name AS student, c.name AS class, sec.name AS section, COALESCE(e.roll_no, '') AS roll_no,
        s.gender, s.dob, COALESCE(g.full_name, '') AS guardian, COALESCE(g.phone, '') AS phone,
-       s.admission_date AS admitted_on, e.status
+       s.admission_date AS admitted_on, e.status, s.custom_fields
 FROM enrollments e
 JOIN students s ON s.id = e.student_id AND s.deleted_at IS NULL
 JOIN classes c ON c.id = e.class_id
@@ -2115,17 +2117,18 @@ type RcStudentRegisterParams struct {
 }
 
 type RcStudentRegisterRow struct {
-	AdmissionNo string      `json:"admission_no"`
-	Student     string      `json:"student"`
-	Class       string      `json:"class"`
-	Section     string      `json:"section"`
-	RollNo      string      `json:"roll_no"`
-	Gender      string      `json:"gender"`
-	Dob         pgtype.Date `json:"dob"`
-	Guardian    string      `json:"guardian"`
-	Phone       string      `json:"phone"`
-	AdmittedOn  pgtype.Date `json:"admitted_on"`
-	Status      string      `json:"status"`
+	AdmissionNo  string      `json:"admission_no"`
+	Student      string      `json:"student"`
+	Class        string      `json:"class"`
+	Section      string      `json:"section"`
+	RollNo       string      `json:"roll_no"`
+	Gender       string      `json:"gender"`
+	Dob          pgtype.Date `json:"dob"`
+	Guardian     string      `json:"guardian"`
+	Phone        string      `json:"phone"`
+	AdmittedOn   pgtype.Date `json:"admitted_on"`
+	Status       string      `json:"status"`
+	CustomFields []byte      `json:"custom_fields"`
 }
 
 // ── Students ──────────────────────────────────────────────────────────────────
@@ -2158,6 +2161,7 @@ func (q *Queries) RcStudentRegister(ctx context.Context, arg RcStudentRegisterPa
 			&i.Phone,
 			&i.AdmittedOn,
 			&i.Status,
+			&i.CustomFields,
 		); err != nil {
 			return nil, err
 		}

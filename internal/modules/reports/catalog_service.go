@@ -3,11 +3,13 @@ package reports
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +20,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
+	"github.com/haroon218/school-management-system-backend/internal/core/customfields"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
 )
@@ -334,6 +337,9 @@ func (s *Service) Describe(ctx context.Context, p *auth.Principal, id string, qu
 	}
 	err = database.WithTenantTx(ctx, s.db, p.TenantID, func(ctx context.Context, tx pgx.Tx) error {
 		q := sqlc.New(tx)
+		if out.Columns, err = customColumns(ctx, q, p, d); err != nil {
+			return err
+		}
 		in, err := s.prepare(ctx, q, p, d, ctxQuery)
 		if err != nil {
 			// Required filters without defaults are expected to be missing here; anything else is real.
@@ -467,7 +473,12 @@ func (s *Service) Run(ctx context.Context, p *auth.Principal, id string, query u
 		if err != nil {
 			return err
 		}
-		res = Result{ReportID: d.ID, Title: d.Title, Columns: d.Columns, Values: in.v.echo(), Currency: in.currency,
+		cols, err := customColumns(ctx, q, p, d)
+		if err != nil {
+			return err
+		}
+		flattenCustom(rows, cols[len(d.Columns):], d.Custom != "")
+		res = Result{ReportID: d.ID, Title: d.Title, Columns: cols, Values: in.v.echo(), Currency: in.currency,
 			Timezone: in.tz, GeneratedAt: s.clock.Now()}
 		if in.year != nil {
 			res.Year = &YearRef{in.year.ID, in.year.Name}
@@ -480,10 +491,70 @@ func (s *Service) Run(ctx context.Context, p *auth.Principal, id string, query u
 			rows, res.Truncated = rows[:limit], true
 		}
 		res.Rows, res.RowCount = rows, len(rows)
-		res.Totals = totals(d.Columns, rows)
+		res.Totals = totals(cols, rows)
 		return nil
 	})
 	return res, err
+}
+
+// customPrefix keys the custom-field columns of a report (cf_<field key>).
+const customPrefix = "cf_"
+
+// customColumns is the definition's columns plus its entity's active custom fields; fields not marked
+// "show in list" are hidden (exported, and the user can show them).
+func customColumns(ctx context.Context, q *sqlc.Queries, p *auth.Principal, d *Definition) ([]Column, error) {
+	if d.Custom == "" {
+		return d.Columns, nil
+	}
+	defs, err := customfields.Load(ctx, q, p.TenantID, d.Custom)
+	if err != nil {
+		return nil, err
+	}
+	cols := slices.Clone(d.Columns)
+	for _, f := range defs {
+		if !f.Active {
+			continue
+		}
+		t := CText
+		switch f.Type {
+		case customfields.Number:
+			t = CNumber
+		case customfields.Date:
+			t = CDate
+		case customfields.Boolean:
+			t = CBool
+		}
+		cols = append(cols, Column{Key: customPrefix + f.Key, Label: f.Label, Type: t, Hidden: !f.InList})
+	}
+	return cols, nil
+}
+
+// flattenCustom moves each row's custom_fields object into its cf_<key> columns.
+func flattenCustom(rows []map[string]any, cols []Column, has bool) {
+	if !has {
+		return
+	}
+	for _, r := range rows {
+		// jsonb arrives as []byte, which the row encoding turned into base64.
+		var m map[string]any
+		if enc, ok := r["custom_fields"].(string); ok {
+			if b, err := base64.StdEncoding.DecodeString(enc); err == nil {
+				dec := json.NewDecoder(bytes.NewReader(b))
+				dec.UseNumber()
+				_ = dec.Decode(&m)
+			}
+		}
+		delete(r, "custom_fields")
+		for _, c := range cols {
+			v := m[strings.TrimPrefix(c.Key, customPrefix)]
+			switch v.(type) {
+			case nil, json.Number, bool, string:
+			default:
+				v = customfields.TextOf(customfields.Def{}, v)
+			}
+			r[c.Key] = v
+		}
+	}
 }
 
 // toRows turns sqlc row structs into maps keyed by their JSON (column) names, keeping numbers exact.

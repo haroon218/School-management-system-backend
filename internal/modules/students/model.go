@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
+	"github.com/haroon218/school-management-system-backend/internal/core/customfields"
+	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
 )
 
 // Numbers issues admission numbers (School Setup's sequences, wired in internal/app).
@@ -83,6 +85,22 @@ func object(field string, raw json.RawMessage, def string) ([]byte, error) {
 		return nil, fieldErr(field, "object", field+" must be an object.")
 	}
 	return raw, nil
+}
+
+// customValues validates a request's custom_fields against the school's definitions for the entity (D093) and
+// merges them onto the stored values. "Required" is enforced when creating with a custom_fields object (forms);
+// imports and clients that send none are not blocked by fields added later.
+func customValues(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, entity string, current []byte, patch json.RawMessage) ([]byte, error) {
+	defs, err := customfields.Load(ctx, q, tenantID, entity)
+	if err != nil {
+		return nil, err
+	}
+	creating := current == nil && len(patch) > 0
+	out, errs := customfields.Apply(defs, current, patch, creating)
+	if len(errs) > 0 {
+		return nil, apperr.Validation(errs)
+	}
+	return out, nil
 }
 
 // escapeLike escapes LIKE wildcards in user search input.

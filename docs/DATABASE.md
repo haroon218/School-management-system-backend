@@ -95,7 +95,7 @@ Notation: `col type [constraints]`. `?` means nullable. `→ table` means a fore
 
 **files** — `owner_type text`, `owner_id uuid?`, `bucket_key text`, `file_name text`, `mime text`, `size_bytes bigint`, `checksum text`, `uploaded_by uuid`, `deleted_at?`
 
-**custom_field_defs** — `entity text` (student|employee|guardian), `key text`, `label text`, `type text`, `options jsonb?`, `required bool`, `sort int`. Values are stored in the entity's `custom_fields jsonb`
+**custom_field_defs** (D093) — `entity text` (student|guardian|employee), `key text` (unique per school+entity, `^[a-z][a-z0-9_]{1,39}$`), `label text`, `type text` (text|textarea|number|date|select|multiselect|boolean|phone|email), `options jsonb` (array), `required bool`, `help text`, `in_list bool`, `sort_order int`, `is_active bool`, `created_by`/`updated_by`. Values are stored in the entity's `custom_fields jsonb`, keyed by `key`.
 
 ---
 

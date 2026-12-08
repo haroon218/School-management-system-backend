@@ -2,8 +2,10 @@ package students
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -12,6 +14,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
+	"github.com/haroon218/school-management-system-backend/internal/core/customfields"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
 )
 
@@ -85,7 +88,20 @@ func (h *handler) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := auth.MustPrincipal(r.Context())
-	httpx.ExportCSV(w, r, httpx.ExportName("students"), studentColumns,
+	extra, err := h.svc.ListColumns(r.Context(), p)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	cols := slices.Clone(studentColumns)
+	for _, d := range extra {
+		cols = append(cols, httpx.Column[StudentSummary]{Header: d.Label, Value: func(s StudentSummary) string {
+			var m map[string]any
+			_ = json.Unmarshal(s.CustomFields, &m)
+			return customfields.TextOf(d, m[d.Key])
+		}})
+	}
+	httpx.ExportCSV(w, r, httpx.ExportName("students"), cols,
 		func(ctx context.Context, page httpx.PageParams) ([]StudentSummary, httpx.ListMeta, error) {
 			return h.svc.ListStudents(ctx, p, f, page)
 		})
@@ -121,6 +137,14 @@ func studentFilter(r *http.Request) (StudentFilter, error) {
 	f := StudentFilter{Q: q.Get("q"), Status: q.Get("status")}
 	if f.Status != "" && !slices.Contains(studentStatuses, f.Status) {
 		return f, apperr.BadRequest("invalid_status", "status must be one of active, alumni, left, transferred, suspended.")
+	}
+	for k, v := range q {
+		if key, ok := strings.CutPrefix(k, "cf."); ok && len(v) > 0 && strings.TrimSpace(v[0]) != "" {
+			if f.Custom == nil {
+				f.Custom = map[string]string{}
+			}
+			f.Custom[key] = strings.TrimSpace(v[0])
+		}
 	}
 	var err error
 	for key, dst := range map[string]**uuid.UUID{

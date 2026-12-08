@@ -271,6 +271,18 @@ type Querier interface {
 	BillableEnrollments(ctx context.Context, arg BillableEnrollmentsParams) ([]BillableEnrollmentsRow, error)
 	// Fee heads already billed to a student (in a year, or ever when the year is NULL) on live invoices.
 	BilledHeads(ctx context.Context, arg BilledHeadsParams) ([]uuid.UUID, error)
+	CfCount(ctx context.Context, arg CfCountParams) (CfCountRow, error)
+	CfCreate(ctx context.Context, arg CfCreateParams) (CustomFieldDef, error)
+	// Every definition of one entity (active or not), for validating and showing values.
+	CfDefs(ctx context.Context, arg CfDefsParams) ([]CfDefsRow, error)
+	CfDelete(ctx context.Context, arg CfDeleteParams) error
+	CfGet(ctx context.Context, arg CfGetParams) (CustomFieldDef, error)
+	// How many records hold a value for the field (any entity table).
+	CfInUse(ctx context.Context, arg CfInUseParams) (int32, error)
+	// Custom field definitions (6.1, D093).
+	CfList(ctx context.Context, arg CfListParams) ([]CustomFieldDef, error)
+	CfSetOrder(ctx context.Context, arg CfSetOrderParams) error
+	CfUpdate(ctx context.Context, arg CfUpdateParams) (CustomFieldDef, error)
 	ClassSubjectExists(ctx context.Context, arg ClassSubjectExistsParams) (bool, error)
 	ClearDefaultInstallmentPlan(ctx context.Context, arg ClearDefaultInstallmentPlanParams) error
 	ClearPrimaryContact(ctx context.Context, arg ClearPrimaryContactParams) error

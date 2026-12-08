@@ -115,7 +115,9 @@ type Definition struct {
 	Params  []Param  `json:"params"`
 	Columns []Column `json:"columns"`
 	Chart   *Chart   `json:"chart,omitempty"`
-	run     runner
+	// Custom adds the school's custom fields of this entity as columns (D093); the query returns custom_fields.
+	Custom string `json:"-"`
+	run    runner
 }
 
 // allowed reports whether p may run d.

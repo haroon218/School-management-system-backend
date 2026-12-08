@@ -14,6 +14,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
+	"github.com/haroon218/school-management-system-backend/internal/core/customfields"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
@@ -254,6 +255,11 @@ func (s *Service) CreateEmployee(ctx context.Context, p *auth.Principal, in empl
 		if err := checkRefs(ctx, q, p, &d); err != nil {
 			return err
 		}
+		custom, err := customValues(ctx, q, p.TenantID, nil, in.CustomFields)
+		if err != nil {
+			return err
+		}
+		d.custom = custom
 		code := ""
 		if in.EmployeeCode != nil && strings.TrimSpace(*in.EmployeeCode) != "" {
 			code = strings.ToUpper(strings.TrimSpace(*in.EmployeeCode))
@@ -273,7 +279,6 @@ func (s *Service) CreateEmployee(ctx context.Context, p *auth.Principal, in empl
 		}); err != nil {
 			return uniqueErr(err)
 		}
-		var err error
 		if out, err = load(ctx, q, p, id); err != nil {
 			return err
 		}
@@ -336,6 +341,11 @@ func (s *Service) UpdateEmployee(ctx context.Context, p *auth.Principal, id uuid
 		}
 		if in.DesignationID != nil && in.IsTeaching == nil {
 			d.isTeaching = nil // re-derive from the new designation
+		}
+		if in.CustomFields != nil {
+			if d.custom, err = customValues(ctx, q, p.TenantID, before.CustomFields, in.CustomFields); err != nil {
+				return err
+			}
 		}
 		if err := validateDraft(&d, s.clock.Now()); err != nil {
 			return err
@@ -495,4 +505,18 @@ func (s *Service) SetStatus(ctx context.Context, p *auth.Principal, id uuid.UUID
 		}, m)
 	})
 	return out, err
+}
+
+// customValues validates custom_fields against the school's staff field definitions (D093). "Required" applies
+// when creating with a custom_fields object; old records aren't blocked by fields added later.
+func customValues(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, current []byte, patch json.RawMessage) ([]byte, error) {
+	defs, err := customfields.Load(ctx, q, tenantID, "employee")
+	if err != nil {
+		return nil, err
+	}
+	out, errs := customfields.Apply(defs, current, patch, current == nil && len(patch) > 0)
+	if len(errs) > 0 {
+		return nil, apperr.Validation(errs)
+	}
+	return out, nil
 }

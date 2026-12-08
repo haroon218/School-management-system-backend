@@ -132,6 +132,8 @@ type StudentSummary struct {
 	PhotoFileID *uuid.UUID     `json:"photo_file_id"`
 	Enrollment  *EnrollmentRef `json:"enrollment"`
 	CreatedAt   time.Time      `json:"created_at"`
+	// CustomFields: the school's extra fields (D093); lists show the ones marked "show in list".
+	CustomFields json.RawMessage `json:"custom_fields"`
 }
 
 // GuardianLink is a guardian as seen from a student.
