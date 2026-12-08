@@ -273,6 +273,58 @@ var catalog = []Definition{
 			return q.RcMeritList(ctx, sqlc.RcMeritListParams{TenantID: in.tenant, ExamID: in.v.uuid("exam_id"), ClassID: in.v.uuid("class_id"), Top: int32(in.v.num("top"))})
 		},
 	},
+	{
+		ID: "exams.grades", Category: catExams, Title: "Grade distribution",
+		Description: "How many students got each overall grade, per class, for one exam.",
+		Permissions: viewExams, Year: true,
+		Params: []Param{pExam, pClass},
+		Columns: []Column{{Key: "class", Label: "Class", Type: CText}, {Key: "grade", Label: "Grade", Type: CBadge},
+			{Key: "students", Label: "Students", Type: CNumber, Total: true}, {Key: "share", Label: "Share of class", Type: CPercent}},
+		Chart: &Chart{Type: "bar", X: "grade", Y: []string{"students"}},
+		run: func(ctx context.Context, q *sqlc.Queries, in runInput) (any, error) {
+			return q.RcGradeDistribution(ctx, sqlc.RcGradeDistributionParams{TenantID: in.tenant, ExamID: in.v.uuid("exam_id"), ClassID: in.v.uuid("class_id")})
+		},
+	},
+	{
+		ID: "exams.subject_toppers", Category: catExams, Title: "Subject toppers",
+		Description: "The best students in each subject and class for one exam; ties share a position.",
+		Permissions: viewExams, Year: true,
+		Params: []Param{pExam, pClass, {Key: "top", Label: "Top", Kind: PNumber, Default: "3", Required: true, Min: intp(1), Max: intp(20)}},
+		Columns: []Column{{Key: "class", Label: "Class", Type: CText}, {Key: "subject", Label: "Subject", Type: CText},
+			{Key: "position", Label: "Position", Type: CNumber}, {Key: "student", Label: "Student", Type: CText},
+			{Key: "admission_no", Label: "Adm. no", Type: CText, Hidden: true}, {Key: "section", Label: "Section", Type: CText},
+			{Key: "percentage", Label: "Percentage", Type: CPercent}, {Key: "grade", Label: "Grade", Type: CText}},
+		run: func(ctx context.Context, q *sqlc.Queries, in runInput) (any, error) {
+			return q.RcSubjectToppers(ctx, sqlc.RcSubjectToppersParams{TenantID: in.tenant, ExamID: in.v.uuid("exam_id"), ClassID: in.v.uuid("class_id"), Top: int32(in.v.num("top"))})
+		},
+	},
+	{
+		ID: "exams.teachers", Category: catExams, Title: "Results by teacher",
+		Description: "Average and pass rate of each teacher's classes and subjects for one exam (the section's subject teacher).",
+		Permissions: viewExams, Year: true,
+		Params: []Param{pExam, pClass},
+		Columns: []Column{{Key: "teacher", Label: "Teacher", Type: CText}, {Key: "class", Label: "Class", Type: CText},
+			{Key: "section", Label: "Section", Type: CText}, {Key: "subject", Label: "Subject", Type: CText},
+			{Key: "students", Label: "Students", Type: CNumber}, {Key: "average", Label: "Average", Type: CPercent},
+			{Key: "passed", Label: "Passed", Type: CNumber}, {Key: "pass_rate", Label: "Pass rate", Type: CPercent}},
+		run: func(ctx context.Context, q *sqlc.Queries, in runInput) (any, error) {
+			return q.RcTeacherResults(ctx, sqlc.RcTeacherResultsParams{TenantID: in.tenant, ExamID: in.v.uuid("exam_id"), ClassID: in.v.uuid("class_id")})
+		},
+	},
+	{
+		ID: "exams.weak", Category: catExams, Title: "Students needing support",
+		Description: "Students who failed, got a compartment, or scored under a percentage in one exam, weakest first.",
+		Permissions: viewExams, Year: true,
+		Params: []Param{pExam, pClass, {Key: "below", Label: "Below %", Kind: PNumber, Default: "40", Required: true, Min: intp(1), Max: intp(100)}},
+		Columns: []Column{{Key: "student", Label: "Student", Type: CText}, {Key: "admission_no", Label: "Adm. no", Type: CText},
+			{Key: "class", Label: "Class", Type: CText}, {Key: "section", Label: "Section", Type: CText},
+			{Key: "percentage", Label: "Percentage", Type: CPercent}, {Key: "result", Label: "Result", Type: CBadge},
+			{Key: "failed_subjects", Label: "Failed subjects", Type: CText}, {Key: "attendance", Label: "Attendance", Type: CText}},
+		run: func(ctx context.Context, q *sqlc.Queries, in runInput) (any, error) {
+			return q.RcWeakStudents(ctx, sqlc.RcWeakStudentsParams{TenantID: in.tenant, ExamID: in.v.uuid("exam_id"), ClassID: in.v.uuid("class_id"),
+				Below: int32(in.v.num("below")), Lim: in.lim})
+		},
+	},
 
 	// ── Staff & payroll ──
 	{

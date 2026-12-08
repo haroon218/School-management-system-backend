@@ -3,6 +3,7 @@ package exams
 import (
 	"mime"
 	"net/http"
+	"strconv"
 
 	"github.com/google/uuid"
 
@@ -360,4 +361,31 @@ func (h *handler) myReportCardPDF(w http.ResponseWriter, r *http.Request) {
 	}
 	b, name, err := h.svc.MyReportCardPDF(r.Context(), auth.MustPrincipal(r.Context()), id)
 	sendPDF(w, r, b, name, err)
+}
+
+// analysis: GET /exams/{id}/analysis?class_id&section_id&compare_exam_id&weak_below (E6).
+func (h *handler) analysis(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	in := AnalysisInput{}
+	if in.ClassID, in.SectionID, err = classSection(r); err == nil {
+		in.CompareID, err = optUUID(r, "compare_exam_id")
+	}
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	if v := r.URL.Query().Get("weak_below"); v != "" {
+		n, convErr := strconv.Atoi(v)
+		if convErr != nil || n < 1 || n > 100 {
+			httpx.Error(w, r, apperr.Validation([]apperr.FieldError{fe("weak_below", "range", "Use a whole percentage from 1 to 100.")}))
+			return
+		}
+		in.WeakBelow = Score(n * 100)
+	}
+	out, err := h.svc.ExamAnalysis(r.Context(), auth.MustPrincipal(r.Context()), id, in)
+	reply(w, r, http.StatusOK, out, err)
 }

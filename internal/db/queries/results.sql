@@ -249,3 +249,21 @@ ORDER BY r.published_at DESC;
 SELECT en.student_id, (r.published_at IS NOT NULL)::bool AS published
 FROM results r JOIN enrollments en ON en.id = r.enrollment_id
 WHERE r.tenant_id = @tenant_id AND r.id = @id;
+
+-- ── Result analysis (E6) ─────────────────────────────────────────────────
+
+-- name: AnTeachers :many
+-- The teacher of each section × subject (primary first), for teacher-wise results.
+SELECT DISTINCT ON (ta.section_id, ta.subject_id) ta.section_id, ta.subject_id, e.id AS employee_id, e.full_name
+FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+WHERE ta.tenant_id = @tenant_id AND ta.section_id = ANY(@section_ids::uuid[])
+ORDER BY ta.section_id, ta.subject_id, (ta.role = 'primary') DESC, e.full_name;
+
+-- name: AnCompareOptions :many
+-- Exams of the same branch (any year) with results, newest first, to compare against.
+SELECT x.id, x.name, y.name AS year_name, x.start_date
+FROM exams x JOIN academic_years y ON y.id = x.academic_year_id
+WHERE x.tenant_id = @tenant_id AND x.branch_id = @branch_id AND x.id <> @exam_id
+  AND x.status IN ('computed', 'published', 'locked')
+ORDER BY y.start_date DESC, x.start_date DESC NULLS LAST, x.created_at DESC
+LIMIT 40;

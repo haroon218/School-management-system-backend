@@ -357,6 +357,78 @@ SELECT * FROM (
 WHERE position <= @top::int
 ORDER BY class_sort, class, position, student;
 
+-- name: RcGradeDistribution :many
+-- Students per overall grade and class for one exam (E6).
+SELECT c.name AS class, COALESCE(r.grade, '')::text AS grade, count(*)::int AS students,
+       round(100.0 * count(*) / NULLIF(sum(count(*)) OVER (PARTITION BY r.class_id), 0), 1)::float8 AS share
+FROM results r
+JOIN classes c ON c.id = r.class_id
+WHERE r.tenant_id = @tenant_id AND r.exam_id = @exam_id AND r.result <> 'withheld' AND r.grade IS NOT NULL
+  AND (sqlc.narg(class_id)::uuid IS NULL OR r.class_id = sqlc.narg(class_id)::uuid)
+GROUP BY r.class_id, c.name, c.sort, r.grade
+ORDER BY c.sort, c.name, min(r.percentage) DESC;
+
+-- name: RcSubjectToppers :many
+-- The best students in each subject and class for one exam (ties share a position).
+SELECT * FROM (
+    SELECT rank() OVER (PARTITION BY r.class_id, rs.subject_id ORDER BY rs.percentage DESC)::int AS position,
+           c.name AS class, sub.name AS subject, s.full_name AS student, s.admission_no, COALESCE(sec.name, '')::text AS section,
+           round(rs.percentage, 1)::float8 AS percentage, COALESCE(rs.grade, '')::text AS grade, c.sort AS class_sort
+    FROM result_subjects rs
+    JOIN results r ON r.id = rs.result_id
+    JOIN enrollments e ON e.id = r.enrollment_id
+    JOIN students s ON s.id = e.student_id
+    JOIN classes c ON c.id = r.class_id
+    JOIN subjects sub ON sub.id = rs.subject_id
+    LEFT JOIN sections sec ON sec.id = r.section_id
+    WHERE rs.tenant_id = @tenant_id AND r.exam_id = @exam_id AND rs.mode = 'marks' AND rs.status = 'sat'
+      AND rs.percentage IS NOT NULL AND r.result <> 'withheld'
+      AND (sqlc.narg(class_id)::uuid IS NULL OR r.class_id = sqlc.narg(class_id)::uuid)
+) ranked
+WHERE position <= @top::int
+ORDER BY class_sort, class, subject, position, student;
+
+-- name: RcTeacherResults :many
+-- Results per teacher, class, section and subject for one exam (the section's primary subject teacher).
+SELECT COALESCE(t.full_name, 'No teacher assigned')::text AS teacher, c.name AS class, COALESCE(sec.name, '')::text AS section,
+       sub.name AS subject, count(*)::int AS students,
+       COALESCE(round(avg(rs.percentage), 1), 0)::float8 AS average,
+       count(*) FILTER (WHERE rs.is_pass)::int AS passed,
+       COALESCE(round(100.0 * count(*) FILTER (WHERE rs.is_pass) / NULLIF(count(*), 0), 1), 0)::float8 AS pass_rate
+FROM result_subjects rs
+JOIN results r ON r.id = rs.result_id
+JOIN classes c ON c.id = r.class_id
+JOIN subjects sub ON sub.id = rs.subject_id
+LEFT JOIN sections sec ON sec.id = r.section_id
+LEFT JOIN LATERAL (
+    SELECT e.full_name FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+    WHERE ta.section_id = r.section_id AND ta.subject_id = rs.subject_id
+    ORDER BY (ta.role = 'primary') DESC, e.full_name LIMIT 1
+) t ON true
+WHERE rs.tenant_id = @tenant_id AND r.exam_id = @exam_id AND rs.mode = 'marks' AND rs.status IN ('sat', 'absent')
+  AND rs.percentage IS NOT NULL AND r.result <> 'withheld'
+  AND (sqlc.narg(class_id)::uuid IS NULL OR r.class_id = sqlc.narg(class_id)::uuid)
+GROUP BY t.full_name, c.name, c.sort, sec.name, sub.name
+ORDER BY t.full_name IS NULL, t.full_name, c.sort, c.name, sec.name, sub.name;
+
+-- name: RcWeakStudents :many
+-- Students who failed or scored under a percentage in one exam, weakest first, with the subjects they failed.
+SELECT s.full_name AS student, s.admission_no, c.name AS class, COALESCE(sec.name, '')::text AS section,
+       round(r.percentage, 1)::float8 AS percentage, r.result,
+       COALESCE((SELECT string_agg(sub.name, ', ' ORDER BY sub.name) FROM result_subjects rs JOIN subjects sub ON sub.id = rs.subject_id
+                 WHERE rs.result_id = r.id AND NOT rs.is_pass AND rs.status <> 'exempt'), '')::text AS failed_subjects,
+       COALESCE(round(r.attendance_percent, 1)::text || '%', '—')::text AS attendance
+FROM results r
+JOIN enrollments e ON e.id = r.enrollment_id
+JOIN students s ON s.id = e.student_id
+JOIN classes c ON c.id = r.class_id
+LEFT JOIN sections sec ON sec.id = r.section_id
+WHERE r.tenant_id = @tenant_id AND r.exam_id = @exam_id AND r.result <> 'withheld'
+  AND (r.result <> 'pass' OR r.percentage < @below::int)
+  AND (sqlc.narg(class_id)::uuid IS NULL OR r.class_id = sqlc.narg(class_id)::uuid)
+ORDER BY r.percentage, s.full_name
+LIMIT @lim;
+
 -- ── Staff ─────────────────────────────────────────────────────────────────────
 
 -- name: RcStaffDirectory :many

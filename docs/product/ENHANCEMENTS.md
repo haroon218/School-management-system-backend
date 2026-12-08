@@ -14,7 +14,7 @@ first: exams, payroll, HR).
 
 ## Resume here (read first after "continue")
 
-- **Current item:** E6 Result analysis. **Step:** backend (E5 done: D098, migration 00070).
+- **Current item:** E6 Result analysis. **Step:** frontend (backend done: D099, `GET /exams/{id}/analysis`, catalog reports exams.grades/subject_toppers/teachers/weak).
 - Steps for every item: backend (migration → queries → service → routes → unit/integration tests → OpenAPI) →
   frontend (models → api + demo → screens → specs) → local E2E (`scratchpad/e2e`) → DECISIONS entry → status here →
   PROGRESS in both repos → commit + push both → check Render deploy and the live page.

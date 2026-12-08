@@ -3750,6 +3750,18 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ExamDetail" } } } } } }
+  /api/v1/exams/{id}/analysis:
+    get:
+      tags: [exams]
+      summary: "Result analysis (D099): overview (students, passed, failed, compartment, withheld, pass_rate, average, highest, lowest, median), grades (best first, fail flagged), 10-point percentage buckets, sections, subjects (absent, pass rate, average, range, grade counts, top 3 with shared ranks), teachers (the section's subject teacher, with class × section × subject lines; unassigned last), top 10 toppers, weak students (failed, compartment or under weak_below, weakest first, 200 max, weak_total), compare_options (exams of the branch with results, any year) and compare {current, previous, subjects with both averages and pass rates, matched (same student), improved, declined, risers, fallers}. 404 when compare_exam_id isn't an option (exams.results.view)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: class_id, in: query, schema: { type: string, format: uuid } }
+        - { name: section_id, in: query, schema: { type: string, format: uuid } }
+        - { name: compare_exam_id, in: query, schema: { type: string, format: uuid } }
+        - { name: weak_below, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 40 } }
+      responses:
+        "200": { description: The analysis }
   /api/v1/exams/{id}/results:
     get:
       tags: [exams]

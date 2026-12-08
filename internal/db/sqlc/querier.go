@@ -169,6 +169,11 @@ type Querier interface {
 	AggList(ctx context.Context, arg AggListParams) ([]AggListRow, error)
 	AggSetState(ctx context.Context, arg AggSetStateParams) error
 	AggUpdate(ctx context.Context, arg AggUpdateParams) error
+	// Exams of the same branch (any year) with results, newest first, to compare against.
+	AnCompareOptions(ctx context.Context, arg AnCompareOptionsParams) ([]AnCompareOptionsRow, error)
+	// ── Result analysis (E6) ─────────────────────────────────────────────────
+	// The teacher of each section × subject (primary first), for teacher-wise results.
+	AnTeachers(ctx context.Context, arg AnTeachersParams) ([]AnTeachersRow, error)
 	ArchivePlatformAnnouncement(ctx context.Context, arg ArchivePlatformAnnouncementParams) (int64, error)
 	ArchiveStudent(ctx context.Context, arg ArchiveStudentParams) error
 	AsCategories(ctx context.Context, tenantID uuid.UUID) ([]string, error)
@@ -1379,6 +1384,8 @@ type Querier interface {
 	RcExamSummary(ctx context.Context, arg RcExamSummaryParams) ([]RcExamSummaryRow, error)
 	RcFeeHeads(ctx context.Context, arg RcFeeHeadsParams) ([]RcFeeHeadsRow, error)
 	RcGet(ctx context.Context, arg RcGetParams) (RcGetRow, error)
+	// Students per overall grade and class for one exam (E6).
+	RcGradeDistribution(ctx context.Context, arg RcGradeDistributionParams) ([]RcGradeDistributionRow, error)
 	// School, branch and year for a report card header.
 	RcHeader(ctx context.Context, arg RcHeaderParams) (RcHeaderRow, error)
 	RcHostelOccupancy(ctx context.Context, arg RcHostelOccupancyParams) ([]RcHostelOccupancyRow, error)
@@ -1435,12 +1442,18 @@ type Querier interface {
 	// Student details for report cards.
 	RcStudents(ctx context.Context, arg RcStudentsParams) ([]RcStudentsRow, error)
 	RcSubjectPerformance(ctx context.Context, arg RcSubjectPerformanceParams) ([]RcSubjectPerformanceRow, error)
+	// The best students in each subject and class for one exam (ties share a position).
+	RcSubjectToppers(ctx context.Context, arg RcSubjectToppersParams) ([]RcSubjectToppersRow, error)
+	// Results per teacher, class, section and subject for one exam (the section's primary subject teacher).
+	RcTeacherResults(ctx context.Context, arg RcTeacherResultsParams) ([]RcTeacherResultsRow, error)
 	RcTermOf(ctx context.Context, arg RcTermOfParams) (RcTermOfRow, error)
 	RcUnclear(ctx context.Context, arg RcUnclearParams) error
 	// Lines dated after a (moved) statement date drop out of the reconciliation.
 	RcUnclearAfter(ctx context.Context, arg RcUnclearAfterParams) error
 	RcUpdate(ctx context.Context, arg RcUpdateParams) error
 	RcViewOwner(ctx context.Context, arg RcViewOwnerParams) (uuid.UUID, error)
+	// Students who failed or scored under a percentage in one exam, weakest first, with the subjects they failed.
+	RcWeakStudents(ctx context.Context, arg RcWeakStudentsParams) ([]RcWeakStudentsRow, error)
 	// Report catalog (D092). Every query is read-only and tenant-scoped; branch_ids NULL means every branch the
 	// caller may see (the service resolves it). Money is minor units, percentages are rounded to one decimal.
 	// ── Parameter checks and options ──────────────────────────────────────────────

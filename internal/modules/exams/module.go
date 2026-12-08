@@ -118,6 +118,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(manage).Post("/{id}/admit-cards/hold", m.h.releaseAdmit(false))
 		r.With(approve).Post("/{id}/approve-all", m.h.approveAll)
 		r.With(results).Get("/{id}/results", m.h.examResults)
+		r.With(results).Get("/{id}/analysis", m.h.analysis)
 		r.With(results).Get("/{id}/report-cards.pdf", m.h.sectionCardsPDF(true))
 		r.With(manageResults).Post("/{id}/results/compute", m.h.computeExam)
 		for _, a := range []string{"publish", "unpublish", "lock", "reopen"} {

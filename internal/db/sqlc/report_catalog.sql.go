@@ -787,6 +787,56 @@ func (q *Queries) RcFeeHeads(ctx context.Context, arg RcFeeHeadsParams) ([]RcFee
 	return items, nil
 }
 
+const rcGradeDistribution = `-- name: RcGradeDistribution :many
+SELECT c.name AS class, COALESCE(r.grade, '')::text AS grade, count(*)::int AS students,
+       round(100.0 * count(*) / NULLIF(sum(count(*)) OVER (PARTITION BY r.class_id), 0), 1)::float8 AS share
+FROM results r
+JOIN classes c ON c.id = r.class_id
+WHERE r.tenant_id = $1 AND r.exam_id = $2 AND r.result <> 'withheld' AND r.grade IS NOT NULL
+  AND ($3::uuid IS NULL OR r.class_id = $3::uuid)
+GROUP BY r.class_id, c.name, c.sort, r.grade
+ORDER BY c.sort, c.name, min(r.percentage) DESC
+`
+
+type RcGradeDistributionParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	ExamID   *uuid.UUID `json:"exam_id"`
+	ClassID  *uuid.UUID `json:"class_id"`
+}
+
+type RcGradeDistributionRow struct {
+	Class    string  `json:"class"`
+	Grade    string  `json:"grade"`
+	Students int32   `json:"students"`
+	Share    float64 `json:"share"`
+}
+
+// Students per overall grade and class for one exam (E6).
+func (q *Queries) RcGradeDistribution(ctx context.Context, arg RcGradeDistributionParams) ([]RcGradeDistributionRow, error) {
+	rows, err := q.db.Query(ctx, rcGradeDistribution, arg.TenantID, arg.ExamID, arg.ClassID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RcGradeDistributionRow{}
+	for rows.Next() {
+		var i RcGradeDistributionRow
+		if err := rows.Scan(
+			&i.Class,
+			&i.Grade,
+			&i.Students,
+			&i.Share,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rcHostelOccupancy = `-- name: RcHostelOccupancy :many
 SELECT h.name AS hostel, h.type, count(DISTINCT rm.id)::int AS rooms,
        COALESCE(sum(rm.capacity), 0)::int AS beds,
@@ -2239,6 +2289,151 @@ func (q *Queries) RcSubjectPerformance(ctx context.Context, arg RcSubjectPerform
 	return items, nil
 }
 
+const rcSubjectToppers = `-- name: RcSubjectToppers :many
+SELECT position, class, subject, student, admission_no, section, percentage, grade, class_sort FROM (
+    SELECT rank() OVER (PARTITION BY r.class_id, rs.subject_id ORDER BY rs.percentage DESC)::int AS position,
+           c.name AS class, sub.name AS subject, s.full_name AS student, s.admission_no, COALESCE(sec.name, '')::text AS section,
+           round(rs.percentage, 1)::float8 AS percentage, COALESCE(rs.grade, '')::text AS grade, c.sort AS class_sort
+    FROM result_subjects rs
+    JOIN results r ON r.id = rs.result_id
+    JOIN enrollments e ON e.id = r.enrollment_id
+    JOIN students s ON s.id = e.student_id
+    JOIN classes c ON c.id = r.class_id
+    JOIN subjects sub ON sub.id = rs.subject_id
+    LEFT JOIN sections sec ON sec.id = r.section_id
+    WHERE rs.tenant_id = $1 AND r.exam_id = $2 AND rs.mode = 'marks' AND rs.status = 'sat'
+      AND rs.percentage IS NOT NULL AND r.result <> 'withheld'
+      AND ($3::uuid IS NULL OR r.class_id = $3::uuid)
+) ranked
+WHERE position <= $4::int
+ORDER BY class_sort, class, subject, position, student
+`
+
+type RcSubjectToppersParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	ExamID   *uuid.UUID `json:"exam_id"`
+	ClassID  *uuid.UUID `json:"class_id"`
+	Top      int32      `json:"top"`
+}
+
+type RcSubjectToppersRow struct {
+	Position    int32   `json:"position"`
+	Class       string  `json:"class"`
+	Subject     string  `json:"subject"`
+	Student     string  `json:"student"`
+	AdmissionNo string  `json:"admission_no"`
+	Section     string  `json:"section"`
+	Percentage  float64 `json:"percentage"`
+	Grade       string  `json:"grade"`
+	ClassSort   int32   `json:"class_sort"`
+}
+
+// The best students in each subject and class for one exam (ties share a position).
+func (q *Queries) RcSubjectToppers(ctx context.Context, arg RcSubjectToppersParams) ([]RcSubjectToppersRow, error) {
+	rows, err := q.db.Query(ctx, rcSubjectToppers,
+		arg.TenantID,
+		arg.ExamID,
+		arg.ClassID,
+		arg.Top,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RcSubjectToppersRow{}
+	for rows.Next() {
+		var i RcSubjectToppersRow
+		if err := rows.Scan(
+			&i.Position,
+			&i.Class,
+			&i.Subject,
+			&i.Student,
+			&i.AdmissionNo,
+			&i.Section,
+			&i.Percentage,
+			&i.Grade,
+			&i.ClassSort,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const rcTeacherResults = `-- name: RcTeacherResults :many
+SELECT COALESCE(t.full_name, 'No teacher assigned')::text AS teacher, c.name AS class, COALESCE(sec.name, '')::text AS section,
+       sub.name AS subject, count(*)::int AS students,
+       COALESCE(round(avg(rs.percentage), 1), 0)::float8 AS average,
+       count(*) FILTER (WHERE rs.is_pass)::int AS passed,
+       COALESCE(round(100.0 * count(*) FILTER (WHERE rs.is_pass) / NULLIF(count(*), 0), 1), 0)::float8 AS pass_rate
+FROM result_subjects rs
+JOIN results r ON r.id = rs.result_id
+JOIN classes c ON c.id = r.class_id
+JOIN subjects sub ON sub.id = rs.subject_id
+LEFT JOIN sections sec ON sec.id = r.section_id
+LEFT JOIN LATERAL (
+    SELECT e.full_name FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+    WHERE ta.section_id = r.section_id AND ta.subject_id = rs.subject_id
+    ORDER BY (ta.role = 'primary') DESC, e.full_name LIMIT 1
+) t ON true
+WHERE rs.tenant_id = $1 AND r.exam_id = $2 AND rs.mode = 'marks' AND rs.status IN ('sat', 'absent')
+  AND rs.percentage IS NOT NULL AND r.result <> 'withheld'
+  AND ($3::uuid IS NULL OR r.class_id = $3::uuid)
+GROUP BY t.full_name, c.name, c.sort, sec.name, sub.name
+ORDER BY t.full_name IS NULL, t.full_name, c.sort, c.name, sec.name, sub.name
+`
+
+type RcTeacherResultsParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	ExamID   *uuid.UUID `json:"exam_id"`
+	ClassID  *uuid.UUID `json:"class_id"`
+}
+
+type RcTeacherResultsRow struct {
+	Teacher  string  `json:"teacher"`
+	Class    string  `json:"class"`
+	Section  string  `json:"section"`
+	Subject  string  `json:"subject"`
+	Students int32   `json:"students"`
+	Average  float64 `json:"average"`
+	Passed   int32   `json:"passed"`
+	PassRate float64 `json:"pass_rate"`
+}
+
+// Results per teacher, class, section and subject for one exam (the section's primary subject teacher).
+func (q *Queries) RcTeacherResults(ctx context.Context, arg RcTeacherResultsParams) ([]RcTeacherResultsRow, error) {
+	rows, err := q.db.Query(ctx, rcTeacherResults, arg.TenantID, arg.ExamID, arg.ClassID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RcTeacherResultsRow{}
+	for rows.Next() {
+		var i RcTeacherResultsRow
+		if err := rows.Scan(
+			&i.Teacher,
+			&i.Class,
+			&i.Section,
+			&i.Subject,
+			&i.Students,
+			&i.Average,
+			&i.Passed,
+			&i.PassRate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const rcViewOwner = `-- name: RcViewOwner :one
 SELECT user_id FROM report_views WHERE tenant_id = $1 AND id = $2
 `
@@ -2253,6 +2448,79 @@ func (q *Queries) RcViewOwner(ctx context.Context, arg RcViewOwnerParams) (uuid.
 	var user_id uuid.UUID
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const rcWeakStudents = `-- name: RcWeakStudents :many
+SELECT s.full_name AS student, s.admission_no, c.name AS class, COALESCE(sec.name, '')::text AS section,
+       round(r.percentage, 1)::float8 AS percentage, r.result,
+       COALESCE((SELECT string_agg(sub.name, ', ' ORDER BY sub.name) FROM result_subjects rs JOIN subjects sub ON sub.id = rs.subject_id
+                 WHERE rs.result_id = r.id AND NOT rs.is_pass AND rs.status <> 'exempt'), '')::text AS failed_subjects,
+       COALESCE(round(r.attendance_percent, 1)::text || '%', '—')::text AS attendance
+FROM results r
+JOIN enrollments e ON e.id = r.enrollment_id
+JOIN students s ON s.id = e.student_id
+JOIN classes c ON c.id = r.class_id
+LEFT JOIN sections sec ON sec.id = r.section_id
+WHERE r.tenant_id = $1 AND r.exam_id = $2 AND r.result <> 'withheld'
+  AND (r.result <> 'pass' OR r.percentage < $3::int)
+  AND ($4::uuid IS NULL OR r.class_id = $4::uuid)
+ORDER BY r.percentage, s.full_name
+LIMIT $5
+`
+
+type RcWeakStudentsParams struct {
+	TenantID uuid.UUID  `json:"tenant_id"`
+	ExamID   *uuid.UUID `json:"exam_id"`
+	Below    int32      `json:"below"`
+	ClassID  *uuid.UUID `json:"class_id"`
+	Lim      int32      `json:"lim"`
+}
+
+type RcWeakStudentsRow struct {
+	Student        string  `json:"student"`
+	AdmissionNo    string  `json:"admission_no"`
+	Class          string  `json:"class"`
+	Section        string  `json:"section"`
+	Percentage     float64 `json:"percentage"`
+	Result         string  `json:"result"`
+	FailedSubjects string  `json:"failed_subjects"`
+	Attendance     string  `json:"attendance"`
+}
+
+// Students who failed or scored under a percentage in one exam, weakest first, with the subjects they failed.
+func (q *Queries) RcWeakStudents(ctx context.Context, arg RcWeakStudentsParams) ([]RcWeakStudentsRow, error) {
+	rows, err := q.db.Query(ctx, rcWeakStudents,
+		arg.TenantID,
+		arg.ExamID,
+		arg.Below,
+		arg.ClassID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RcWeakStudentsRow{}
+	for rows.Next() {
+		var i RcWeakStudentsRow
+		if err := rows.Scan(
+			&i.Student,
+			&i.AdmissionNo,
+			&i.Class,
+			&i.Section,
+			&i.Percentage,
+			&i.Result,
+			&i.FailedSubjects,
+			&i.Attendance,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const rcYear = `-- name: RcYear :one

@@ -437,6 +437,101 @@ func (q *Queries) AggUpdate(ctx context.Context, arg AggUpdateParams) error {
 	return err
 }
 
+const anCompareOptions = `-- name: AnCompareOptions :many
+SELECT x.id, x.name, y.name AS year_name, x.start_date
+FROM exams x JOIN academic_years y ON y.id = x.academic_year_id
+WHERE x.tenant_id = $1 AND x.branch_id = $2 AND x.id <> $3
+  AND x.status IN ('computed', 'published', 'locked')
+ORDER BY y.start_date DESC, x.start_date DESC NULLS LAST, x.created_at DESC
+LIMIT 40
+`
+
+type AnCompareOptionsParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	BranchID uuid.UUID `json:"branch_id"`
+	ExamID   uuid.UUID `json:"exam_id"`
+}
+
+type AnCompareOptionsRow struct {
+	ID        uuid.UUID   `json:"id"`
+	Name      string      `json:"name"`
+	YearName  string      `json:"year_name"`
+	StartDate pgtype.Date `json:"start_date"`
+}
+
+// Exams of the same branch (any year) with results, newest first, to compare against.
+func (q *Queries) AnCompareOptions(ctx context.Context, arg AnCompareOptionsParams) ([]AnCompareOptionsRow, error) {
+	rows, err := q.db.Query(ctx, anCompareOptions, arg.TenantID, arg.BranchID, arg.ExamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AnCompareOptionsRow{}
+	for rows.Next() {
+		var i AnCompareOptionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.YearName,
+			&i.StartDate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const anTeachers = `-- name: AnTeachers :many
+
+SELECT DISTINCT ON (ta.section_id, ta.subject_id) ta.section_id, ta.subject_id, e.id AS employee_id, e.full_name
+FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+WHERE ta.tenant_id = $1 AND ta.section_id = ANY($2::uuid[])
+ORDER BY ta.section_id, ta.subject_id, (ta.role = 'primary') DESC, e.full_name
+`
+
+type AnTeachersParams struct {
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	SectionIds []uuid.UUID `json:"section_ids"`
+}
+
+type AnTeachersRow struct {
+	SectionID  uuid.UUID `json:"section_id"`
+	SubjectID  uuid.UUID `json:"subject_id"`
+	EmployeeID uuid.UUID `json:"employee_id"`
+	FullName   string    `json:"full_name"`
+}
+
+// ── Result analysis (E6) ─────────────────────────────────────────────────
+// The teacher of each section × subject (primary first), for teacher-wise results.
+func (q *Queries) AnTeachers(ctx context.Context, arg AnTeachersParams) ([]AnTeachersRow, error) {
+	rows, err := q.db.Query(ctx, anTeachers, arg.TenantID, arg.SectionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AnTeachersRow{}
+	for rows.Next() {
+		var i AnTeachersRow
+		if err := rows.Scan(
+			&i.SectionID,
+			&i.SubjectID,
+			&i.EmployeeID,
+			&i.FullName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const resAttendance = `-- name: ResAttendance :many
 SELECT r.student_id,
        sum(CASE WHEN r.status IN ('present', 'late') THEN 100 WHEN r.status = 'half_day' THEN 50 ELSE 0 END)::bigint AS present_x100,
