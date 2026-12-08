@@ -604,9 +604,13 @@ type ExamSummary struct {
 	MarksDueOn         *Date      `json:"marks_due_on"`
 	// DateSheetPublishedAt is when families were first told about the date sheet (E3).
 	DateSheetPublishedAt *time.Time `json:"date_sheet_published_at"`
-	Classes              int32      `json:"classes"`
-	Papers               int32      `json:"papers"`
-	UpdatedAt            time.Time  `json:"updated_at"`
+	// Kind is regular, supplementary or improvement; the latter two re-examine ParentExamID's students (E5).
+	Kind         string     `json:"kind"`
+	ParentExamID *uuid.UUID `json:"parent_exam_id"`
+	Candidates   int32      `json:"candidates"`
+	Classes      int32      `json:"classes"`
+	Papers       int32      `json:"papers"`
+	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
 // List returns a branch's exams for a year, optionally by status.
@@ -625,7 +629,8 @@ func (s *Service) List(ctx context.Context, p *auth.Principal, branchID, yearID 
 				EndDate: dateOf(r.EndDate), TermID: r.TermID, TermName: r.TermName, AssessmentTypeID: r.AssessmentTypeID,
 				AssessmentTypeName: r.AssessmentTypeName, AssessmentTypeCode: r.AssessmentTypeCode,
 				GradingScaleID: r.GradingScaleID, GradingScaleName: r.GradingScaleName, BlockDefaulters: r.BlockDefaulters,
-				MarksDueOn: dateOf(r.MarksDueOn), DateSheetPublishedAt: r.DateSheetPublishedAt, Classes: r.Classes, Papers: r.Papers, UpdatedAt: r.UpdatedAt})
+				MarksDueOn: dateOf(r.MarksDueOn), DateSheetPublishedAt: r.DateSheetPublishedAt, Classes: r.Classes, Papers: r.Papers, UpdatedAt: r.UpdatedAt,
+				Kind: r.Kind, ParentExamID: r.ParentExamID, Candidates: r.Candidates})
 		}
 		return nil
 	})
@@ -698,6 +703,9 @@ type ExamDetail struct {
 	Sheets         []SheetProgress `json:"sheets"`
 	Transitions    []string        `json:"transitions"`
 	Sessions       []Session       `json:"sessions"`
+	ParentName     string          `json:"parent_name"`
+	// Reexams are the supplementary and improvement exams of this exam (E5).
+	Reexams []ReexamLink `json:"reexams"`
 }
 
 func (s *Service) exam(ctx context.Context, q *sqlc.Queries, p *auth.Principal, id uuid.UUID) (sqlc.ExGetRow, error) {
@@ -754,10 +762,18 @@ func (s *Service) detail(ctx context.Context, q *sqlc.Queries, p *auth.Principal
 			EndDate: dateOf(x.EndDate), TermID: x.TermID, TermName: x.TermName, AssessmentTypeID: x.AssessmentTypeID,
 			AssessmentTypeName: x.AssessmentTypeName, AssessmentTypeCode: x.AssessmentTypeCode,
 			GradingScaleID: x.GradingScaleID, GradingScaleName: x.GradingScaleName, BlockDefaulters: x.BlockDefaulters,
-			MarksDueOn: dateOf(x.MarksDueOn), DateSheetPublishedAt: x.DateSheetPublishedAt, UpdatedAt: x.UpdatedAt},
-		Sessions: parseSessions(x.Sessions),
+			MarksDueOn: dateOf(x.MarksDueOn), DateSheetPublishedAt: x.DateSheetPublishedAt, UpdatedAt: x.UpdatedAt,
+			Kind: x.Kind, ParentExamID: x.ParentExamID},
+		Sessions: parseSessions(x.Sessions), ParentName: x.ParentName,
 		BranchID: x.BranchID, AcademicYearID: x.AcademicYearID, YearName: x.YearName, YearClosed: x.YearStatus == "closed",
-		ClassList: []IDName{}, PaperList: []Paper{}, Transitions: []string{},
+		ClassList: []IDName{}, PaperList: []Paper{}, Transitions: []string{}, Reexams: []ReexamLink{},
+	}
+	kids, err := q.ExChildExams(ctx, sqlc.ExChildExamsParams{TenantID: p.TenantID, ExamID: &x.ID})
+	if err != nil {
+		return d, err
+	}
+	for _, k := range kids {
+		d.Reexams = append(d.Reexams, ReexamLink{ID: k.ID, Name: k.Name, Kind: k.Kind, Status: k.Status})
 	}
 	if !d.YearClosed {
 		d.Transitions = append(d.Transitions, transitions[x.Status]...)
@@ -831,6 +847,9 @@ type ExamInput struct {
 	ClassIDs         []uuid.UUID
 	// WithPapers (create only) adds a paper for every subject of every class, with the class's default marks.
 	WithPapers bool
+	// Kind (create only): regular, or a supplementary/improvement exam of ParentExamID (E5).
+	Kind         string
+	ParentExamID *uuid.UUID
 }
 
 func (s *Service) checkExamInput(ctx context.Context, q *sqlc.Queries, p *auth.Principal, y sqlc.ExYearRow, in *ExamInput) error {
@@ -918,12 +937,15 @@ func (s *Service) Create(ctx context.Context, p *auth.Principal, in ExamInput, m
 		if err := s.checkExamInput(ctx, q, p, y, &in); err != nil {
 			return err
 		}
+		if err := s.checkParent(ctx, q, p, &in); err != nil {
+			return err
+		}
 		id := newID()
 		err = q.ExInsert(ctx, sqlc.ExInsertParams{ID: id, TenantID: p.TenantID, BranchID: in.BranchID,
 			AcademicYearID: in.AcademicYearID, TermID: in.TermID, AssessmentTypeID: in.AssessmentTypeID, Name: in.Name,
 			StartDate: pgDate(in.StartDate), EndDate: pgDate(in.EndDate), GradingScaleID: *in.GradingScaleID,
 			BlockDefaulters: in.BlockDefaulters, MarksDueOn: pgDate(in.MarksDueOn), Sessions: sessionsJSON(in.Sessions),
-			UserID: &p.UserID})
+			Kind: in.Kind, ParentExamID: in.ParentExamID, UserID: &p.UserID})
 		if dup(err) {
 			return errNameTaken
 		}
@@ -1070,6 +1092,15 @@ func (s *Service) SetStatus(ctx context.Context, p *auth.Principal, id uuid.UUID
 		}
 		if !canMove(x.Status, to) {
 			return apperr.Conflict("invalid_transition", fmt.Sprintf("An exam can't move from %s to %s.", x.Status, to))
+		}
+		if to != StatusDraft && x.ParentExamID != nil {
+			cands, err := q.ExCandidates(ctx, sqlc.ExCandidatesParams{TenantID: p.TenantID, ExamID: id})
+			if err != nil {
+				return err
+			}
+			if len(cands) == 0 {
+				return apperr.Conflict("no_candidates", "Enter the students sitting this re-exam first.")
+			}
 		}
 		if to != StatusDraft {
 			papers, err := q.ExPapers(ctx, sqlc.ExPapersParams{TenantID: p.TenantID, ExamID: id})

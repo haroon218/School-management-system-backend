@@ -495,8 +495,17 @@ func (s *Service) ComputeExam(ctx context.Context, p *auth.Principal, examID uui
 			return err
 		}
 		students, studentOf := examInputs(papers, cands)
+		if x.ParentExamID != nil {
+			// A re-exam's result is the parent result with the new marks laid over it (E5).
+			if students, studentOf, err = s.reexamInputs(ctx, q, p.TenantID, x, students); err != nil {
+				return err
+			}
+		}
 		if err := s.applyRules(ctx, q, p.TenantID, x.BranchID, students); err != nil {
 			return err
+		}
+		if x.ParentExamID != nil {
+			noCompartment(students)
 		}
 		rs := computeResults(students, scale.Bands, scale.Type == "gpa")
 

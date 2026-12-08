@@ -1058,6 +1058,19 @@ type Exam struct {
 	DateSheetPublishedAt *time.Time  `json:"date_sheet_published_at"`
 	Seating              []byte      `json:"seating"`
 	AdmitInstructions    string      `json:"admit_instructions"`
+	Kind                 string      `json:"kind"`
+	ParentExamID         *uuid.UUID  `json:"parent_exam_id"`
+}
+
+type ExamCandidate struct {
+	ID           uuid.UUID   `json:"id"`
+	TenantID     uuid.UUID   `json:"tenant_id"`
+	ExamID       uuid.UUID   `json:"exam_id"`
+	EnrollmentID uuid.UUID   `json:"enrollment_id"`
+	SubjectIds   []uuid.UUID `json:"subject_ids"`
+	Source       string      `json:"source"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
 }
 
 type ExamClass struct {

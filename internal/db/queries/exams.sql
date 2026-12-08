@@ -107,7 +107,8 @@ WHERE y.tenant_id = @tenant_id AND y.id = @id;
 SELECT x.id, x.name, x.status, x.start_date, x.end_date, x.term_id, COALESCE(t.name, '')::text AS term_name,
        x.assessment_type_id, a.name AS assessment_type_name, a.code AS assessment_type_code,
        x.grading_scale_id, g.name AS grading_scale_name, x.block_defaulters, x.updated_at, x.marks_due_on,
-       x.date_sheet_published_at,
+       x.date_sheet_published_at, x.kind, x.parent_exam_id,
+       (SELECT count(*) FROM exam_candidates c2 WHERE c2.exam_id = x.id)::int AS candidates,
        (SELECT count(*) FROM exam_classes ec WHERE ec.exam_id = x.id)::int AS classes,
        (SELECT count(*) FROM exam_papers ep WHERE ep.exam_id = x.id)::int AS papers
 FROM exams x
@@ -124,8 +125,10 @@ SELECT x.id, x.branch_id, x.academic_year_id, x.name, x.status, x.start_date, x.
        a.code AS assessment_type_code, x.grading_scale_id, g.name AS grading_scale_name, x.block_defaulters,
        x.updated_at, x.marks_due_on, y.status AS year_status, y.name AS year_name,
        COALESCE(x.sessions, '[]'::jsonb)::jsonb AS sessions, x.date_sheet_published_at,
-       COALESCE(x.seating, '{}'::jsonb)::jsonb AS seating
+       COALESCE(x.seating, '{}'::jsonb)::jsonb AS seating, x.kind, x.parent_exam_id,
+       COALESCE(px.name, '')::text AS parent_name
 FROM exams x
+LEFT JOIN exams px ON px.id = x.parent_exam_id
 JOIN assessment_types a ON a.id = x.assessment_type_id
 JOIN grading_scales g ON g.id = x.grading_scale_id
 JOIN academic_years y ON y.id = x.academic_year_id
@@ -134,10 +137,10 @@ WHERE x.tenant_id = @tenant_id AND x.id = @id;
 
 -- name: ExInsert :exec
 INSERT INTO exams (id, tenant_id, branch_id, academic_year_id, term_id, assessment_type_id, name, start_date, end_date,
-                   grading_scale_id, block_defaulters, marks_due_on, sessions, created_by, updated_by)
+                   grading_scale_id, block_defaulters, marks_due_on, sessions, kind, parent_exam_id, created_by, updated_by)
 VALUES (@id, @tenant_id, @branch_id, @academic_year_id, sqlc.narg(term_id), @assessment_type_id, @name,
         sqlc.narg(start_date), sqlc.narg(end_date), @grading_scale_id, @block_defaulters, sqlc.narg(marks_due_on),
-        NULLIF(@sessions::text, '')::jsonb, @user_id, @user_id);
+        NULLIF(@sessions::text, '')::jsonb, @kind, sqlc.narg(parent_exam_id), @user_id, @user_id);
 
 -- name: ExUpdate :exec
 UPDATE exams SET term_id = sqlc.narg(term_id), assessment_type_id = @assessment_type_id, name = @name,
@@ -305,10 +308,11 @@ SELECT en.id AS enrollment_id, st.id AS student_id, st.full_name, st.admission_n
 FROM enrollments en
 JOIN students st ON st.id = en.student_id AND st.deleted_at IS NULL
 JOIN exam_papers p ON p.id = @exam_paper_id
+JOIN exams x ON x.id = p.exam_id
 LEFT JOIN class_subjects cs ON cs.class_id = p.class_id AND cs.academic_year_id = en.academic_year_id AND cs.subject_id = p.subject_id
 LEFT JOIN marks m ON m.exam_paper_id = p.id AND m.enrollment_id = en.id
 WHERE en.tenant_id = @tenant_id AND en.section_id = @section_id::uuid AND en.academic_year_id = @academic_year_id
-  AND (m.id IS NOT NULL OR (en.status NOT IN ('transferred', 'left')
+  AND (m.id IS NOT NULL OR (en.status NOT IN ('transferred', 'left') AND (x.parent_exam_id IS NULL OR EXISTS (SELECT 1 FROM exam_candidates xc WHERE xc.exam_id = x.id AND xc.enrollment_id = en.id AND p.subject_id = ANY(xc.subject_ids)))
        AND (cs.id IS NULL OR (NOT cs.is_optional AND cs.elective_group_id IS NULL)
             OR EXISTS (SELECT 1 FROM student_electives se WHERE se.enrollment_id = en.id AND se.class_subject_id = cs.id))))
 ORDER BY en.roll_no IS NULL, lpad(en.roll_no, 12, '0'), st.full_name;
@@ -354,6 +358,7 @@ SELECT x.id AS exam_id, x.name AS exam_name, x.status AS exam_status, p.id AS pa
        (SELECT count(*) FROM enrollments en
         LEFT JOIN class_subjects cs ON cs.class_id = p.class_id AND cs.academic_year_id = en.academic_year_id AND cs.subject_id = p.subject_id
         WHERE en.section_id = s.id AND en.academic_year_id = x.academic_year_id AND en.status NOT IN ('transferred', 'left')
+          AND (x.parent_exam_id IS NULL OR EXISTS (SELECT 1 FROM exam_candidates xc WHERE xc.exam_id = x.id AND xc.enrollment_id = en.id AND p.subject_id = ANY(xc.subject_ids)))
           AND (cs.id IS NULL OR (NOT cs.is_optional AND cs.elective_group_id IS NULL)
                OR EXISTS (SELECT 1 FROM student_electives se WHERE se.enrollment_id = en.id AND se.class_subject_id = cs.id)))::int AS students,
        (SELECT count(*) FROM marks m JOIN enrollments en ON en.id = m.enrollment_id
@@ -366,6 +371,8 @@ JOIN sections s ON s.class_id = p.class_id AND s.academic_year_id = x.academic_y
 LEFT JOIN mark_sheets ms ON ms.exam_paper_id = p.id AND ms.section_id = s.id
 WHERE p.tenant_id = @tenant_id AND x.branch_id = @branch_id AND x.academic_year_id = @academic_year_id
   AND (@exam_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR x.id = @exam_id::uuid)
+  AND (x.parent_exam_id IS NULL OR EXISTS (SELECT 1 FROM exam_candidates xc JOIN enrollments en2 ON en2.id = xc.enrollment_id
+       WHERE xc.exam_id = x.id AND en2.section_id = s.id AND p.subject_id = ANY(xc.subject_ids)))
   AND (@user_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR EXISTS (
         SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
         WHERE ta.section_id = s.id AND ta.subject_id = p.subject_id AND e.user_id = @user_id::uuid AND e.deleted_at IS NULL))
@@ -409,6 +416,8 @@ JOIN employees e ON e.id = ta.employee_id AND e.deleted_at IS NULL AND e.user_id
 JOIN users u ON u.id = e.user_id
 LEFT JOIN mark_sheets ms ON ms.exam_paper_id = p.id AND ms.section_id = s.id
 WHERE p.tenant_id = @tenant_id AND COALESCE(ms.status, 'draft') = 'draft'
+  AND (x.parent_exam_id IS NULL OR EXISTS (SELECT 1 FROM exam_candidates xc JOIN enrollments en2 ON en2.id = xc.enrollment_id
+       WHERE xc.exam_id = x.id AND en2.section_id = s.id AND p.subject_id = ANY(xc.subject_ids)))
   AND (CASE WHEN @exam_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid
             THEN x.marks_due_on IS NOT NULL AND x.marks_due_on <= @remind_until::date
             ELSE x.id = @exam_id::uuid END)
@@ -478,6 +487,7 @@ JOIN students st ON st.id = en.student_id AND st.deleted_at IS NULL
 JOIN classes c ON c.id = en.class_id
 LEFT JOIN sections sc ON sc.id = en.section_id
 WHERE x.tenant_id = @tenant_id AND x.id = @exam_id AND en.status NOT IN ('transferred', 'left', 'graduated')
+  AND (x.parent_exam_id IS NULL OR EXISTS (SELECT 1 FROM exam_candidates xc WHERE xc.exam_id = x.id AND xc.enrollment_id = en.id))
 ORDER BY c.sort, c.name, sc.name NULLS LAST, en.roll_no IS NULL, lpad(en.roll_no, 12, '0'), st.full_name;
 
 -- name: ExSeatingRooms :many
@@ -544,6 +554,7 @@ LEFT JOIN exam_seating_rooms sr ON sr.id = seat.seating_room_id
 LEFT JOIN rooms sr_room ON sr_room.id = sr.room_id
 LEFT JOIN class_subjects cs ON cs.class_id = p.class_id AND cs.academic_year_id = en.academic_year_id AND cs.subject_id = p.subject_id
 WHERE en.tenant_id = @tenant_id AND en.student_id = @student_id AND en.status NOT IN ('transferred', 'left')
+  AND (x.parent_exam_id IS NULL OR EXISTS (SELECT 1 FROM exam_candidates xc WHERE xc.exam_id = x.id AND xc.enrollment_id = en.id AND p.subject_id = ANY(xc.subject_ids)))
   AND (cs.id IS NULL OR (NOT cs.is_optional AND cs.elective_group_id IS NULL)
        OR EXISTS (SELECT 1 FROM student_electives se WHERE se.enrollment_id = en.id AND se.class_subject_id = cs.id))
 ORDER BY x.start_date DESC NULLS LAST, x.id, p.date NULLS LAST, p.start_time NULLS LAST, sj.name;
@@ -558,7 +569,9 @@ SELECT en.id AS enrollment_id, st.id AS student_id, st.full_name, st.admission_n
        COALESCE(sc.name, '')::text AS section_name, COALESCE(f.bucket_key, '')::text AS photo_key,
        COALESCE(g.full_name, '')::text AS guardian_name, COALESCE(seat.seat_no, 0)::int AS seat_no,
        COALESCE(rm.name, '')::text AS seat_room, COALESCE(ac.code, '')::text AS code, ac.released_at,
-       COALESCE(ac.released_reason, '')::text AS released_reason
+       COALESCE(ac.released_reason, '')::text AS released_reason,
+       COALESCE((SELECT xc.subject_ids FROM exam_candidates xc WHERE xc.exam_id = x.id AND xc.enrollment_id = en.id),
+                '{}'::uuid[])::uuid[] AS candidate_subjects
 FROM exams x
 JOIN exam_classes ec ON ec.exam_id = x.id
 JOIN enrollments en ON en.class_id = ec.class_id AND en.academic_year_id = x.academic_year_id
@@ -577,6 +590,7 @@ LEFT JOIN exam_seating_rooms sr ON sr.id = seat.seating_room_id
 LEFT JOIN rooms rm ON rm.id = sr.room_id
 LEFT JOIN admit_cards ac ON ac.exam_id = x.id AND ac.enrollment_id = en.id
 WHERE x.tenant_id = @tenant_id AND x.id = @exam_id AND en.status NOT IN ('transferred', 'left', 'graduated')
+  AND (x.parent_exam_id IS NULL OR EXISTS (SELECT 1 FROM exam_candidates xc WHERE xc.exam_id = x.id AND xc.enrollment_id = en.id))
   AND (sqlc.narg(class_id)::uuid IS NULL OR en.class_id = sqlc.narg(class_id)::uuid)
   AND (sqlc.narg(section_id)::uuid IS NULL OR en.section_id = sqlc.narg(section_id)::uuid)
   AND (sqlc.narg(student_id)::uuid IS NULL OR st.id = sqlc.narg(student_id)::uuid)
@@ -606,7 +620,7 @@ SELECT admit_instructions FROM exams WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: ExAdmitPapers :many
 -- The exam's dated papers per class, for the card's timetable.
-SELECT p.class_id, sj.name AS subject_name, p.date, COALESCE(to_char(p.start_time, 'HH24:MI'), '')::text AS start_time,
+SELECT p.class_id, p.subject_id, sj.name AS subject_name, p.date, COALESCE(to_char(p.start_time, 'HH24:MI'), '')::text AS start_time,
        COALESCE(to_char(p.end_time, 'HH24:MI'), '')::text AS end_time, COALESCE(r.name, '')::text AS room_name
 FROM exam_papers p
 JOIN subjects sj ON sj.id = p.subject_id
@@ -636,3 +650,64 @@ LEFT JOIN exam_seats seat ON seat.exam_id = x.id AND seat.enrollment_id = en.id
 LEFT JOIN exam_seating_rooms sr ON sr.id = seat.seating_room_id
 LEFT JOIN rooms rm ON rm.id = sr.room_id
 WHERE ac.tenant_id = @tenant_id AND ac.code = @code AND x.status <> 'draft';
+
+-- ── Supplementary and improvement exams (E5, D098) ──
+
+-- name: ExCandidates :many
+SELECT xc.enrollment_id, xc.subject_ids, xc.source, st.id AS student_id, st.full_name, st.admission_no,
+       COALESCE(en.roll_no, '')::text AS roll_no, en.class_id, c.name AS class_name,
+       COALESCE(sc.name, '')::text AS section_name
+FROM exam_candidates xc
+JOIN enrollments en ON en.id = xc.enrollment_id
+JOIN students st ON st.id = en.student_id
+JOIN classes c ON c.id = en.class_id
+LEFT JOIN sections sc ON sc.id = en.section_id
+WHERE xc.tenant_id = @tenant_id AND xc.exam_id = @exam_id
+ORDER BY c.sort, c.name, sc.name NULLS LAST, en.roll_no IS NULL, lpad(en.roll_no, 12, '0'), st.full_name;
+
+-- name: ExDeleteCandidates :exec
+DELETE FROM exam_candidates WHERE tenant_id = @tenant_id AND exam_id = @exam_id;
+
+-- name: ExInsertCandidates :exec
+INSERT INTO exam_candidates (id, tenant_id, exam_id, enrollment_id, subject_ids, source)
+SELECT u.id, @tenant_id, @exam_id, u.enrollment_id, string_to_array(u.subjects, ',')::uuid[], u.source
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@enrollment_ids::uuid[]) AS enrollment_id,
+             unnest(@subjects::text[]) AS subjects, unnest(@sources::text[]) AS source) AS u;
+
+-- name: ExParentResults :many
+-- A parent exam's results with each student's failed subjects (the pool for supplementary/improvement candidates).
+SELECT r.enrollment_id, r.result, (r.percentage * 100)::bigint AS pct_x100, en.class_id, c.name AS class_name,
+       COALESCE(sc.name, '')::text AS section_name, st.full_name, st.admission_no, COALESCE(en.roll_no, '')::text AS roll_no,
+       COALESCE(array_agg(rs.subject_id) FILTER (WHERE rs.is_pass = false), '{}')::uuid[] AS failed_subjects
+FROM results r
+JOIN enrollments en ON en.id = r.enrollment_id
+JOIN students st ON st.id = en.student_id
+JOIN classes c ON c.id = en.class_id
+LEFT JOIN sections sc ON sc.id = en.section_id
+LEFT JOIN result_subjects rs ON rs.result_id = r.id
+WHERE r.tenant_id = @tenant_id AND r.exam_id = @exam_id AND en.status NOT IN ('transferred', 'left')
+GROUP BY r.id, r.enrollment_id, r.result, r.percentage, en.class_id, c.name, c.sort, sc.name, st.full_name, st.admission_no, en.roll_no
+ORDER BY c.sort, c.name, sc.name NULLS LAST, en.roll_no IS NULL, lpad(en.roll_no, 12, '0'), st.full_name;
+
+-- name: ExEnrollmentsOfClasses :many
+-- Current enrollments of an exam's classes (improvement opt-ins must be among them).
+SELECT en.id, en.class_id FROM exams x
+JOIN exam_classes ec ON ec.exam_id = x.id
+JOIN enrollments en ON en.class_id = ec.class_id AND en.academic_year_id = x.academic_year_id
+WHERE x.tenant_id = @tenant_id AND x.id = @exam_id AND en.status NOT IN ('transferred', 'left', 'graduated');
+
+-- name: ExParentPaperSubjects :many
+SELECT p.class_id, p.subject_id, (p.max_marks * 100)::bigint AS max_x100, (p.pass_marks * 100)::bigint AS pass_x100,
+       COALESCE(p.components, 'null'::jsonb)::jsonb AS components
+FROM exam_papers p WHERE p.tenant_id = @tenant_id AND p.exam_id = @exam_id;
+
+-- name: ExChildExams :many
+SELECT id, name, kind, status FROM exams WHERE tenant_id = @tenant_id AND parent_exam_id = @exam_id ORDER BY created_at;
+
+-- name: ExLatestSupplementary :many
+-- The newest computed supplementary/improvement result per enrollment (the final status after a re-exam).
+SELECT DISTINCT ON (r.enrollment_id) r.enrollment_id, r.result, (r.percentage * 100)::bigint AS pct_x100, x.name AS exam_name
+FROM results r
+JOIN exams x ON x.id = r.exam_id AND x.parent_exam_id IS NOT NULL
+WHERE r.tenant_id = @tenant_id AND r.enrollment_id = ANY(@enrollment_ids::uuid[]) AND x.status IN ('computed', 'published', 'locked')
+ORDER BY r.enrollment_id, x.end_date DESC NULLS LAST, r.created_at DESC;

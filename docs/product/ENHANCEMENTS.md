@@ -14,7 +14,7 @@ first: exams, payroll, HR).
 
 ## Resume here (read first after "continue")
 
-- **Current item:** E5 Supplementary and improvement exams. **Step:** backend (E4 done: D097, migration 00069).
+- **Current item:** E5 Supplementary and improvement exams. **Step:** frontend (backend done: D098, migration 00070, candidates routes; local API test `scratchpad/e5-e2e.py` passes).
 - Steps for every item: backend (migration → queries → service → routes → unit/integration tests → OpenAPI) →
   frontend (models → api + demo → screens → specs) → local E2E (`scratchpad/e2e`) → DECISIONS entry → status here →
   PROGRESS in both repos → commit + push both → check Render deploy and the live page.

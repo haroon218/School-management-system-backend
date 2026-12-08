@@ -20,7 +20,7 @@ JOIN students st ON st.id = en.student_id AND st.deleted_at IS NULL
 LEFT JOIN class_subjects cs ON cs.class_id = p.class_id AND cs.academic_year_id = en.academic_year_id AND cs.subject_id = p.subject_id
 LEFT JOIN marks m ON m.exam_paper_id = p.id AND m.enrollment_id = en.id
 WHERE p.tenant_id = @tenant_id AND p.exam_id = @exam_id
-  AND (m.id IS NOT NULL OR (en.status NOT IN ('transferred', 'left')
+  AND (m.id IS NOT NULL OR (en.status NOT IN ('transferred', 'left') AND (x.parent_exam_id IS NULL OR EXISTS (SELECT 1 FROM exam_candidates xc WHERE xc.exam_id = x.id AND xc.enrollment_id = en.id AND p.subject_id = ANY(xc.subject_ids)))
        AND (cs.id IS NULL OR (NOT cs.is_optional AND cs.elective_group_id IS NULL)
             OR EXISTS (SELECT 1 FROM student_electives se WHERE se.enrollment_id = en.id AND se.class_subject_id = cs.id))));
 

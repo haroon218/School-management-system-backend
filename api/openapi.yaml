@@ -3697,7 +3697,7 @@ paths:
         "200": { description: Exams }
     post:
       tags: [exams]
-      summary: "Create a draft exam {branch_id, academic_year_id, term_id?, assessment_type_id, name, start_date?, end_date?, grading_scale_id? (default scale), block_defaulters, marks_due_on? (marks deadline, inside the year and not before start_date), sessions? (up to 4 {name, start, end} HH:MM, named sittings the date sheet picks times from, D096), class_ids, with_papers (a paper per class subject with its default marks)} (exams.exam.manage)"
+      summary: "Create a draft exam {branch_id, academic_year_id, term_id?, assessment_type_id, name, start_date?, end_date?, grading_scale_id? (default scale), block_defaulters, marks_due_on? (marks deadline, inside the year and not before start_date), sessions? (up to 4 {name, start, end} HH:MM, named sittings the date sheet picks times from, D096), class_ids, with_papers (a paper per class subject with its default marks), kind? (regular|supplementary|improvement, create only, D098), parent_exam_id? (required for a re-exam: a regular exam of the same branch and year whose results are computed; 422 parent_not_regular, parent_not_computed)} (exams.exam.manage)"
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
       responses:
         "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ExamDetail" } } } } } }
@@ -3727,7 +3727,7 @@ paths:
   /api/v1/exams/{id}/status:
     post:
       tags: [exams]
-      summary: "Move draft → scheduled → ongoing → marks_entry (and back). Leaving draft needs dated papers (409 no_papers | date_sheet_incomplete); back to draft needs no marks (exams.exam.manage)"
+      summary: "Move draft → scheduled → ongoing → marks_entry (and back). Leaving draft needs dated papers (409 no_papers | date_sheet_incomplete; a re-exam also needs candidates: 409 no_candidates); back to draft needs no marks (exams.exam.manage)"
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { status: { type: string, enum: [draft, scheduled, ongoing, marks_entry] } } } } } }
@@ -4125,6 +4125,30 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: The roster }
+  /api/v1/exams/{id}/candidates:
+    get:
+      tags: [exams]
+      summary: "Re-exam candidates (D098): kind, parent exam, editable (draft or scheduled, year open), candidates, compartment count, students[] {enrollment_id, name, class/section, result, percentage, failed_subjects, subjects (parent subjects for the class), chosen}. Supplementary lists compartment students plus those entered; improvement lists every parent student. 409 not_reexam (exams.exam.view)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: The candidate list }
+    put:
+      tags: [exams]
+      summary: "Replace the candidates {candidates: [{enrollment_id, subject_ids}]} (up to 2000). Each student needs a parent result; subjects must be parent papers of the class, and for a supplementary only subjects the student failed (not_in_parent, not_offered, not_failed, duplicate). Missing papers are added with the parent's marks. 409 candidates_closed (exams.exam.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        "200": { description: The candidate list }
+  /api/v1/exams/{id}/candidates/from-parent:
+    post:
+      tags: [exams]
+      summary: "Supplementary only: enter every compartment student of the parent for their failed subjects, keeping manual entries. 409 not_supplementary, candidates_closed (exams.exam.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: The candidate list }
   /api/v1/exams/{id}/admit-cards:
     get:
       tags: [exams]
@@ -7677,7 +7701,7 @@ components:
           properties: { id: { type: string, format: uuid }, updated_at: { type: string, format: date-time } }
     ExamDetail:
       type: object
-      description: Exam summary fields plus class_list, paper_list (with invigilators and has_marks), sheets (progress per paper × section) and transitions. Marks are JSON numbers with at most two decimals.
+      description: Exam summary fields (incl. kind, parent_exam_id, candidates) plus parent_name, reexams[] {id, name, kind, status}, class_list, paper_list (with invigilators and has_marks), sheets (progress per paper × section) and transitions. Marks are JSON numbers with at most two decimals.
     ResultSheet:
       type: object
       description: source (exam|aggregation), id, name, status, computed_at, published_at, stale, actions[] (compute|publish|unpublish|lock|reopen), classes[], sections[], stats (students, passed, failed, compartment, withheld, pass_rate, average, highest), subjects[] (subject_id, name, students, average, highest, pass_rate) and results[] (StudentResult).

@@ -183,7 +183,7 @@ func (h *handler) deleteType(w http.ResponseWriter, r *http.Request) {
 func examInput(req examRequest) ExamInput {
 	in := ExamInput{TermID: ptrID(req.TermID), Name: req.Name, StartDate: ptrDate(req.StartDate), EndDate: ptrDate(req.EndDate),
 		GradingScaleID: ptrID(req.GradingScaleID), BlockDefaulters: req.BlockDefaulters, WithPapers: req.WithPapers,
-		MarksDueOn: ptrDate(req.MarksDueOn), Sessions: req.Sessions}
+		MarksDueOn: ptrDate(req.MarksDueOn), Sessions: req.Sessions, Kind: req.Kind, ParentExamID: ptrID(req.ParentExamID)}
 	in.BranchID, _ = uuid.Parse(req.BranchID)
 	in.AcademicYearID, _ = uuid.Parse(req.AcademicYearID)
 	in.AssessmentTypeID, _ = uuid.Parse(req.AssessmentTypeID)
@@ -729,5 +729,48 @@ func (h *handler) myAdmitCard(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) verifyAdmit(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.VerifyAdmitCard(r.Context(), chi.URLParam(r, "school"), chi.URLParam(r, "code"))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+// ── Re-exam candidates (E5) ──
+
+func (h *handler) candidates(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.GetCandidates(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) saveCandidates(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req candidatesRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	in := make([]CandidateInput, len(req.Candidates))
+	for i, c := range req.Candidates {
+		in[i].EnrollmentID = uuid.MustParse(c.EnrollmentID)
+		for _, sj := range c.SubjectIDs {
+			in[i].SubjectIDs = append(in[i].SubjectIDs, uuid.MustParse(sj))
+		}
+	}
+	out, err := h.svc.SaveCandidates(r.Context(), auth.MustPrincipal(r.Context()), id, in, false, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) candidatesFromParent(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.SaveCandidates(r.Context(), auth.MustPrincipal(r.Context()), id, nil, true, audit.MetaFrom(r))
 	reply(w, r, http.StatusOK, out, err)
 }

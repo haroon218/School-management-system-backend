@@ -630,12 +630,26 @@ func (s *Service) Promotion(ctx context.Context, p *auth.Principal, aggID uuid.U
 		if err != nil {
 			return err
 		}
+		ens := make([]uuid.UUID, len(rows))
+		for i, r := range rows {
+			ens[i] = r.EnrollmentID
+		}
+		re, err := s.latestReexam(ctx, q, p.TenantID, ens)
+		if err != nil {
+			return err
+		}
 		for _, r := range rows {
 			var next *sqlc.RcNextClassRow
 			if i := slices.IndexFunc(classes, func(c sqlc.RcNextClassRow) bool { return c.ID == r.ClassID }); i >= 0 && i+1 < len(classes) {
 				next = &classes[i+1]
 			}
 			sg, why := suggest(r.Result, next)
+			// A later supplementary or improvement result decides (E5).
+			if x, ok := re[r.EnrollmentID]; ok && (r.Result == ResultCompartment || r.Result == ResultFail || r.Result == ResultWithheld) {
+				r.Result, r.PctX100 = x.Result, x.PctX100
+				sg, why = suggest(x.Result, next)
+				why = "After " + x.ExamName + ": " + why
+			}
 			ps := PromotionSuggestion{EnrollmentID: r.EnrollmentID, StudentID: r.StudentID, FullName: r.FullName,
 				AdmissionNo: r.AdmissionNo, RollNo: r.RollNo, ClassID: r.ClassID, ClassName: r.ClassName,
 				SectionName: r.SectionName, Result: r.Result, Percentage: Score(r.PctX100), ClassRank: optRank(r.ClassRank),

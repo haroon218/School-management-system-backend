@@ -37,6 +37,9 @@ type examRequest struct {
 	Sessions         []Session `json:"sessions" validate:"max=4"`
 	ClassIDs         []string  `json:"class_ids" validate:"required,min=1,max=60,dive,uuid"`
 	WithPapers       bool      `json:"with_papers"`
+	// Kind and ParentExamID are set on create only (E5).
+	Kind         string  `json:"kind" validate:"omitempty,oneof=regular supplementary improvement"`
+	ParentExamID *string `json:"parent_exam_id" validate:"omitempty,uuid"`
 }
 
 type statusRequest struct {
@@ -102,4 +105,13 @@ type admitInstructionsRequest struct {
 type admitReleaseRequest struct {
 	EnrollmentIDs []string `json:"enrollment_ids" validate:"required,min=1,max=500,dive,uuid"`
 	Reason        string   `json:"reason" validate:"max=300"`
+}
+
+type candidateRequest struct {
+	EnrollmentID string   `json:"enrollment_id" validate:"required,uuid"`
+	SubjectIDs   []string `json:"subject_ids" validate:"required,min=1,max=30,dive,uuid"`
+}
+
+type candidatesRequest struct {
+	Candidates []candidateRequest `json:"candidates" validate:"max=2000,dive"`
 }

@@ -480,6 +480,9 @@ type Querier interface {
 	ExApproveSheets(ctx context.Context, arg ExApproveSheetsParams) error
 	ExAssessmentTypes(ctx context.Context, tenantID uuid.UUID) ([]ExAssessmentTypesRow, error)
 	ExBands(ctx context.Context, arg ExBandsParams) ([]ExBandsRow, error)
+	// ── Supplementary and improvement exams (E5, D098) ──
+	ExCandidates(ctx context.Context, arg ExCandidatesParams) ([]ExCandidatesRow, error)
+	ExChildExams(ctx context.Context, arg ExChildExamsParams) ([]ExChildExamsRow, error)
 	ExClassSubjects(ctx context.Context, arg ExClassSubjectsParams) ([]ExClassSubjectsRow, error)
 	ExClasses(ctx context.Context, arg ExClassesParams) ([]ExClassesRow, error)
 	ExClassesByIDs(ctx context.Context, arg ExClassesByIDsParams) ([]uuid.UUID, error)
@@ -489,6 +492,7 @@ type Querier interface {
 	ExDelete(ctx context.Context, arg ExDeleteParams) error
 	ExDeleteAssessmentType(ctx context.Context, arg ExDeleteAssessmentTypeParams) (int64, error)
 	ExDeleteBands(ctx context.Context, arg ExDeleteBandsParams) error
+	ExDeleteCandidates(ctx context.Context, arg ExDeleteCandidatesParams) error
 	ExDeleteClasses(ctx context.Context, arg ExDeleteClassesParams) error
 	ExDeleteInvigilators(ctx context.Context, arg ExDeleteInvigilatorsParams) error
 	ExDeleteMarks(ctx context.Context, arg ExDeleteMarksParams) error
@@ -496,6 +500,8 @@ type Querier interface {
 	ExDeleteScale(ctx context.Context, arg ExDeleteScaleParams) (int64, error)
 	ExDeleteSeatingRooms(ctx context.Context, arg ExDeleteSeatingRoomsParams) error
 	ExDeleteSeats(ctx context.Context, arg ExDeleteSeatsParams) error
+	// Current enrollments of an exam's classes (improvement opt-ins must be among them).
+	ExEnrollmentsOfClasses(ctx context.Context, arg ExEnrollmentsOfClassesParams) ([]ExEnrollmentsOfClassesRow, error)
 	// Everyone sitting the exam: current enrollments in its classes (in class, section and roll order).
 	ExExamStudents(ctx context.Context, arg ExExamStudentsParams) ([]ExExamStudentsRow, error)
 	ExGet(ctx context.Context, arg ExGetParams) (ExGetRow, error)
@@ -503,6 +509,7 @@ type Querier interface {
 	ExInsert(ctx context.Context, arg ExInsertParams) error
 	ExInsertAssessmentType(ctx context.Context, arg ExInsertAssessmentTypeParams) error
 	ExInsertBands(ctx context.Context, arg ExInsertBandsParams) error
+	ExInsertCandidates(ctx context.Context, arg ExInsertCandidatesParams) error
 	ExInsertClasses(ctx context.Context, arg ExInsertClassesParams) error
 	ExInsertInvigilators(ctx context.Context, arg ExInsertInvigilatorsParams) error
 	ExInsertModeration(ctx context.Context, arg ExInsertModerationParams) error
@@ -511,6 +518,8 @@ type Querier interface {
 	ExInsertSeats(ctx context.Context, arg ExInsertSeatsParams) error
 	ExInvigilators(ctx context.Context, arg ExInvigilatorsParams) ([]ExInvigilatorsRow, error)
 	ExLastModeration(ctx context.Context, arg ExLastModerationParams) (ExLastModerationRow, error)
+	// The newest computed supplementary/improvement result per enrollment (the final status after a re-exam).
+	ExLatestSupplementary(ctx context.Context, arg ExLatestSupplementaryParams) ([]ExLatestSupplementaryRow, error)
 	// ── Exams ───────────────────────────────────────────────────────────────
 	ExList(ctx context.Context, arg ExListParams) ([]ExListRow, error)
 	// Schools the daily marks reminder visits (each is then read under its own tenant, so RLS applies).
@@ -527,6 +536,9 @@ type Querier interface {
 	// ── Marks ───────────────────────────────────────────────────────────────
 	ExPaper(ctx context.Context, arg ExPaperParams) (ExPaperRow, error)
 	ExPapers(ctx context.Context, arg ExPapersParams) ([]ExPapersRow, error)
+	ExParentPaperSubjects(ctx context.Context, arg ExParentPaperSubjectsParams) ([]ExParentPaperSubjectsRow, error)
+	// A parent exam's results with each student's failed subjects (the pool for supplementary/improvement candidates).
+	ExParentResults(ctx context.Context, arg ExParentResultsParams) ([]ExParentResultsRow, error)
 	// Admit card verification: the school by slug (tenants has no RLS).
 	ExPublicTenant(ctx context.Context, slug string) (ExPublicTenantRow, error)
 	// Teachers (with a login) of the incomplete sheets of exams that accept marks. exam_id = Nil → every such exam
