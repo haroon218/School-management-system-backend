@@ -763,7 +763,7 @@ func (s *Service) detail(ctx context.Context, q *sqlc.Queries, p *auth.Principal
 			AssessmentTypeName: x.AssessmentTypeName, AssessmentTypeCode: x.AssessmentTypeCode,
 			GradingScaleID: x.GradingScaleID, GradingScaleName: x.GradingScaleName, BlockDefaulters: x.BlockDefaulters,
 			MarksDueOn: dateOf(x.MarksDueOn), DateSheetPublishedAt: x.DateSheetPublishedAt, UpdatedAt: x.UpdatedAt,
-			Kind: x.Kind, ParentExamID: x.ParentExamID},
+			Kind: x.Kind, ParentExamID: x.ParentExamID, Candidates: x.Candidates},
 		Sessions: parseSessions(x.Sessions), ParentName: x.ParentName,
 		BranchID: x.BranchID, AcademicYearID: x.AcademicYearID, YearName: x.YearName, YearClosed: x.YearStatus == "closed",
 		ClassList: []IDName{}, PaperList: []Paper{}, Transitions: []string{}, Reexams: []ReexamLink{},

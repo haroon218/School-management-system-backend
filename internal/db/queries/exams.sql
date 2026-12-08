@@ -126,7 +126,8 @@ SELECT x.id, x.branch_id, x.academic_year_id, x.name, x.status, x.start_date, x.
        x.updated_at, x.marks_due_on, y.status AS year_status, y.name AS year_name,
        COALESCE(x.sessions, '[]'::jsonb)::jsonb AS sessions, x.date_sheet_published_at,
        COALESCE(x.seating, '{}'::jsonb)::jsonb AS seating, x.kind, x.parent_exam_id,
-       COALESCE(px.name, '')::text AS parent_name
+       COALESCE(px.name, '')::text AS parent_name,
+       (SELECT count(*) FROM exam_candidates xc WHERE xc.exam_id = x.id)::int AS candidates
 FROM exams x
 LEFT JOIN exams px ON px.id = x.parent_exam_id
 JOIN assessment_types a ON a.id = x.assessment_type_id
