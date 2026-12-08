@@ -1351,6 +1351,25 @@ type Querier interface {
 	PromoSetStudentStatus(ctx context.Context, arg PromoSetStudentStatusParams) error
 	// ── Year-end promotion (M04, D041) ──
 	PromoYear(ctx context.Context, arg PromoYearParams) (PromoYearRow, error)
+	QbArchive(ctx context.Context, arg QbArchiveParams) (int64, error)
+	QbByIDs(ctx context.Context, arg QbByIDsParams) ([]QbByIDsRow, error)
+	QbChapters(ctx context.Context, arg QbChaptersParams) ([]QbChaptersRow, error)
+	QbCount(ctx context.Context, tenantID uuid.UUID) (int32, error)
+	QbDelete(ctx context.Context, arg QbDeleteParams) (int64, error)
+	QbDuplicate(ctx context.Context, arg QbDuplicateParams) (bool, error)
+	QbLevelValid(ctx context.Context, arg QbLevelValidParams) (bool, error)
+	// Question bank and question papers (E8, D101).
+	// Questions matching the filters, with how many saved papers use each.
+	QbList(ctx context.Context, arg QbListParams) ([]QbListRow, error)
+	QbSubjectValid(ctx context.Context, arg QbSubjectValidParams) (bool, error)
+	QbUpsert(ctx context.Context, arg QbUpsertParams) error
+	QbUsed(ctx context.Context, arg QbUsedParams) (bool, error)
+	QpCount(ctx context.Context, tenantID uuid.UUID) (int32, error)
+	QpDelete(ctx context.Context, arg QpDeleteParams) (int64, error)
+	QpGet(ctx context.Context, arg QpGetParams) (QpGetRow, error)
+	QpList(ctx context.Context, arg QpListParams) ([]QpListRow, error)
+	QpSchoolName(ctx context.Context, tenantID uuid.UUID) (string, error)
+	QpUpsert(ctx context.Context, arg QpUpsertParams) error
 	RbCount(ctx context.Context, tenantID uuid.UUID) (int32, error)
 	RbDelete(ctx context.Context, arg RbDeleteParams) (int64, error)
 	RbExists(ctx context.Context, arg RbExistsParams) (bool, error)

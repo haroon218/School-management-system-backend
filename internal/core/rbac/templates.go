@@ -65,7 +65,7 @@ func RoleTemplates() []RoleTemplate {
 		{RoleBranchAdmin, "Branch Admin", "Day-to-day administration of a branch.", append(
 			withPrefix("students.", "academics.", "attendance.", "timetable.", "learning.", "library.", "transport.", "frontoffice.", "welfare.", "activities.", "hostel.", "inventory.", "hr.employee.view", "school.branch.view", "school.academic_year.view", "school.calendar."),
 			"exams.exam.view", "exams.exam.manage", "exams.marks.enter", "exams.marks.approve",
-			"exams.results.view", "exams.results.manage", "exams.results.remark",
+			"exams.results.view", "exams.results.manage", "exams.results.remark", "exams.questions.manage",
 			"comms.announcement.view", "comms.announcement.manage", "comms.delivery.view", "comms.message.send",
 			"admissions.enquiry.manage", "admissions.application.view", "admissions.application.manage",
 			"admissions.application.decide",
@@ -81,14 +81,14 @@ func RoleTemplates() []RoleTemplate {
 			"payroll.run.view", "payroll.payslip.own")},
 		{RoleTeacher, "Teacher", "Teaches assigned sections and subjects.", []Permission{
 			"students.student.view", "academics.structure.view", "attendance.student.view", "attendance.section.update", "timetable.timetable.view",
-			"exams.exam.view", "exams.marks.enter", "exams.results.view", "comms.message.send", "hr.leave.apply", "payroll.payslip.own",
+			"exams.exam.view", "exams.marks.enter", "exams.results.view", "exams.questions.manage", "comms.message.send", "hr.leave.apply", "payroll.payslip.own",
 			"learning.homework.assign", "learning.content.assign", "learning.plan.assign", "library.catalog.view",
 			"welfare.discipline.report", "welfare.behaviour.award", "activities.view", "activities.members.manage",
 			"activities.houses.award", "reports.dashboard.teacher"}},
 		{RoleClassTeacher, "Class Teacher", "Teacher responsible for a section.", []Permission{
 			"students.student.view", "students.student.update", "academics.structure.view",
 			"attendance.student.view", "attendance.section.update", "timetable.timetable.view",
-			"exams.exam.view", "exams.marks.enter", "exams.results.view", "exams.results.remark",
+			"exams.exam.view", "exams.marks.enter", "exams.results.view", "exams.results.remark", "exams.questions.manage",
 			"comms.announcement.view", "comms.message.send", "hr.leave.apply", "payroll.payslip.own",
 			"learning.homework.assign", "learning.content.assign", "learning.plan.assign", "library.catalog.view",
 			"welfare.health.view", "welfare.discipline.view", "welfare.discipline.report", "welfare.behaviour.award",

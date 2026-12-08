@@ -14,7 +14,7 @@ first: exams, payroll, HR).
 
 ## Resume here (read first after "continue")
 
-- **Current item:** E8 Question bank and paper generator. **Step:** backend (E7 done: D100).
+- **Current item:** E8 Question bank and paper generator. **Step:** frontend (backend done: D101, migration 00072).
 - Steps for every item: backend (migration → queries → service → routes → unit/integration tests → OpenAPI) →
   frontend (models → api + demo → screens → specs) → local E2E (`scratchpad/e2e`) → DECISIONS entry → status here →
   PROGRESS in both repos → commit + push both → check Render deploy and the live page.

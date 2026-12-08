@@ -3998,6 +3998,110 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "204": { description: Deleted }
+  /api/v1/exams/questions:
+    get:
+      tags: [exams]
+      summary: "The question bank, up to 500 at a time (exams.questions.manage). Active questions unless status=archived|all; class_level_id also matches questions for any level; q searches the body and topic"
+      parameters:
+        - { name: subject_id, in: query, schema: { type: string, format: uuid } }
+        - { name: class_level_id, in: query, schema: { type: string, format: uuid } }
+        - { name: chapter, in: query, schema: { type: string } }
+        - { name: type, in: query, schema: { type: string, enum: [mcq, true_false, short, long, fill_blank] } }
+        - { name: difficulty, in: query, schema: { type: string, enum: [easy, medium, hard] } }
+        - { name: status, in: query, schema: { type: string, enum: [active, archived, all] } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { items: { type: array, items: { $ref: "#/components/schemas/Question" } }, truncated: { type: boolean } } } } } } } }
+    post:
+      tags: [exams]
+      summary: "Add a question (exams.questions.manage). mcq: 2-6 options with at least one correct; true_false: answer true|false; fill_blank: the body marks the blank with ___ and the answer fills it. 422 body/duplicate for the same question in the subject; 409 too_many_questions (20,000)"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/QuestionInput" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Question" } } } } } }
+  /api/v1/exams/questions/chapters:
+    get:
+      tags: [exams]
+      summary: "A subject's chapters with active question counts, topics and counts by difficulty, for building blueprints (exams.questions.manage)"
+      parameters:
+        - { name: subject_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: class_level_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { chapter: { type: string }, count: { type: integer }, topics: { type: array, items: { type: string } }, by_difficulty: { type: object, additionalProperties: { type: integer } } } } } } } } } }
+  /api/v1/exams/questions/{id}:
+    put:
+      tags: [exams]
+      summary: "Edit or archive/restore a question (status). Final papers keep the question as it was (exams.questions.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/QuestionInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Question" } } } } } }
+    delete:
+      tags: [exams]
+      summary: "Delete a question; one a saved paper uses is archived instead (outcome archived) so the paper still prints (exams.questions.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { outcome: { type: string, enum: [deleted, archived] } } } } } } } }
+  /api/v1/exams/question-papers:
+    get:
+      tags: [exams]
+      summary: "Question papers, newest first (exams.questions.manage)"
+      parameters:
+        - { name: subject_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/QPaperSummary" } } } } } } }
+    post:
+      tags: [exams]
+      summary: "Save a paper (exams.questions.manage). Every question must be in the bank and of the paper's subject; total marks are the sum of its questions. 409 too_many_papers (2,000)"
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/QPaperInput" } } } }
+      responses:
+        "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/QPaper" } } } } } }
+  /api/v1/exams/question-papers/generate:
+    post:
+      tags: [exams]
+      summary: "Draw a paper from the bank by blueprint; nothing is saved (exams.questions.manage). Each rule picks count active questions of a type/difficulty/chapter (blank = any); narrower rules pick first, least-used questions are preferred and the draw repeats for the same seed. Rules the bank can't fill come back as shortfalls"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject_id, sections]
+              properties:
+                subject_id: { type: string, format: uuid }
+                class_level_id: { type: [string, "null"], format: uuid }
+                seed: { type: [integer, "null"] }
+                sections: { type: array, minItems: 1, maxItems: 10, items: { $ref: "#/components/schemas/BlueprintSection" } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { seed: { type: integer }, total_marks: { type: number }, sections: { type: array, items: { $ref: "#/components/schemas/QPaperSectionFull" } }, shortfalls: { type: array, items: { type: object, properties: { section: { type: integer }, rule: { type: integer }, label: { type: string }, wanted: { type: integer }, found: { type: integer } } } } } } } } } } }
+  /api/v1/exams/question-papers/{id}:
+    get:
+      tags: [exams]
+      summary: "A paper with its questions and answers; a final paper shows them as they were when it was made final (exams.questions.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/QPaper" } } } } } }
+    put:
+      tags: [exams]
+      summary: "Replace a paper. A final paper can only be moved back to draft (409 paper_final) (exams.questions.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/QPaperInput" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/QPaper" } } } } } }
+    delete:
+      tags: [exams]
+      summary: "Delete a paper (exams.questions.manage)"
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "204": { description: Deleted }
+  /api/v1/exams/question-papers/{id}/paper.pdf:
+    get:
+      tags: [exams]
+      summary: "The paper, or with answers=true its answer key, as an A4 PDF (503 pdf_unavailable without Gotenberg) (exams.questions.manage)"
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: answers, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
   /api/v1/exams/results/remarks:
     put:
       tags: [exams]
@@ -7881,6 +7985,72 @@ components:
         kind: { type: string, enum: [teacher, principal, both], default: both }
         min_percent: { type: number, minimum: 0, maximum: 100, default: 0 }
         max_percent: { type: number, minimum: 0, maximum: 100, default: 100 }
+    QOption:
+      type: object
+      properties:
+        text: { type: string, maxLength: 500 }
+        correct: { type: boolean }
+    QuestionInput:
+      type: object
+      required: [subject_id, type, difficulty, marks, body]
+      properties:
+        subject_id: { type: string, format: uuid }
+        class_level_id: { type: [string, "null"], format: uuid, description: null = any class level }
+        chapter: { type: string, maxLength: 80 }
+        topic: { type: string, maxLength: 80 }
+        type: { type: string, enum: [mcq, true_false, short, long, fill_blank] }
+        difficulty: { type: string, enum: [easy, medium, hard] }
+        marks: { type: number, minimum: 0.5, maximum: 100 }
+        body: { type: string, maxLength: 4000 }
+        options: { type: array, maxItems: 6, items: { $ref: "#/components/schemas/QOption" } }
+        answer: { type: string, maxLength: 4000, description: model answer or explanation; true|false for true_false }
+        status: { type: string, enum: [active, archived], default: active }
+    Question:
+      allOf:
+        - $ref: "#/components/schemas/QuestionInput"
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            subject_name: { type: string }
+            class_level_name: { type: string }
+            used_in: { type: integer, description: saved papers that use it }
+            updated_at: { type: string, format: date-time }
+    BlueprintSection:
+      type: object
+      required: [title, rules]
+      properties:
+        title: { type: string, maxLength: 80 }
+        instructions: { type: string, maxLength: 300 }
+        rules:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { type: object, required: [count], properties: { type: { type: string }, difficulty: { type: string }, chapter: { type: string }, count: { type: integer, minimum: 1, maximum: 100 } } }
+    QPaperInput:
+      type: object
+      required: [name, subject_id, sections]
+      properties:
+        name: { type: string, maxLength: 120 }
+        subject_id: { type: string, format: uuid }
+        class_level_id: { type: [string, "null"], format: uuid }
+        duration_minutes: { type: integer, minimum: 0, maximum: 600 }
+        instructions: { type: string, maxLength: 1000 }
+        sections: { type: array, minItems: 1, maxItems: 10, items: { type: object, required: [title, question_ids], properties: { title: { type: string }, instructions: { type: string }, question_ids: { type: array, items: { type: string, format: uuid } } } } }
+        blueprint: { type: array, items: { $ref: "#/components/schemas/BlueprintSection" } }
+        status: { type: string, enum: [draft, final], default: draft }
+    QPaperSectionFull:
+      type: object
+      properties:
+        title: { type: string }
+        instructions: { type: string }
+        marks: { type: number }
+        questions: { type: array, items: { $ref: "#/components/schemas/Question" } }
+    QPaperSummary:
+      type: object
+      description: id, name, subject_id, subject_name, class_level_id, class_level_name, duration_minutes, total_marks, questions (count), status, updated_at.
+    QPaper:
+      type: object
+      description: id, name, subject, class level, duration_minutes, instructions, sections (QPaperSectionFull), blueprint, total_marks, status, missing (questions no longer in the bank), updated_at.
     IssueDate:
       type: object
       properties:

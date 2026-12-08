@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{.Paper.Name}}{{if .Answers}} – answer key{{end}}</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 10.5pt/1.45 "Times New Roman", Georgia, serif; color: #1f2933; }
+  header { text-align: center; border-bottom: 1.5px solid #1f2933; padding-bottom: 6px; margin-bottom: 8px; }
+  header h1 { margin: 0; font-size: 15pt; letter-spacing: .02em; }
+  header h2 { margin: 2px 0 0; font-size: 12pt; font-weight: 600; }
+  header .badge { margin-top: 3px; font: 700 9pt Arial, sans-serif; letter-spacing: .14em; text-transform: uppercase; }
+  .meta { display: flex; justify-content: space-between; font: 9.5pt Arial, sans-serif; margin: 6px 0; }
+  .student { display: flex; gap: 16px; font: 9.5pt Arial, sans-serif; margin: 4px 0 10px; }
+  .student span { flex: 1; border-bottom: 1px solid #9aa5b1; padding-bottom: 2px; }
+  .instructions { border: 1px solid #cbd2d9; padding: 5px 8px; font-size: 9.5pt; margin-bottom: 10px; white-space: pre-line; }
+  section { margin-bottom: 12px; }
+  section h3 { display: flex; justify-content: space-between; margin: 10px 0 2px; font: 700 10.5pt Arial, sans-serif;
+               border-bottom: 1px solid #cbd2d9; padding-bottom: 2px; }
+  section .note { font-style: italic; font-size: 9.5pt; margin-bottom: 4px; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; grid-template-columns: 9mm 1fr 14mm; gap: 2px; margin: 5px 0; break-inside: avoid; page-break-inside: avoid; }
+  li .n { font-weight: 700; }
+  li .m { text-align: right; font: 9pt Arial, sans-serif; color: #3e4c59; }
+  li .b { white-space: pre-line; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 12px; margin-top: 2px; }
+  .line { border-bottom: 1px dotted #9aa5b1; height: 7mm; }
+  .tf { margin-top: 2px; font: 9.5pt Arial, sans-serif; }
+  .ans { color: #1f2933; white-space: pre-line; }
+  .ans b { font-family: Arial, sans-serif; font-size: 9pt; color: #52606d; font-weight: 600; margin-right: 4px; }
+  footer { text-align: center; font: 8.5pt Arial, sans-serif; color: #52606d; margin-top: 14px; }
+</style>
+</head>
+<body>
+{{- $p := .Paper}}{{$ans := .Answers}}
+<header>
+  <h1>{{.School}}</h1>
+  <h2>{{$p.Name}}</h2>
+  {{if $ans}}<div class="badge">Answer key</div>{{end}}
+</header>
+<div class="meta">
+  <span>Subject: <b>{{$p.SubjectName}}</b>{{if $p.ClassLevelName}} · Class: <b>{{$p.ClassLevelName}}</b>{{end}}</span>
+  <span>{{if $p.DurationMinutes}}Time: <b>{{$p.DurationMinutes}} minutes</b> · {{end}}Total marks: <b>{{$p.TotalMarks}}</b></span>
+</div>
+{{if not $ans}}
+<div class="student"><span>Name:</span><span>Roll no:</span><span>Section:</span></div>
+{{if $p.Instructions}}<div class="instructions">{{$p.Instructions}}</div>{{end}}
+{{end}}
+{{range $si, $s := $p.Sections}}
+<section>
+  <h3><span>{{$s.Title}}</span><span>{{$s.Marks}} marks</span></h3>
+  {{if and $s.Instructions (not $ans)}}<div class="note">{{$s.Instructions}}</div>{{end}}
+  <ol>
+  {{range $qi, $q := $s.Questions}}
+    <li>
+      <span class="n">{{num $p.Sections $si $qi}}.</span>
+      <div>
+        {{if $ans}}
+          <div class="b">{{$q.Body}}</div>
+          {{if eq $q.Type "mcq"}}<div class="ans"><b>Answer</b>{{correct $q}}</div>
+          {{else if eq $q.Type "true_false"}}<div class="ans"><b>Answer</b>{{title $q.Answer}}</div>
+          {{else if $q.Answer}}<div class="ans"><b>Answer</b>{{$q.Answer}}</div>
+          {{else}}<div class="ans"><b>Answer</b>—</div>{{end}}
+          {{if and (eq $q.Type "mcq") $q.Answer}}<div class="ans"><b>Note</b>{{$q.Answer}}</div>{{end}}
+        {{else}}
+          <div class="b">{{$q.Body}}</div>
+          {{if eq $q.Type "mcq"}}<div class="opts">{{range $oi, $o := $q.Options}}<span>({{letter $oi}}) {{$o.Text}}</span>{{end}}</div>
+          {{else if eq $q.Type "true_false"}}<div class="tf">True / False</div>
+          {{else if or (eq $q.Type "short") (eq $q.Type "long")}}{{range lines $q.Type}}<div class="line"></div>{{end}}
+          {{end}}
+        {{end}}
+      </div>
+      <span class="m">[{{$q.Marks}}]</span>
+    </li>
+  {{end}}
+  </ol>
+</section>
+{{end}}
+<footer>{{if $ans}}End of answer key{{else}}End of paper{{end}}</footer>
+</body>
+</html>

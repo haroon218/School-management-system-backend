@@ -2266,6 +2266,45 @@ type PurchaseOrderLine struct {
 	UpdatedAt     time.Time      `json:"updated_at"`
 }
 
+type Question struct {
+	ID           uuid.UUID      `json:"id"`
+	TenantID     uuid.UUID      `json:"tenant_id"`
+	SubjectID    uuid.UUID      `json:"subject_id"`
+	ClassLevelID *uuid.UUID     `json:"class_level_id"`
+	Chapter      string         `json:"chapter"`
+	Topic        string         `json:"topic"`
+	Type         string         `json:"type"`
+	Difficulty   string         `json:"difficulty"`
+	Marks        pgtype.Numeric `json:"marks"`
+	Body         string         `json:"body"`
+	Options      []byte         `json:"options"`
+	Answer       string         `json:"answer"`
+	Status       string         `json:"status"`
+	CreatedBy    *uuid.UUID     `json:"created_by"`
+	UpdatedBy    *uuid.UUID     `json:"updated_by"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
+}
+
+type QuestionPaper struct {
+	ID              uuid.UUID      `json:"id"`
+	TenantID        uuid.UUID      `json:"tenant_id"`
+	Name            string         `json:"name"`
+	SubjectID       uuid.UUID      `json:"subject_id"`
+	ClassLevelID    *uuid.UUID     `json:"class_level_id"`
+	DurationMinutes int32          `json:"duration_minutes"`
+	Instructions    string         `json:"instructions"`
+	Sections        []byte         `json:"sections"`
+	Blueprint       []byte         `json:"blueprint"`
+	TotalMarks      pgtype.Numeric `json:"total_marks"`
+	Snapshot        []byte         `json:"snapshot"`
+	Status          string         `json:"status"`
+	CreatedBy       *uuid.UUID     `json:"created_by"`
+	UpdatedBy       *uuid.UUID     `json:"updated_by"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
+}
+
 type Quiz struct {
 	ID             uuid.UUID  `json:"id"`
 	TenantID       uuid.UUID  `json:"tenant_id"`

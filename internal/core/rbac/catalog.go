@@ -198,4 +198,6 @@ var Catalog = []Def{
 	// M00 Support tickets (5.11)
 	{Code: "school.support.contact", Module: "school", Description: "Contact EDVORA support and see the school's tickets"},
 	{Code: "platform.support.manage", Module: "platform", Description: "Answer support tickets from every school"},
+	// Exams question bank and papers (E8)
+	{Code: "exams.questions.manage", Module: "exams", Description: "Keep the question bank and build question papers"},
 }
