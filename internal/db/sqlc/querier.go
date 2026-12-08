@@ -466,6 +466,17 @@ type Querier interface {
 	EvStudentParticipant(ctx context.Context, arg EvStudentParticipantParams) (EvStudentParticipantRow, error)
 	EvUpdate(ctx context.Context, arg EvUpdateParams) error
 	EvUpdatePhoto(ctx context.Context, arg EvUpdatePhotoParams) error
+	// Gives every listed enrollment a card (and its code) if it has none yet.
+	ExAdmitEnsure(ctx context.Context, arg ExAdmitEnsureParams) error
+	ExAdmitInstructions(ctx context.Context, arg ExAdmitInstructionsParams) (string, error)
+	// The exam's dated papers per class, for the card's timetable.
+	ExAdmitPapers(ctx context.Context, arg ExAdmitPapersParams) ([]ExAdmitPapersRow, error)
+	ExAdmitRelease(ctx context.Context, arg ExAdmitReleaseParams) (int64, error)
+	// ── Admit cards (E4, D097) ──
+	// Students sitting the exam with what their admit card prints: photo, guardian, seat and the card's code.
+	ExAdmitStudents(ctx context.Context, arg ExAdmitStudentsParams) ([]ExAdmitStudentsRow, error)
+	ExAdmitUnrelease(ctx context.Context, arg ExAdmitUnreleaseParams) (int64, error)
+	ExAdmitVerify(ctx context.Context, arg ExAdmitVerifyParams) (ExAdmitVerifyRow, error)
 	ExApproveSheets(ctx context.Context, arg ExApproveSheetsParams) error
 	ExAssessmentTypes(ctx context.Context, tenantID uuid.UUID) ([]ExAssessmentTypesRow, error)
 	ExBands(ctx context.Context, arg ExBandsParams) ([]ExBandsRow, error)
@@ -516,6 +527,8 @@ type Querier interface {
 	// ── Marks ───────────────────────────────────────────────────────────────
 	ExPaper(ctx context.Context, arg ExPaperParams) (ExPaperRow, error)
 	ExPapers(ctx context.Context, arg ExPapersParams) ([]ExPapersRow, error)
+	// Admit card verification: the school by slug (tenants has no RLS).
+	ExPublicTenant(ctx context.Context, slug string) (ExPublicTenantRow, error)
 	// Teachers (with a login) of the incomplete sheets of exams that accept marks. exam_id = Nil → every such exam
 	// of the tenant whose deadline is on or before remind_until (the daily job); otherwise one exam.
 	ExReminderTargets(ctx context.Context, arg ExReminderTargetsParams) ([]ExReminderTargetsRow, error)
@@ -533,6 +546,7 @@ type Querier interface {
 	ExSection(ctx context.Context, arg ExSectionParams) (ExSectionRow, error)
 	// ── Lookups ─────────────────────────────────────────────────────────────
 	ExSections(ctx context.Context, arg ExSectionsParams) ([]ExSectionsRow, error)
+	ExSetAdmitInstructions(ctx context.Context, arg ExSetAdmitInstructionsParams) error
 	ExSetModeratedMarks(ctx context.Context, arg ExSetModeratedMarksParams) error
 	ExSetSeating(ctx context.Context, arg ExSetSeatingParams) error
 	ExSetStatus(ctx context.Context, arg ExSetStatusParams) error
@@ -551,6 +565,7 @@ type Querier interface {
 	ExSubmittedSheets(ctx context.Context, arg ExSubmittedSheetsParams) ([]uuid.UUID, error)
 	// Whether the user is a subject teacher (primary or assistant) of the section for the subject.
 	ExTeaches(ctx context.Context, arg ExTeachesParams) (bool, error)
+	ExTenantSlug(ctx context.Context, id uuid.UUID) (string, error)
 	ExTenantTimezone(ctx context.Context, id uuid.UUID) (string, error)
 	ExTerms(ctx context.Context, arg ExTermsParams) ([]ExTermsRow, error)
 	ExTouch(ctx context.Context, arg ExTouchParams) error
@@ -1193,6 +1208,8 @@ type Querier interface {
 	// M07 payments, credits, fines and ledgers (fees module).
 	// The student's unpaid invoices, oldest due first (FIFO allocation order), locked for the payment.
 	OpenInvoicesForUpdate(ctx context.Context, arg OpenInvoicesForUpdateParams) ([]OpenInvoicesForUpdateRow, error)
+	// Overdue balance per student on @today (E4 admit card hold).
+	OverdueByStudent(ctx context.Context, arg OverdueByStudentParams) ([]OverdueByStudentRow, error)
 	// ── Fines ────────────────────────────────────────────────────────────────
 	OverdueInvoicesForUpdate(ctx context.Context, arg OverdueInvoicesForUpdateParams) ([]OverdueInvoicesForUpdateRow, error)
 	PayCloseSalary(ctx context.Context, arg PayCloseSalaryParams) error

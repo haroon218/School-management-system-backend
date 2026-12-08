@@ -14,7 +14,7 @@ first: exams, payroll, HR).
 
 ## Resume here (read first after "continue")
 
-- **Current item:** E4 Admit cards. **Step:** backend (E3 done: D096, migration 00068; seat numbers from E3 feed the card).
+- **Current item:** E4 Admit cards. **Step:** frontend (backend pushed: migration 00069, `exams/admit.go` + `admit_card.html`, fees `OverdueByStudent`, routes, OpenAPI; D097 entry still to write). Local Mid-term exam has block_defaulters=true for testing (set back to false after).
 - Steps for every item: backend (migration → queries → service → routes → unit/integration tests → OpenAPI) →
   frontend (models → api + demo → screens → specs) → local E2E (`scratchpad/e2e`) → DECISIONS entry → status here →
   PROGRESS in both repos → commit + push both → check Render deploy and the live page.

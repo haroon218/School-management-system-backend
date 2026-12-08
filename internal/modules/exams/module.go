@@ -1,6 +1,8 @@
 package exams
 
 import (
+	"time"
+
 	"github.com/go-chi/chi/v5"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
@@ -16,8 +18,9 @@ type Module struct {
 }
 
 // New builds the module. notify tells guardians about published results (may be nil).
-func New(d deps.Deps, notify Notifier) *Module {
-	svc := &Service{db: d.DB, clock: d.Clock, pdf: d.PDF, notify: notify}
+func New(d deps.Deps, notify Notifier, dues Dues) *Module {
+	svc := &Service{db: d.DB, clock: d.Clock, pdf: d.PDF, notify: notify, dues: dues, store: d.Storage,
+		appURL: d.Cfg.AppBaseURL}
 	if d.Jobs != nil {
 		jobs.Register(d.Jobs, &remindWorker{svc: svc})
 		jobs.Every(d.Jobs, remindEvery, remindArgs{})
@@ -25,8 +28,10 @@ func New(d deps.Deps, notify Notifier) *Module {
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 
-// PublicRoutes: none.
-func (m *Module) PublicRoutes(chi.Router) {}
+// PublicRoutes mounts admit card verification: /public/verify-admit/{school}/{code} (E4).
+func (m *Module) PublicRoutes(r chi.Router) {
+	r.With(httpx.RateLimit(30, time.Minute)).Get("/public/verify-admit/{school}/{code}", m.h.verifyAdmit)
+}
 
 // Routes mounts /exams.
 func (m *Module) Routes(r chi.Router) {
@@ -103,6 +108,11 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(manage).Delete("/{id}/seating", m.h.clearSeating)
 		r.With(view).Get("/{id}/invigilation", m.h.roster)
 		r.With(manage).Post("/{id}/invigilation/auto", m.h.autoInvigilate)
+		r.With(view).Get("/{id}/admit-cards", m.h.admitCards)
+		r.With(view).Get("/{id}/admit-cards.pdf", m.h.admitCardsPDF)
+		r.With(manage).Put("/{id}/admit-cards/instructions", m.h.admitInstructions)
+		r.With(manage).Post("/{id}/admit-cards/release", m.h.releaseAdmit(true))
+		r.With(manage).Post("/{id}/admit-cards/hold", m.h.releaseAdmit(false))
 		r.With(approve).Post("/{id}/approve-all", m.h.approveAll)
 		r.With(results).Get("/{id}/results", m.h.examResults)
 		r.With(results).Get("/{id}/report-cards.pdf", m.h.sectionCardsPDF(true))
@@ -113,6 +123,7 @@ func (m *Module) Routes(r chi.Router) {
 	})
 	// Families: their own children's published results and report cards (guardianship is checked per child).
 	r.Get("/my/exams", m.h.myExams)
+	r.Get("/my/exams/{id}/admit-card.pdf", m.h.myAdmitCard)
 	r.Get("/my/results", m.h.myResults)
 	r.Get("/my/results/{id}", m.h.myResult)
 	r.Get("/my/results/{id}/report-card", m.h.myReportCard)

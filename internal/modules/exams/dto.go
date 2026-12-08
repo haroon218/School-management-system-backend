@@ -94,3 +94,12 @@ type autoInvigilateRequest struct {
 	StaffIDs []string `json:"staff_ids" validate:"required,min=1,max=300,dive,uuid"`
 	PerRoom  int      `json:"per_room" validate:"min=1,max=3"`
 }
+
+type admitInstructionsRequest struct {
+	Instructions string `json:"instructions" validate:"max=2000"`
+}
+
+type admitReleaseRequest struct {
+	EnrollmentIDs []string `json:"enrollment_ids" validate:"required,min=1,max=500,dive,uuid"`
+	Reason        string   `json:"reason" validate:"max=300"`
+}

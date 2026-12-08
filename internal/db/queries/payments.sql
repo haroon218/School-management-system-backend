@@ -220,3 +220,11 @@ LIMIT 5000;
 
 -- name: FeesTenantCurrency :one
 SELECT currency FROM tenants WHERE id = @tenant_id;
+
+-- name: OverdueByStudent :many
+-- Overdue balance per student on @today (E4 admit card hold).
+SELECT i.student_id, sum(i.balance_minor)::bigint AS overdue_minor
+FROM invoices i
+WHERE i.tenant_id = @tenant_id AND i.student_id = ANY(@student_ids::uuid[])
+  AND i.status IN ('issued', 'partially_paid') AND i.balance_minor > 0 AND i.due_date < @today::date
+GROUP BY i.student_id;

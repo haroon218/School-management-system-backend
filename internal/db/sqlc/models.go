@@ -177,6 +177,19 @@ type AdmissionFormConfig struct {
 	UpdatedAt           time.Time   `json:"updated_at"`
 }
 
+type AdmitCard struct {
+	ID             uuid.UUID  `json:"id"`
+	TenantID       uuid.UUID  `json:"tenant_id"`
+	ExamID         uuid.UUID  `json:"exam_id"`
+	EnrollmentID   uuid.UUID  `json:"enrollment_id"`
+	Code           string     `json:"code"`
+	ReleasedAt     *time.Time `json:"released_at"`
+	ReleasedBy     *uuid.UUID `json:"released_by"`
+	ReleasedReason *string    `json:"released_reason"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
 type Announcement struct {
 	ID          uuid.UUID   `json:"id"`
 	TenantID    uuid.UUID   `json:"tenant_id"`
@@ -1044,6 +1057,7 @@ type Exam struct {
 	Sessions             []byte      `json:"sessions"`
 	DateSheetPublishedAt *time.Time  `json:"date_sheet_published_at"`
 	Seating              []byte      `json:"seating"`
+	AdmitInstructions    string      `json:"admit_instructions"`
 }
 
 type ExamClass struct {

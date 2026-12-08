@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Admit cards</title>
+<style>
+  @page { size: A4; margin: 8mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 9pt/1.3 "Helvetica Neue", Arial, sans-serif; color: #1f2933; }
+  .card { min-height: 136mm; border: 1.5px solid #1f2933; padding: 5mm 6mm; margin-bottom: 7mm;
+          page-break-inside: avoid; break-inside: avoid; display: flex; flex-direction: column; }
+  .card:nth-child(2n) { page-break-after: always; break-after: page; margin-bottom: 0; }
+  .card:last-child { page-break-after: auto; break-after: auto; }
+  header { display: flex; align-items: center; gap: 10px; border-bottom: 1.5px solid #1f2933; padding-bottom: 4px; }
+  header .t { flex: 1; text-align: center; }
+  header h1 { margin: 0; font-size: 14pt; letter-spacing: .02em; }
+  header .sub { color: #52606d; font-size: 8.5pt; }
+  header .badge { font-weight: 700; font-size: 10pt; letter-spacing: .12em; text-transform: uppercase; margin-top: 2px; }
+  .top { display: flex; gap: 10px; margin: 6px 0; }
+  .photo { width: 25mm; height: 30mm; border: 1px solid #9aa5b1; display: flex; align-items: center; justify-content: center;
+           color: #9aa5b1; font-size: 8pt; text-align: center; flex: none; }
+  .photo img { width: 100%; height: 100%; object-fit: cover; }
+  dl { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; margin: 0; align-content: start; }
+  dl div { display: flex; gap: 6px; }
+  dt { color: #52606d; white-space: nowrap; }
+  dd { margin: 0; font-weight: 600; }
+  .seat { flex: none; width: 30mm; border: 1.5px solid #1f2933; text-align: center; padding: 3px; align-self: start; }
+  .seat span { display: block; color: #52606d; font-size: 8pt; }
+  .seat b { display: block; font-size: 20pt; line-height: 1.1; }
+  .seat i { display: block; font-style: normal; font-size: 8.5pt; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #cbd2d9; padding: 1.5px 5px; text-align: left; }
+  th { background: #f0f4f8; font-weight: 600; font-size: 8.5pt; }
+  td.sign { width: 22mm; }
+  .bottom { display: flex; gap: 10px; margin-top: auto; padding-top: 5px; align-items: flex-end; }
+  ul { flex: 1; margin: 0; padding-left: 14px; font-size: 8.3pt; color: #3e4c59; }
+  .qr { text-align: center; font-size: 7pt; color: #52606d; flex: none; }
+  .qr img { width: 20mm; height: 20mm; display: block; margin: 0 auto; }
+  .signs { display: flex; flex-direction: column; gap: 9mm; flex: none; padding-top: 6mm; }
+  .signs div { width: 36mm; border-top: 1px solid #1f2933; padding-top: 1px; text-align: center; font-size: 7.5pt; }
+</style>
+</head>
+<body>
+{{range .}}
+<section class="card">
+  <header>
+    <div class="t">
+      <h1>{{.School.Name}}</h1>
+      <div class="sub">{{.School.Branch}}{{if .School.Address}} · {{.School.Address}}{{end}}{{if .School.Phone}} · {{.School.Phone}}{{end}}</div>
+      <div class="badge">Admit card · {{.ExamName}}{{if .YearName}} · {{.YearName}}{{end}}</div>
+    </div>
+  </header>
+  <div class="top">
+    <div class="photo">{{if .PhotoURL}}<img src="{{.PhotoURL}}" alt="">{{else}}Paste photo<br>here{{end}}</div>
+    <dl>
+      <div><dt>Name</dt><dd>{{.FullName}}</dd></div>
+      <div><dt>Class</dt><dd>{{.Class}}</dd></div>
+      <div><dt>Admission no</dt><dd>{{.AdmissionNo}}</dd></div>
+      <div><dt>Roll no</dt><dd>{{if .RollNo}}{{.RollNo}}{{else}}—{{end}}</dd></div>
+      {{if .Guardian}}<div><dt>Guardian</dt><dd>{{.Guardian}}</dd></div>{{end}}
+      {{if .DOB}}<div><dt>Date of birth</dt><dd>{{date .DOB "2 Jan 2006"}}</dd></div>{{end}}
+    </dl>
+    <div class="seat"><span>Seat no</span><b>{{if .SeatNo}}{{.SeatNo}}{{else}}—{{end}}</b>{{if .SeatRoom}}<i>{{.SeatRoom}}</i>{{end}}</div>
+  </div>
+  <table>
+    <thead><tr><th>Date</th><th>Time</th><th>Paper</th><th>Room</th><th>Invigilator</th></tr></thead>
+    <tbody>
+    {{range .Papers}}<tr>
+      <td>{{if .Date}}{{date .Date "Mon 2 Jan"}}{{else}}To be announced{{end}}</td>
+      <td>{{if .Start}}{{.Start}}–{{.End}}{{end}}</td>
+      <td>{{.Subject}}</td>
+      <td>{{.Room}}</td>
+      <td class="sign"></td>
+    </tr>{{end}}
+    </tbody>
+  </table>
+  <div class="bottom">
+    <ul>{{range .Instructions}}<li>{{.}}</li>{{end}}</ul>
+    <div class="signs"><div>Controller of exams</div><div>Principal{{if .School.PrincipalName}} · {{.School.PrincipalName}}{{end}}</div></div>
+    <div class="qr">{{if .QR}}<img src="{{.QR}}" alt="Verification QR code">{{end}}{{.Code}}</div>
+  </div>
+</section>
+{{end}}
+</body>
+</html>

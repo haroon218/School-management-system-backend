@@ -19,6 +19,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
 	"github.com/haroon218/school-management-system-backend/internal/core/pdf"
+	"github.com/haroon218/school-management-system-backend/internal/core/storage"
 	"github.com/haroon218/school-management-system-backend/internal/db/sqlc"
 )
 
@@ -28,6 +29,9 @@ type Service struct {
 	clock  clock.Clock
 	pdf    pdf.Renderer
 	notify Notifier
+	dues   Dues            // nil: admit cards are never held
+	store  storage.Storage // nil: admit cards print without photos
+	appURL string          // the web app, for admit card verification links
 }
 
 // ResultNotice tells one student's guardians that a result is published.

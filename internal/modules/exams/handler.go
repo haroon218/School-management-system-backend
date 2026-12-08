@@ -625,3 +625,109 @@ func (h *handler) myExams(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.MyExams(r.Context(), auth.MustPrincipal(r.Context()), id)
 	reply(w, r, http.StatusOK, out, err)
 }
+
+// ── Admit cards (E4) ──
+
+func admitFilter(r *http.Request) (AdmitFilter, error) {
+	var f AdmitFilter
+	for key, dst := range map[string]**uuid.UUID{"class_id": &f.ClassID, "section_id": &f.SectionID} {
+		if r.URL.Query().Get(key) == "" {
+			continue
+		}
+		id, err := queryUUID(r, key)
+		if err != nil {
+			return f, err
+		}
+		*dst = &id
+	}
+	return f, nil
+}
+
+func (h *handler) admitCards(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	f, err := admitFilter(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.ListAdmitCards(r.Context(), auth.MustPrincipal(r.Context()), id, f)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) admitCardsPDF(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	f, err := admitFilter(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	b, name, err := h.svc.AdmitCardsPDF(r.Context(), auth.MustPrincipal(r.Context()), id, f)
+	sendPDF(w, r, b, name, err)
+}
+
+func (h *handler) admitInstructions(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req admitInstructionsRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	p := auth.MustPrincipal(r.Context())
+	if err := h.svc.SetAdmitInstructions(r.Context(), p, id, req.Instructions, audit.MetaFrom(r)); err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.ListAdmitCards(r.Context(), p, id, AdmitFilter{})
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) releaseAdmit(release bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := urlID(r, "id", "Exam")
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		var req admitReleaseRequest
+		if !httpx.DecodeAndValidate(w, r, &req) {
+			return
+		}
+		ens := make([]uuid.UUID, len(req.EnrollmentIDs))
+		for i, s := range req.EnrollmentIDs {
+			ens[i] = uuid.MustParse(s)
+		}
+		n, err := h.svc.ReleaseAdmitCards(r.Context(), auth.MustPrincipal(r.Context()), id, ens, release, req.Reason, audit.MetaFrom(r))
+		reply(w, r, http.StatusOK, map[string]int{"changed": n}, err)
+	}
+}
+
+func (h *handler) myAdmitCard(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	sid, err := queryUUID(r, "student_id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	b, name, err := h.svc.MyAdmitCardPDF(r.Context(), auth.MustPrincipal(r.Context()), id, sid)
+	sendPDF(w, r, b, name, err)
+}
+
+func (h *handler) verifyAdmit(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.VerifyAdmitCard(r.Context(), chi.URLParam(r, "school"), chi.URLParam(r, "code"))
+	reply(w, r, http.StatusOK, out, err)
+}

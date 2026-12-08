@@ -13,6 +13,308 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const exAdmitEnsure = `-- name: ExAdmitEnsure :exec
+INSERT INTO admit_cards (id, tenant_id, exam_id, enrollment_id, code)
+SELECT u.id, $1, $2, u.enrollment_id, u.code
+FROM (SELECT unnest($3::uuid[]) AS id, unnest($4::uuid[]) AS enrollment_id,
+             unnest($5::text[]) AS code) AS u
+ON CONFLICT DO NOTHING
+`
+
+type ExAdmitEnsureParams struct {
+	TenantID      uuid.UUID   `json:"tenant_id"`
+	ExamID        uuid.UUID   `json:"exam_id"`
+	Ids           []uuid.UUID `json:"ids"`
+	EnrollmentIds []uuid.UUID `json:"enrollment_ids"`
+	Codes         []string    `json:"codes"`
+}
+
+// Gives every listed enrollment a card (and its code) if it has none yet.
+func (q *Queries) ExAdmitEnsure(ctx context.Context, arg ExAdmitEnsureParams) error {
+	_, err := q.db.Exec(ctx, exAdmitEnsure,
+		arg.TenantID,
+		arg.ExamID,
+		arg.Ids,
+		arg.EnrollmentIds,
+		arg.Codes,
+	)
+	return err
+}
+
+const exAdmitInstructions = `-- name: ExAdmitInstructions :one
+SELECT admit_instructions FROM exams WHERE tenant_id = $1 AND id = $2
+`
+
+type ExAdmitInstructionsParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) ExAdmitInstructions(ctx context.Context, arg ExAdmitInstructionsParams) (string, error) {
+	row := q.db.QueryRow(ctx, exAdmitInstructions, arg.TenantID, arg.ID)
+	var admit_instructions string
+	err := row.Scan(&admit_instructions)
+	return admit_instructions, err
+}
+
+const exAdmitPapers = `-- name: ExAdmitPapers :many
+SELECT p.class_id, sj.name AS subject_name, p.date, COALESCE(to_char(p.start_time, 'HH24:MI'), '')::text AS start_time,
+       COALESCE(to_char(p.end_time, 'HH24:MI'), '')::text AS end_time, COALESCE(r.name, '')::text AS room_name
+FROM exam_papers p
+JOIN subjects sj ON sj.id = p.subject_id
+LEFT JOIN rooms r ON r.id = p.room_id
+WHERE p.tenant_id = $1 AND p.exam_id = $2
+ORDER BY p.class_id, p.date NULLS LAST, p.start_time NULLS LAST, sj.name
+`
+
+type ExAdmitPapersParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ExamID   uuid.UUID `json:"exam_id"`
+}
+
+type ExAdmitPapersRow struct {
+	ClassID     uuid.UUID   `json:"class_id"`
+	SubjectName string      `json:"subject_name"`
+	Date        pgtype.Date `json:"date"`
+	StartTime   string      `json:"start_time"`
+	EndTime     string      `json:"end_time"`
+	RoomName    string      `json:"room_name"`
+}
+
+// The exam's dated papers per class, for the card's timetable.
+func (q *Queries) ExAdmitPapers(ctx context.Context, arg ExAdmitPapersParams) ([]ExAdmitPapersRow, error) {
+	rows, err := q.db.Query(ctx, exAdmitPapers, arg.TenantID, arg.ExamID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExAdmitPapersRow{}
+	for rows.Next() {
+		var i ExAdmitPapersRow
+		if err := rows.Scan(
+			&i.ClassID,
+			&i.SubjectName,
+			&i.Date,
+			&i.StartTime,
+			&i.EndTime,
+			&i.RoomName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exAdmitRelease = `-- name: ExAdmitRelease :execrows
+UPDATE admit_cards SET released_at = now(), released_by = $1, released_reason = $2
+WHERE tenant_id = $3 AND exam_id = $4 AND enrollment_id = ANY($5::uuid[])
+`
+
+type ExAdmitReleaseParams struct {
+	UserID        *uuid.UUID  `json:"user_id"`
+	Reason        *string     `json:"reason"`
+	TenantID      uuid.UUID   `json:"tenant_id"`
+	ExamID        uuid.UUID   `json:"exam_id"`
+	EnrollmentIds []uuid.UUID `json:"enrollment_ids"`
+}
+
+func (q *Queries) ExAdmitRelease(ctx context.Context, arg ExAdmitReleaseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, exAdmitRelease,
+		arg.UserID,
+		arg.Reason,
+		arg.TenantID,
+		arg.ExamID,
+		arg.EnrollmentIds,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const exAdmitStudents = `-- name: ExAdmitStudents :many
+
+SELECT en.id AS enrollment_id, st.id AS student_id, st.full_name, st.admission_no,
+       COALESCE(en.roll_no, '')::text AS roll_no, st.dob, en.class_id, c.name AS class_name,
+       COALESCE(en.section_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS section_id,
+       COALESCE(sc.name, '')::text AS section_name, COALESCE(f.bucket_key, '')::text AS photo_key,
+       COALESCE(g.full_name, '')::text AS guardian_name, COALESCE(seat.seat_no, 0)::int AS seat_no,
+       COALESCE(rm.name, '')::text AS seat_room, COALESCE(ac.code, '')::text AS code, ac.released_at,
+       COALESCE(ac.released_reason, '')::text AS released_reason
+FROM exams x
+JOIN exam_classes ec ON ec.exam_id = x.id
+JOIN enrollments en ON en.class_id = ec.class_id AND en.academic_year_id = x.academic_year_id
+JOIN students st ON st.id = en.student_id AND st.deleted_at IS NULL
+JOIN classes c ON c.id = en.class_id
+LEFT JOIN sections sc ON sc.id = en.section_id
+LEFT JOIN files f ON f.id = st.photo_file_id AND f.deleted_at IS NULL
+LEFT JOIN LATERAL (
+    SELECT gu.full_name FROM student_guardians sg JOIN guardians gu ON gu.id = sg.guardian_id
+    WHERE sg.student_id = st.id
+    ORDER BY sg.is_primary_contact DESC, sg.is_fee_payer DESC, sg.created_at
+    LIMIT 1
+) g ON true
+LEFT JOIN exam_seats seat ON seat.exam_id = x.id AND seat.enrollment_id = en.id
+LEFT JOIN exam_seating_rooms sr ON sr.id = seat.seating_room_id
+LEFT JOIN rooms rm ON rm.id = sr.room_id
+LEFT JOIN admit_cards ac ON ac.exam_id = x.id AND ac.enrollment_id = en.id
+WHERE x.tenant_id = $1 AND x.id = $2 AND en.status NOT IN ('transferred', 'left', 'graduated')
+  AND ($3::uuid IS NULL OR en.class_id = $3::uuid)
+  AND ($4::uuid IS NULL OR en.section_id = $4::uuid)
+  AND ($5::uuid IS NULL OR st.id = $5::uuid)
+ORDER BY c.sort, c.name, sc.name NULLS LAST, en.roll_no IS NULL, lpad(en.roll_no, 12, '0'), st.full_name
+`
+
+type ExAdmitStudentsParams struct {
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	ExamID    uuid.UUID  `json:"exam_id"`
+	ClassID   *uuid.UUID `json:"class_id"`
+	SectionID *uuid.UUID `json:"section_id"`
+	StudentID *uuid.UUID `json:"student_id"`
+}
+
+type ExAdmitStudentsRow struct {
+	EnrollmentID   uuid.UUID   `json:"enrollment_id"`
+	StudentID      uuid.UUID   `json:"student_id"`
+	FullName       string      `json:"full_name"`
+	AdmissionNo    string      `json:"admission_no"`
+	RollNo         string      `json:"roll_no"`
+	Dob            pgtype.Date `json:"dob"`
+	ClassID        uuid.UUID   `json:"class_id"`
+	ClassName      string      `json:"class_name"`
+	SectionID      uuid.UUID   `json:"section_id"`
+	SectionName    string      `json:"section_name"`
+	PhotoKey       string      `json:"photo_key"`
+	GuardianName   string      `json:"guardian_name"`
+	SeatNo         int32       `json:"seat_no"`
+	SeatRoom       string      `json:"seat_room"`
+	Code           string      `json:"code"`
+	ReleasedAt     *time.Time  `json:"released_at"`
+	ReleasedReason string      `json:"released_reason"`
+}
+
+// ── Admit cards (E4, D097) ──
+// Students sitting the exam with what their admit card prints: photo, guardian, seat and the card's code.
+func (q *Queries) ExAdmitStudents(ctx context.Context, arg ExAdmitStudentsParams) ([]ExAdmitStudentsRow, error) {
+	rows, err := q.db.Query(ctx, exAdmitStudents,
+		arg.TenantID,
+		arg.ExamID,
+		arg.ClassID,
+		arg.SectionID,
+		arg.StudentID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExAdmitStudentsRow{}
+	for rows.Next() {
+		var i ExAdmitStudentsRow
+		if err := rows.Scan(
+			&i.EnrollmentID,
+			&i.StudentID,
+			&i.FullName,
+			&i.AdmissionNo,
+			&i.RollNo,
+			&i.Dob,
+			&i.ClassID,
+			&i.ClassName,
+			&i.SectionID,
+			&i.SectionName,
+			&i.PhotoKey,
+			&i.GuardianName,
+			&i.SeatNo,
+			&i.SeatRoom,
+			&i.Code,
+			&i.ReleasedAt,
+			&i.ReleasedReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exAdmitUnrelease = `-- name: ExAdmitUnrelease :execrows
+UPDATE admit_cards SET released_at = NULL, released_by = NULL, released_reason = NULL
+WHERE tenant_id = $1 AND exam_id = $2 AND enrollment_id = ANY($3::uuid[])
+`
+
+type ExAdmitUnreleaseParams struct {
+	TenantID      uuid.UUID   `json:"tenant_id"`
+	ExamID        uuid.UUID   `json:"exam_id"`
+	EnrollmentIds []uuid.UUID `json:"enrollment_ids"`
+}
+
+func (q *Queries) ExAdmitUnrelease(ctx context.Context, arg ExAdmitUnreleaseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, exAdmitUnrelease, arg.TenantID, arg.ExamID, arg.EnrollmentIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const exAdmitVerify = `-- name: ExAdmitVerify :one
+SELECT st.full_name, COALESCE(en.roll_no, '')::text AS roll_no, c.name AS class_name, COALESCE(sc.name, '')::text AS section_name,
+       x.name AS exam_name, x.start_date, x.end_date, b.name AS branch_name, COALESCE(seat.seat_no, 0)::int AS seat_no,
+       COALESCE(rm.name, '')::text AS seat_room
+FROM admit_cards ac
+JOIN exams x ON x.id = ac.exam_id
+JOIN branches b ON b.id = x.branch_id
+JOIN enrollments en ON en.id = ac.enrollment_id
+JOIN students st ON st.id = en.student_id
+JOIN classes c ON c.id = en.class_id
+LEFT JOIN sections sc ON sc.id = en.section_id
+LEFT JOIN exam_seats seat ON seat.exam_id = x.id AND seat.enrollment_id = en.id
+LEFT JOIN exam_seating_rooms sr ON sr.id = seat.seating_room_id
+LEFT JOIN rooms rm ON rm.id = sr.room_id
+WHERE ac.tenant_id = $1 AND ac.code = $2 AND x.status <> 'draft'
+`
+
+type ExAdmitVerifyParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	Code     string    `json:"code"`
+}
+
+type ExAdmitVerifyRow struct {
+	FullName    string      `json:"full_name"`
+	RollNo      string      `json:"roll_no"`
+	ClassName   string      `json:"class_name"`
+	SectionName string      `json:"section_name"`
+	ExamName    string      `json:"exam_name"`
+	StartDate   pgtype.Date `json:"start_date"`
+	EndDate     pgtype.Date `json:"end_date"`
+	BranchName  string      `json:"branch_name"`
+	SeatNo      int32       `json:"seat_no"`
+	SeatRoom    string      `json:"seat_room"`
+}
+
+func (q *Queries) ExAdmitVerify(ctx context.Context, arg ExAdmitVerifyParams) (ExAdmitVerifyRow, error) {
+	row := q.db.QueryRow(ctx, exAdmitVerify, arg.TenantID, arg.Code)
+	var i ExAdmitVerifyRow
+	err := row.Scan(
+		&i.FullName,
+		&i.RollNo,
+		&i.ClassName,
+		&i.SectionName,
+		&i.ExamName,
+		&i.StartDate,
+		&i.EndDate,
+		&i.BranchName,
+		&i.SeatNo,
+		&i.SeatRoom,
+	)
+	return i, err
+}
+
 const exApproveSheets = `-- name: ExApproveSheets :exec
 UPDATE mark_sheets SET status = 'approved', approved_by = $1, approved_at = now(), returned_reason = NULL
 WHERE tenant_id = $2 AND id = ANY($3::uuid[])
@@ -1489,6 +1791,23 @@ func (q *Queries) ExPapers(ctx context.Context, arg ExPapersParams) ([]ExPapersR
 	return items, nil
 }
 
+const exPublicTenant = `-- name: ExPublicTenant :one
+SELECT id, name FROM tenants WHERE slug = $1 AND deleted_at IS NULL
+`
+
+type ExPublicTenantRow struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+}
+
+// Admit card verification: the school by slug (tenants has no RLS).
+func (q *Queries) ExPublicTenant(ctx context.Context, slug string) (ExPublicTenantRow, error) {
+	row := q.db.QueryRow(ctx, exPublicTenant, slug)
+	var i ExPublicTenantRow
+	err := row.Scan(&i.ID, &i.Name)
+	return i, err
+}
+
 const exReminderTargets = `-- name: ExReminderTargets :many
 SELECT x.id AS exam_id, x.name AS exam_name, x.marks_due_on, p.id AS paper_id, c.name AS class_name, sj.name AS subject_name,
        s.id AS section_id, s.name AS section_name, u.id AS user_id, u.full_name, COALESCE(u.email, '')::text AS email
@@ -2003,6 +2322,27 @@ func (q *Queries) ExSections(ctx context.Context, arg ExSectionsParams) ([]ExSec
 	return items, nil
 }
 
+const exSetAdmitInstructions = `-- name: ExSetAdmitInstructions :exec
+UPDATE exams SET admit_instructions = $1, updated_by = $2 WHERE tenant_id = $3 AND id = $4
+`
+
+type ExSetAdmitInstructionsParams struct {
+	Instructions string     `json:"instructions"`
+	UserID       *uuid.UUID `json:"user_id"`
+	TenantID     uuid.UUID  `json:"tenant_id"`
+	ID           uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) ExSetAdmitInstructions(ctx context.Context, arg ExSetAdmitInstructionsParams) error {
+	_, err := q.db.Exec(ctx, exSetAdmitInstructions,
+		arg.Instructions,
+		arg.UserID,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
 const exSetModeratedMarks = `-- name: ExSetModeratedMarks :exec
 UPDATE marks m SET marks_obtained = u.marks_x100::numeric / 100, component_marks = NULLIF(u.component_marks, '')::jsonb,
        version = m.version + 1, updated_at = now()
@@ -2456,6 +2796,17 @@ func (q *Queries) ExTeaches(ctx context.Context, arg ExTeachesParams) (bool, err
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const exTenantSlug = `-- name: ExTenantSlug :one
+SELECT slug::text AS slug FROM tenants WHERE id = $1
+`
+
+func (q *Queries) ExTenantSlug(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, exTenantSlug, id)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
 }
 
 const exTenantTimezone = `-- name: ExTenantTimezone :one

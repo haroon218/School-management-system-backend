@@ -171,7 +171,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		feesMod,
 		attendanceMod,
 		timetable.New(d, calendarAdapter{schoolMod.Service}),
-		exams.New(d, notifyAdapter{commsMod.Service}),
+		exams.New(d, notifyAdapter{commsMod.Service}, feesMod.Service),
 		learning.New(d, learningFiles{filesMod.Service}),
 		documents.New(d, numbersAdapter{schoolMod.Service}),
 		library.New(d, numbersAdapter{schoolMod.Service}, libraryFees{feesMod.Service}),

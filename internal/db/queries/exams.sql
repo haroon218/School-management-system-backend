@@ -547,3 +547,92 @@ WHERE en.tenant_id = @tenant_id AND en.student_id = @student_id AND en.status NO
   AND (cs.id IS NULL OR (NOT cs.is_optional AND cs.elective_group_id IS NULL)
        OR EXISTS (SELECT 1 FROM student_electives se WHERE se.enrollment_id = en.id AND se.class_subject_id = cs.id))
 ORDER BY x.start_date DESC NULLS LAST, x.id, p.date NULLS LAST, p.start_time NULLS LAST, sj.name;
+
+-- ── Admit cards (E4, D097) ──
+
+-- name: ExAdmitStudents :many
+-- Students sitting the exam with what their admit card prints: photo, guardian, seat and the card's code.
+SELECT en.id AS enrollment_id, st.id AS student_id, st.full_name, st.admission_no,
+       COALESCE(en.roll_no, '')::text AS roll_no, st.dob, en.class_id, c.name AS class_name,
+       COALESCE(en.section_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS section_id,
+       COALESCE(sc.name, '')::text AS section_name, COALESCE(f.bucket_key, '')::text AS photo_key,
+       COALESCE(g.full_name, '')::text AS guardian_name, COALESCE(seat.seat_no, 0)::int AS seat_no,
+       COALESCE(rm.name, '')::text AS seat_room, COALESCE(ac.code, '')::text AS code, ac.released_at,
+       COALESCE(ac.released_reason, '')::text AS released_reason
+FROM exams x
+JOIN exam_classes ec ON ec.exam_id = x.id
+JOIN enrollments en ON en.class_id = ec.class_id AND en.academic_year_id = x.academic_year_id
+JOIN students st ON st.id = en.student_id AND st.deleted_at IS NULL
+JOIN classes c ON c.id = en.class_id
+LEFT JOIN sections sc ON sc.id = en.section_id
+LEFT JOIN files f ON f.id = st.photo_file_id AND f.deleted_at IS NULL
+LEFT JOIN LATERAL (
+    SELECT gu.full_name FROM student_guardians sg JOIN guardians gu ON gu.id = sg.guardian_id
+    WHERE sg.student_id = st.id
+    ORDER BY sg.is_primary_contact DESC, sg.is_fee_payer DESC, sg.created_at
+    LIMIT 1
+) g ON true
+LEFT JOIN exam_seats seat ON seat.exam_id = x.id AND seat.enrollment_id = en.id
+LEFT JOIN exam_seating_rooms sr ON sr.id = seat.seating_room_id
+LEFT JOIN rooms rm ON rm.id = sr.room_id
+LEFT JOIN admit_cards ac ON ac.exam_id = x.id AND ac.enrollment_id = en.id
+WHERE x.tenant_id = @tenant_id AND x.id = @exam_id AND en.status NOT IN ('transferred', 'left', 'graduated')
+  AND (sqlc.narg(class_id)::uuid IS NULL OR en.class_id = sqlc.narg(class_id)::uuid)
+  AND (sqlc.narg(section_id)::uuid IS NULL OR en.section_id = sqlc.narg(section_id)::uuid)
+  AND (sqlc.narg(student_id)::uuid IS NULL OR st.id = sqlc.narg(student_id)::uuid)
+ORDER BY c.sort, c.name, sc.name NULLS LAST, en.roll_no IS NULL, lpad(en.roll_no, 12, '0'), st.full_name;
+
+-- name: ExAdmitEnsure :exec
+-- Gives every listed enrollment a card (and its code) if it has none yet.
+INSERT INTO admit_cards (id, tenant_id, exam_id, enrollment_id, code)
+SELECT u.id, @tenant_id, @exam_id, u.enrollment_id, u.code
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@enrollment_ids::uuid[]) AS enrollment_id,
+             unnest(@codes::text[]) AS code) AS u
+ON CONFLICT DO NOTHING;
+
+-- name: ExAdmitRelease :execrows
+UPDATE admit_cards SET released_at = now(), released_by = @user_id, released_reason = @reason
+WHERE tenant_id = @tenant_id AND exam_id = @exam_id AND enrollment_id = ANY(@enrollment_ids::uuid[]);
+
+-- name: ExAdmitUnrelease :execrows
+UPDATE admit_cards SET released_at = NULL, released_by = NULL, released_reason = NULL
+WHERE tenant_id = @tenant_id AND exam_id = @exam_id AND enrollment_id = ANY(@enrollment_ids::uuid[]);
+
+-- name: ExSetAdmitInstructions :exec
+UPDATE exams SET admit_instructions = @instructions, updated_by = @user_id WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ExAdmitInstructions :one
+SELECT admit_instructions FROM exams WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ExAdmitPapers :many
+-- The exam's dated papers per class, for the card's timetable.
+SELECT p.class_id, sj.name AS subject_name, p.date, COALESCE(to_char(p.start_time, 'HH24:MI'), '')::text AS start_time,
+       COALESCE(to_char(p.end_time, 'HH24:MI'), '')::text AS end_time, COALESCE(r.name, '')::text AS room_name
+FROM exam_papers p
+JOIN subjects sj ON sj.id = p.subject_id
+LEFT JOIN rooms r ON r.id = p.room_id
+WHERE p.tenant_id = @tenant_id AND p.exam_id = @exam_id
+ORDER BY p.class_id, p.date NULLS LAST, p.start_time NULLS LAST, sj.name;
+
+-- name: ExPublicTenant :one
+-- Admit card verification: the school by slug (tenants has no RLS).
+SELECT id, name FROM tenants WHERE slug = @slug AND deleted_at IS NULL;
+
+-- name: ExTenantSlug :one
+SELECT slug::text AS slug FROM tenants WHERE id = @id;
+
+-- name: ExAdmitVerify :one
+SELECT st.full_name, COALESCE(en.roll_no, '')::text AS roll_no, c.name AS class_name, COALESCE(sc.name, '')::text AS section_name,
+       x.name AS exam_name, x.start_date, x.end_date, b.name AS branch_name, COALESCE(seat.seat_no, 0)::int AS seat_no,
+       COALESCE(rm.name, '')::text AS seat_room
+FROM admit_cards ac
+JOIN exams x ON x.id = ac.exam_id
+JOIN branches b ON b.id = x.branch_id
+JOIN enrollments en ON en.id = ac.enrollment_id
+JOIN students st ON st.id = en.student_id
+JOIN classes c ON c.id = en.class_id
+LEFT JOIN sections sc ON sc.id = en.section_id
+LEFT JOIN exam_seats seat ON seat.exam_id = x.id AND seat.enrollment_id = en.id
+LEFT JOIN exam_seating_rooms sr ON sr.id = seat.seating_room_id
+LEFT JOIN rooms rm ON rm.id = sr.room_id
+WHERE ac.tenant_id = @tenant_id AND ac.code = @code AND x.status <> 'draft';

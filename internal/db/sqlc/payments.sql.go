@@ -894,6 +894,46 @@ func (q *Queries) OpenInvoicesForUpdate(ctx context.Context, arg OpenInvoicesFor
 	return items, nil
 }
 
+const overdueByStudent = `-- name: OverdueByStudent :many
+SELECT i.student_id, sum(i.balance_minor)::bigint AS overdue_minor
+FROM invoices i
+WHERE i.tenant_id = $1 AND i.student_id = ANY($2::uuid[])
+  AND i.status IN ('issued', 'partially_paid') AND i.balance_minor > 0 AND i.due_date < $3::date
+GROUP BY i.student_id
+`
+
+type OverdueByStudentParams struct {
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	StudentIds []uuid.UUID `json:"student_ids"`
+	Today      pgtype.Date `json:"today"`
+}
+
+type OverdueByStudentRow struct {
+	StudentID    uuid.UUID `json:"student_id"`
+	OverdueMinor int64     `json:"overdue_minor"`
+}
+
+// Overdue balance per student on @today (E4 admit card hold).
+func (q *Queries) OverdueByStudent(ctx context.Context, arg OverdueByStudentParams) ([]OverdueByStudentRow, error) {
+	rows, err := q.db.Query(ctx, overdueByStudent, arg.TenantID, arg.StudentIds, arg.Today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OverdueByStudentRow{}
+	for rows.Next() {
+		var i OverdueByStudentRow
+		if err := rows.Scan(&i.StudentID, &i.OverdueMinor); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const overdueInvoicesForUpdate = `-- name: OverdueInvoicesForUpdate :many
 
 SELECT i.id, i.branch_id, i.due_date, i.net_minor, i.fine_minor,

@@ -557,6 +557,10 @@ func (s *Service) renderCards(ctx context.Context, cards []ReportCard) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
+	return s.htmlToPDF(ctx, html)
+}
+
+func (s *Service) htmlToPDF(ctx context.Context, html []byte) ([]byte, error) {
 	r := s.pdf
 	if r == nil {
 		r = pdf.Disabled{}

@@ -756,3 +756,21 @@ func nonEmpty(s string) *string {
 	}
 	return &s
 }
+
+// OverdueByStudent returns each listed student's overdue balance today (students with none are left out).
+// Exams use it to hold back defaulters' admit cards (E4, D097).
+func (s *Service) OverdueByStudent(ctx context.Context, p *auth.Principal, studentIDs []uuid.UUID) (map[uuid.UUID]int64, error) {
+	out := map[uuid.UUID]int64{}
+	if len(studentIDs) == 0 {
+		return out, nil
+	}
+	today := s.today(ctx, p.TenantID)
+	err := s.tx(ctx, p, func(ctx context.Context, _ pgx.Tx, q *sqlc.Queries) error {
+		rows, err := q.OverdueByStudent(ctx, sqlc.OverdueByStudentParams{TenantID: p.TenantID, StudentIds: studentIDs, Today: pgDate(today)})
+		for _, r := range rows {
+			out[r.StudentID] = r.OverdueMinor
+		}
+		return err
+	})
+	return out, err
+}
