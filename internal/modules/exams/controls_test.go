@@ -48,13 +48,16 @@ func TestCheckModeration(t *testing.T) {
 	parts := PaperRules{Max: 10000, Components: []Component{{Code: "th", Name: "Theory", Max: 7500}, {Code: "pr", Name: "Practical", Max: 2500}}}
 	fields := func(in ModerationInput, r PaperRules) string {
 		var f []string
-		for _, e := range checkModeration(&in, r) {
+		for _, e := range checkModeration(&in, r, true) {
 			f = append(f, e.Field)
 		}
 		return strings.Join(f, ",")
 	}
 	if got := fields(ModerationInput{Method: "add", Value: 2, Reason: "Hard paper"}, plain); got != "" {
 		t.Fatalf("valid add: %s", got)
+	}
+	if errs := checkModeration(&ModerationInput{Method: "add", Value: 2}, plain, false); len(errs) != 0 {
+		t.Fatalf("a preview needs no reason: %v", errs)
 	}
 	if got := fields(ModerationInput{Method: "scale", Value: 1, Reason: ""}, plain); got != "reason,value" {
 		t.Fatalf("scale 1 without reason: %s", got)

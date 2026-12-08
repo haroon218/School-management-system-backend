@@ -4047,7 +4047,7 @@ paths:
         "200": { description: List }
     post:
       tags: [exams]
-      summary: "Moderate sat marks while the exam accepts marks: {section_id? (default every section), component? (required on papers with parts), method add|scale, value (marks, may be negative | factor 0.5–2), cap? (no raise above; default the maximum), only_below?, reason}. ?preview=true reports {affected, unchanged, changes[{mark_id, from, to}]} without saving. 409 nothing_to_moderate | marks_closed (exams.marks.approve)"
+      summary: "Moderate sat marks while the exam accepts marks: {section_id? (default every section), component? (required on papers with parts), method add|scale, value (marks, may be negative | factor 0.5–2), cap? (no raise above; default the maximum), only_below?, reason (required to apply, not to preview)}. ?preview=true reports {affected, unchanged, changes[{mark_id, from, to}]} without saving. 409 nothing_to_moderate | marks_closed (exams.marks.approve)"
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
         - { name: preview, in: query, schema: { type: boolean } }

@@ -343,11 +343,12 @@ func max2(a, b Score) Score {
 	return b
 }
 
-func checkModeration(in *ModerationInput, r PaperRules) []apperr.FieldError {
+// A preview needs no reason yet (needReason=false); applying does.
+func checkModeration(in *ModerationInput, r PaperRules, needReason bool) []apperr.FieldError {
 	var errs []apperr.FieldError
 	in.Reason = strings.TrimSpace(in.Reason)
 	in.Component = strings.TrimSpace(in.Component)
-	if in.Reason == "" || utf8.RuneCountInString(in.Reason) > 300 {
+	if (needReason && in.Reason == "") || utf8.RuneCountInString(in.Reason) > 300 {
 		errs = append(errs, fe("reason", "required", "Say why the marks are being moderated (up to 300 characters)."))
 	}
 	if r.GradeMode {
@@ -401,7 +402,7 @@ func (s *Service) Moderate(ctx context.Context, p *auth.Principal, paperID uuid.
 		if err != nil {
 			return err
 		}
-		if errs := checkModeration(&in, rules); len(errs) > 0 {
+		if errs := checkModeration(&in, rules, apply); len(errs) > 0 {
 			return apperr.Validation(errs)
 		}
 		sec := uuid.Nil
