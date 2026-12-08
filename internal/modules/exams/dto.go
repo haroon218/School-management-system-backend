@@ -33,6 +33,7 @@ type examRequest struct {
 	EndDate          *string  `json:"end_date" validate:"omitempty,datetime=2006-01-02"`
 	GradingScaleID   *string  `json:"grading_scale_id" validate:"omitempty,uuid"`
 	BlockDefaulters  bool     `json:"block_defaulters"`
+	MarksDueOn       *string  `json:"marks_due_on" validate:"omitempty,datetime=2006-01-02"`
 	ClassIDs         []string `json:"class_ids" validate:"required,min=1,max=60,dive,uuid"`
 	WithPapers       bool     `json:"with_papers"`
 }

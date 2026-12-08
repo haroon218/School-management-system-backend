@@ -3697,7 +3697,7 @@ paths:
         "200": { description: Exams }
     post:
       tags: [exams]
-      summary: "Create a draft exam {branch_id, academic_year_id, term_id?, assessment_type_id, name, start_date?, end_date?, grading_scale_id? (default scale), block_defaulters, class_ids, with_papers (a paper per class subject with its default marks)} (exams.exam.manage)"
+      summary: "Create a draft exam {branch_id, academic_year_id, term_id?, assessment_type_id, name, start_date?, end_date?, grading_scale_id? (default scale), block_defaulters, marks_due_on? (marks deadline, inside the year and not before start_date), class_ids, with_papers (a paper per class subject with its default marks)} (exams.exam.manage)"
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
       responses:
         "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ExamDetail" } } } } } }
@@ -3955,7 +3955,7 @@ paths:
   /api/v1/exams/mark-sheets:
     get:
       tags: [exams]
-      summary: "Mark sheets (paper × section) with progress: all for approvers/managers unless mine=true, else the user's own subjects and sections (exams.marks.enter | .approve | exams.exam.manage)"
+      summary: "Mark sheets (paper × section) with progress: all for approvers/managers unless mine=true, else the user's own subjects and sections. Each row: teacher_id, teacher_name, marks_due_on, overdue, submitted_late, unlock_requested, unlock_reason (D095) (exams.marks.enter | .approve | exams.exam.manage)"
       parameters:
         - { name: branch_id, in: query, required: true, schema: { type: string, format: uuid } }
         - { name: academic_year_id, in: query, required: true, schema: { type: string, format: uuid } }
@@ -3989,6 +3989,87 @@ paths:
         - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MarkSheet" } } } } } }
+  /api/v1/exams/papers/{id}/sections/{sectionId}/unlock-request:
+    post:
+      tags: [exams]
+      summary: "A subject teacher asks to reopen a submitted or approved sheet {reason} while the exam accepts marks (D095). Approvers grant it with /return (back to draft) or decline it. 409 sheet_is_draft | marks_closed (exams.marks.enter)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, maxLength: 300 } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MarkSheet" } } } } } }
+  /api/v1/exams/papers/{id}/sections/{sectionId}/unlock-request/decline:
+    post:
+      tags: [exams]
+      summary: "Decline an open unlock request {note?}; the teacher sees the note. 409 no_unlock_request (exams.marks.approve)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string, maxLength: 300 } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MarkSheet" } } } } } }
+  /api/v1/exams/papers/{id}/sections/{sectionId}/import:
+    post:
+      tags: [exams]
+      summary: "Read a CSV or .xlsx mark file (≤ 2 MB, header row; Admission no or Roll no, then Marks / a column per part / Grade, Remarks; A, M, L = absent, absent-medical, absent-leave; E = exempt). Nothing is saved: returns {records (MarkInput[]), problems [{row, message}], matched, blank, unmatched, columns} for the screen to fill the grid (exams.marks.enter | .approve)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { text/csv: { schema: { type: string } }, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } } } }
+      responses:
+        "200": { description: Preview }
+  /api/v1/exams/papers/{id}/sections/{sectionId}/template.csv:
+    get:
+      tags: [exams]
+      summary: "The sheet's roster as a CSV to fill in, with entered marks"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: CSV, content: { text/csv: { schema: { type: string } } } }
+  /api/v1/exams/papers/{id}/sections/{sectionId}/template.xlsx:
+    get:
+      tags: [exams]
+      summary: "The same template as an Excel workbook"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: sectionId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: XLSX }
+  /api/v1/exams/papers/{id}/moderations:
+    get:
+      tags: [exams]
+      summary: "A paper's moderations, newest first (exams.marks.approve)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: List }
+    post:
+      tags: [exams]
+      summary: "Moderate sat marks while the exam accepts marks: {section_id? (default every section), component? (required on papers with parts), method add|scale, value (marks, may be negative | factor 0.5–2), cap? (no raise above; default the maximum), only_below?, reason}. ?preview=true reports {affected, unchanged, changes[{mark_id, from, to}]} without saving. 409 nothing_to_moderate | marks_closed (exams.marks.approve)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: preview, in: query, schema: { type: boolean } }
+      responses:
+        "201": { description: Applied }
+        "200": { description: Preview }
+  /api/v1/exams/papers/{id}/moderations/undo:
+    post:
+      tags: [exams]
+      summary: "Undo the latest moderation; marks edited since keep the new value. 409 nothing_to_undo (exams.marks.approve)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Restored }
+  /api/v1/exams/{id}/marks-reminders:
+    post:
+      tags: [exams]
+      summary: "Remind every teacher with a draft sheet in the exam now (in-app + email; once per teacher per day). A daily job also reminds from 2 days before marks_due_on (exams.marks.approve | exams.exam.manage)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: "{reminded: n}" }
   /api/v1/exams/papers/{id}/sections/{sectionId}/approve:
     post:
       tags: [exams]
@@ -7507,7 +7588,7 @@ components:
       description: enrollment_id, student_id, full_name, admission_no, roll_no, class_id, class_name, section_name, result, percentage, class_rank, suggestion (promote|graduate|detain|review), reason, next_class_id, next_class_name.
     MarkSheet:
       type: object
-      description: exam, paper (max/pass marks, components, assessment_mode), section, status (draft|submitted|approved), editable, edit_block, can_submit, can_approve, grades (exam scale bands), students[] and summary (entered, absent, exempt, passed, failed, average, highest, lowest).
+      description: exam, paper (max/pass marks, components, assessment_mode), section, status (draft|submitted|approved), editable, edit_block, can_submit, can_approve, can_moderate, can_request_unlock, marks_due_on, overdue, submitted_late, unlock (open request — requested_at, requested_by_name, reason — or null), unlock_declined (note on the last declined request), grades (exam scale bands), students[] (with absence_reason) and summary (entered, absent, exempt, passed, failed, average, highest, lowest).
     Period:
       type: object
       properties:

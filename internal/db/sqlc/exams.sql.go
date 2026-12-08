@@ -263,6 +263,33 @@ func (q *Queries) ExClearDefaultScale(ctx context.Context, arg ExClearDefaultSca
 	return err
 }
 
+const exDeclineUnlock = `-- name: ExDeclineUnlock :execrows
+UPDATE mark_sheets SET unlock_requested_by = NULL, unlock_requested_at = NULL, unlock_reason = NULL,
+       unlock_declined = $1
+WHERE tenant_id = $2 AND exam_paper_id = $3 AND section_id = $4
+  AND unlock_requested_at IS NOT NULL
+`
+
+type ExDeclineUnlockParams struct {
+	Note        *string   `json:"note"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	ExamPaperID uuid.UUID `json:"exam_paper_id"`
+	SectionID   uuid.UUID `json:"section_id"`
+}
+
+func (q *Queries) ExDeclineUnlock(ctx context.Context, arg ExDeclineUnlockParams) (int64, error) {
+	result, err := q.db.Exec(ctx, exDeclineUnlock,
+		arg.Note,
+		arg.TenantID,
+		arg.ExamPaperID,
+		arg.SectionID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const exDefaultScale = `-- name: ExDefaultScale :one
 SELECT id FROM grading_scales WHERE tenant_id = $1 AND is_default
 `
@@ -411,7 +438,7 @@ const exGet = `-- name: ExGet :one
 SELECT x.id, x.branch_id, x.academic_year_id, x.name, x.status, x.start_date, x.end_date, x.term_id,
        COALESCE(t.name, '')::text AS term_name, x.assessment_type_id, a.name AS assessment_type_name,
        a.code AS assessment_type_code, x.grading_scale_id, g.name AS grading_scale_name, x.block_defaulters,
-       x.updated_at, y.status AS year_status, y.name AS year_name
+       x.updated_at, x.marks_due_on, y.status AS year_status, y.name AS year_name
 FROM exams x
 JOIN assessment_types a ON a.id = x.assessment_type_id
 JOIN grading_scales g ON g.id = x.grading_scale_id
@@ -442,6 +469,7 @@ type ExGetRow struct {
 	GradingScaleName   string      `json:"grading_scale_name"`
 	BlockDefaulters    bool        `json:"block_defaulters"`
 	UpdatedAt          time.Time   `json:"updated_at"`
+	MarksDueOn         pgtype.Date `json:"marks_due_on"`
 	YearStatus         string      `json:"year_status"`
 	YearName           string      `json:"year_name"`
 }
@@ -466,6 +494,7 @@ func (q *Queries) ExGet(ctx context.Context, arg ExGetParams) (ExGetRow, error) 
 		&i.GradingScaleName,
 		&i.BlockDefaulters,
 		&i.UpdatedAt,
+		&i.MarksDueOn,
 		&i.YearStatus,
 		&i.YearName,
 	)
@@ -491,9 +520,10 @@ func (q *Queries) ExHasMarks(ctx context.Context, arg ExHasMarksParams) (bool, e
 
 const exInsert = `-- name: ExInsert :exec
 INSERT INTO exams (id, tenant_id, branch_id, academic_year_id, term_id, assessment_type_id, name, start_date, end_date,
-                   grading_scale_id, block_defaulters, created_by, updated_by)
+                   grading_scale_id, block_defaulters, marks_due_on, created_by, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-        $8, $9, $10, $11, $12, $12)
+        $8, $9, $10, $11, $12,
+        $13, $13)
 `
 
 type ExInsertParams struct {
@@ -508,6 +538,7 @@ type ExInsertParams struct {
 	EndDate          pgtype.Date `json:"end_date"`
 	GradingScaleID   uuid.UUID   `json:"grading_scale_id"`
 	BlockDefaulters  bool        `json:"block_defaulters"`
+	MarksDueOn       pgtype.Date `json:"marks_due_on"`
 	UserID           *uuid.UUID  `json:"user_id"`
 }
 
@@ -524,6 +555,7 @@ func (q *Queries) ExInsert(ctx context.Context, arg ExInsertParams) error {
 		arg.EndDate,
 		arg.GradingScaleID,
 		arg.BlockDefaulters,
+		arg.MarksDueOn,
 		arg.UserID,
 	)
 	return err
@@ -640,6 +672,49 @@ func (q *Queries) ExInsertInvigilators(ctx context.Context, arg ExInsertInvigila
 	return err
 }
 
+const exInsertModeration = `-- name: ExInsertModeration :exec
+INSERT INTO paper_moderations (id, tenant_id, exam_paper_id, section_id, component, method, value, cap, only_below,
+                               reason, affected, previous, applied_by)
+VALUES ($1, $2, $3, $4, $5, $6,
+        ($7::bigint)::numeric / 10000, ($8::bigint)::numeric / 100,
+        ($9::bigint)::numeric / 100, $10, $11, $12, $13)
+`
+
+type ExInsertModerationParams struct {
+	ID            uuid.UUID  `json:"id"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	ExamPaperID   uuid.UUID  `json:"exam_paper_id"`
+	SectionID     *uuid.UUID `json:"section_id"`
+	Component     *string    `json:"component"`
+	Method        string     `json:"method"`
+	ValueX10000   int64      `json:"value_x10000"`
+	CapX100       *int64     `json:"cap_x100"`
+	OnlyBelowX100 *int64     `json:"only_below_x100"`
+	Reason        string     `json:"reason"`
+	Affected      int32      `json:"affected"`
+	Previous      []byte     `json:"previous"`
+	UserID        *uuid.UUID `json:"user_id"`
+}
+
+func (q *Queries) ExInsertModeration(ctx context.Context, arg ExInsertModerationParams) error {
+	_, err := q.db.Exec(ctx, exInsertModeration,
+		arg.ID,
+		arg.TenantID,
+		arg.ExamPaperID,
+		arg.SectionID,
+		arg.Component,
+		arg.Method,
+		arg.ValueX10000,
+		arg.CapX100,
+		arg.OnlyBelowX100,
+		arg.Reason,
+		arg.Affected,
+		arg.Previous,
+		arg.UserID,
+	)
+	return err
+}
+
 const exInsertScale = `-- name: ExInsertScale :exec
 INSERT INTO grading_scales (id, tenant_id, name, type, is_default, created_by, updated_by)
 VALUES ($1, $2, $3, $4, $5, $6, $6)
@@ -710,11 +785,34 @@ func (q *Queries) ExInvigilators(ctx context.Context, arg ExInvigilatorsParams) 
 	return items, nil
 }
 
+const exLastModeration = `-- name: ExLastModeration :one
+SELECT pm.id, pm.previous FROM paper_moderations pm
+WHERE pm.tenant_id = $1 AND pm.exam_paper_id = $2 AND pm.undone_at IS NULL
+ORDER BY pm.created_at DESC LIMIT 1
+`
+
+type ExLastModerationParams struct {
+	TenantID    uuid.UUID `json:"tenant_id"`
+	ExamPaperID uuid.UUID `json:"exam_paper_id"`
+}
+
+type ExLastModerationRow struct {
+	ID       uuid.UUID `json:"id"`
+	Previous []byte    `json:"previous"`
+}
+
+func (q *Queries) ExLastModeration(ctx context.Context, arg ExLastModerationParams) (ExLastModerationRow, error) {
+	row := q.db.QueryRow(ctx, exLastModeration, arg.TenantID, arg.ExamPaperID)
+	var i ExLastModerationRow
+	err := row.Scan(&i.ID, &i.Previous)
+	return i, err
+}
+
 const exList = `-- name: ExList :many
 
 SELECT x.id, x.name, x.status, x.start_date, x.end_date, x.term_id, COALESCE(t.name, '')::text AS term_name,
        x.assessment_type_id, a.name AS assessment_type_name, a.code AS assessment_type_code,
-       x.grading_scale_id, g.name AS grading_scale_name, x.block_defaulters, x.updated_at,
+       x.grading_scale_id, g.name AS grading_scale_name, x.block_defaulters, x.updated_at, x.marks_due_on,
        (SELECT count(*) FROM exam_classes ec WHERE ec.exam_id = x.id)::int AS classes,
        (SELECT count(*) FROM exam_papers ep WHERE ep.exam_id = x.id)::int AS papers
 FROM exams x
@@ -748,6 +846,7 @@ type ExListRow struct {
 	GradingScaleName   string      `json:"grading_scale_name"`
 	BlockDefaulters    bool        `json:"block_defaulters"`
 	UpdatedAt          time.Time   `json:"updated_at"`
+	MarksDueOn         pgtype.Date `json:"marks_due_on"`
 	Classes            int32       `json:"classes"`
 	Papers             int32       `json:"papers"`
 }
@@ -782,8 +881,145 @@ func (q *Queries) ExList(ctx context.Context, arg ExListParams) ([]ExListRow, er
 			&i.GradingScaleName,
 			&i.BlockDefaulters,
 			&i.UpdatedAt,
+			&i.MarksDueOn,
 			&i.Classes,
 			&i.Papers,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exLiveTenants = `-- name: ExLiveTenants :many
+SELECT id, timezone FROM tenants WHERE deleted_at IS NULL AND status IN ('trial', 'active', 'past_due')
+`
+
+type ExLiveTenantsRow struct {
+	ID       uuid.UUID `json:"id"`
+	Timezone string    `json:"timezone"`
+}
+
+// Schools the daily marks reminder visits (each is then read under its own tenant, so RLS applies).
+func (q *Queries) ExLiveTenants(ctx context.Context) ([]ExLiveTenantsRow, error) {
+	rows, err := q.db.Query(ctx, exLiveTenants)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExLiveTenantsRow{}
+	for rows.Next() {
+		var i ExLiveTenantsRow
+		if err := rows.Scan(&i.ID, &i.Timezone); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exModerationMarks = `-- name: ExModerationMarks :many
+SELECT m.id, (m.marks_obtained * 100)::bigint AS marks_x100, COALESCE(m.component_marks, 'null'::jsonb)::jsonb AS component_marks
+FROM marks m JOIN enrollments en ON en.id = m.enrollment_id
+WHERE m.tenant_id = $1 AND m.exam_paper_id = $2 AND NOT m.is_absent AND NOT m.is_exempt
+  AND m.marks_obtained IS NOT NULL
+  AND ($3::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR en.section_id = $3::uuid)
+`
+
+type ExModerationMarksParams struct {
+	TenantID    uuid.UUID `json:"tenant_id"`
+	ExamPaperID uuid.UUID `json:"exam_paper_id"`
+	SectionID   uuid.UUID `json:"section_id"`
+}
+
+type ExModerationMarksRow struct {
+	ID             uuid.UUID `json:"id"`
+	MarksX100      int64     `json:"marks_x100"`
+	ComponentMarks []byte    `json:"component_marks"`
+}
+
+// The marks a moderation can change: sat (not absent/exempt) and with a mark, optionally one section.
+func (q *Queries) ExModerationMarks(ctx context.Context, arg ExModerationMarksParams) ([]ExModerationMarksRow, error) {
+	rows, err := q.db.Query(ctx, exModerationMarks, arg.TenantID, arg.ExamPaperID, arg.SectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExModerationMarksRow{}
+	for rows.Next() {
+		var i ExModerationMarksRow
+		if err := rows.Scan(&i.ID, &i.MarksX100, &i.ComponentMarks); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const exModerations = `-- name: ExModerations :many
+SELECT pm.id, pm.section_id, COALESCE(s.name, '')::text AS section_name, COALESCE(pm.component, '')::text AS component,
+       pm.method, (pm.value * 10000)::bigint AS value_x10000, COALESCE((pm.cap * 100)::bigint, -1)::bigint AS cap_x100,
+       COALESCE((pm.only_below * 100)::bigint, -1)::bigint AS only_below_x100, pm.reason, pm.affected, pm.undone_at, pm.created_at,
+       COALESCE((SELECT u.full_name FROM users u WHERE u.id = pm.applied_by), '')::text AS applied_by_name
+FROM paper_moderations pm LEFT JOIN sections s ON s.id = pm.section_id
+WHERE pm.tenant_id = $1 AND pm.exam_paper_id = $2
+ORDER BY pm.created_at DESC
+`
+
+type ExModerationsParams struct {
+	TenantID    uuid.UUID `json:"tenant_id"`
+	ExamPaperID uuid.UUID `json:"exam_paper_id"`
+}
+
+type ExModerationsRow struct {
+	ID            uuid.UUID  `json:"id"`
+	SectionID     *uuid.UUID `json:"section_id"`
+	SectionName   string     `json:"section_name"`
+	Component     string     `json:"component"`
+	Method        string     `json:"method"`
+	ValueX10000   int64      `json:"value_x10000"`
+	CapX100       int64      `json:"cap_x100"`
+	OnlyBelowX100 int64      `json:"only_below_x100"`
+	Reason        string     `json:"reason"`
+	Affected      int32      `json:"affected"`
+	UndoneAt      *time.Time `json:"undone_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	AppliedByName string     `json:"applied_by_name"`
+}
+
+func (q *Queries) ExModerations(ctx context.Context, arg ExModerationsParams) ([]ExModerationsRow, error) {
+	rows, err := q.db.Query(ctx, exModerations, arg.TenantID, arg.ExamPaperID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExModerationsRow{}
+	for rows.Next() {
+		var i ExModerationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.SectionID,
+			&i.SectionName,
+			&i.Component,
+			&i.Method,
+			&i.ValueX10000,
+			&i.CapX100,
+			&i.OnlyBelowX100,
+			&i.Reason,
+			&i.Affected,
+			&i.UndoneAt,
+			&i.CreatedAt,
+			&i.AppliedByName,
 		); err != nil {
 			return nil, err
 		}
@@ -867,7 +1103,7 @@ SELECT p.id, p.exam_id, p.class_id, c.name AS class_name, p.subject_id, sj.name 
        p.date, (p.max_marks * 100)::bigint AS max_x100, (p.pass_marks * 100)::bigint AS pass_x100,
        COALESCE(p.components, '[]'::jsonb)::jsonb AS components,
        x.name AS exam_name, x.status AS exam_status, x.branch_id, x.academic_year_id, x.grading_scale_id,
-       y.status AS year_status
+       y.status AS year_status, x.marks_due_on
 FROM exam_papers p
 JOIN exams x ON x.id = p.exam_id
 JOIN classes c ON c.id = p.class_id
@@ -899,6 +1135,7 @@ type ExPaperRow struct {
 	AcademicYearID uuid.UUID   `json:"academic_year_id"`
 	GradingScaleID uuid.UUID   `json:"grading_scale_id"`
 	YearStatus     string      `json:"year_status"`
+	MarksDueOn     pgtype.Date `json:"marks_due_on"`
 }
 
 // ── Marks ───────────────────────────────────────────────────────────────
@@ -923,6 +1160,7 @@ func (q *Queries) ExPaper(ctx context.Context, arg ExPaperParams) (ExPaperRow, e
 		&i.AcademicYearID,
 		&i.GradingScaleID,
 		&i.YearStatus,
+		&i.MarksDueOn,
 	)
 	return i, err
 }
@@ -1003,6 +1241,80 @@ func (q *Queries) ExPapers(ctx context.Context, arg ExPapersParams) ([]ExPapersR
 	return items, nil
 }
 
+const exReminderTargets = `-- name: ExReminderTargets :many
+SELECT x.id AS exam_id, x.name AS exam_name, x.marks_due_on, p.id AS paper_id, c.name AS class_name, sj.name AS subject_name,
+       s.id AS section_id, s.name AS section_name, u.id AS user_id, u.full_name, COALESCE(u.email, '')::text AS email
+FROM exam_papers p
+JOIN exams x ON x.id = p.exam_id AND x.status IN ('ongoing', 'marks_entry')
+JOIN academic_years y ON y.id = x.academic_year_id AND y.status <> 'closed'
+JOIN classes c ON c.id = p.class_id
+JOIN subjects sj ON sj.id = p.subject_id
+JOIN sections s ON s.class_id = p.class_id AND s.academic_year_id = x.academic_year_id
+JOIN teacher_assignments ta ON ta.section_id = s.id AND ta.subject_id = p.subject_id
+JOIN employees e ON e.id = ta.employee_id AND e.deleted_at IS NULL AND e.user_id IS NOT NULL
+JOIN users u ON u.id = e.user_id
+LEFT JOIN mark_sheets ms ON ms.exam_paper_id = p.id AND ms.section_id = s.id
+WHERE p.tenant_id = $1 AND COALESCE(ms.status, 'draft') = 'draft'
+  AND (CASE WHEN $2::uuid = '00000000-0000-0000-0000-000000000000'::uuid
+            THEN x.marks_due_on IS NOT NULL AND x.marks_due_on <= $3::date
+            ELSE x.id = $2::uuid END)
+ORDER BY u.id, x.name, c.name, sj.name, s.name
+`
+
+type ExReminderTargetsParams struct {
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	ExamID      uuid.UUID   `json:"exam_id"`
+	RemindUntil pgtype.Date `json:"remind_until"`
+}
+
+type ExReminderTargetsRow struct {
+	ExamID      uuid.UUID   `json:"exam_id"`
+	ExamName    string      `json:"exam_name"`
+	MarksDueOn  pgtype.Date `json:"marks_due_on"`
+	PaperID     uuid.UUID   `json:"paper_id"`
+	ClassName   string      `json:"class_name"`
+	SubjectName string      `json:"subject_name"`
+	SectionID   uuid.UUID   `json:"section_id"`
+	SectionName string      `json:"section_name"`
+	UserID      uuid.UUID   `json:"user_id"`
+	FullName    string      `json:"full_name"`
+	Email       string      `json:"email"`
+}
+
+// Teachers (with a login) of the incomplete sheets of exams that accept marks. exam_id = Nil → every such exam
+// of the tenant whose deadline is on or before remind_until (the daily job); otherwise one exam.
+func (q *Queries) ExReminderTargets(ctx context.Context, arg ExReminderTargetsParams) ([]ExReminderTargetsRow, error) {
+	rows, err := q.db.Query(ctx, exReminderTargets, arg.TenantID, arg.ExamID, arg.RemindUntil)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ExReminderTargetsRow{}
+	for rows.Next() {
+		var i ExReminderTargetsRow
+		if err := rows.Scan(
+			&i.ExamID,
+			&i.ExamName,
+			&i.MarksDueOn,
+			&i.PaperID,
+			&i.ClassName,
+			&i.SubjectName,
+			&i.SectionID,
+			&i.SectionName,
+			&i.UserID,
+			&i.FullName,
+			&i.Email,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const exRemovedClassesWithMarks = `-- name: ExRemovedClassesWithMarks :many
 SELECT DISTINCT p.class_id FROM exam_papers p JOIN marks m ON m.exam_paper_id = p.id
 WHERE p.tenant_id = $1 AND p.exam_id = $2 AND NOT (p.class_id = ANY($3::uuid[]))
@@ -1032,6 +1344,37 @@ func (q *Queries) ExRemovedClassesWithMarks(ctx context.Context, arg ExRemovedCl
 		return nil, err
 	}
 	return items, nil
+}
+
+const exRequestUnlock = `-- name: ExRequestUnlock :execrows
+
+UPDATE mark_sheets SET unlock_requested_by = $1, unlock_requested_at = now(), unlock_reason = $2,
+       unlock_declined = NULL
+WHERE tenant_id = $3 AND exam_paper_id = $4 AND section_id = $5
+  AND status IN ('submitted', 'approved')
+`
+
+type ExRequestUnlockParams struct {
+	UserID      *uuid.UUID `json:"user_id"`
+	Reason      *string    `json:"reason"`
+	TenantID    uuid.UUID  `json:"tenant_id"`
+	ExamPaperID uuid.UUID  `json:"exam_paper_id"`
+	SectionID   uuid.UUID  `json:"section_id"`
+}
+
+// ── Mark entry controls (E2, D095) ─────────────────────────────────────
+func (q *Queries) ExRequestUnlock(ctx context.Context, arg ExRequestUnlockParams) (int64, error) {
+	result, err := q.db.Exec(ctx, exRequestUnlock,
+		arg.UserID,
+		arg.Reason,
+		arg.TenantID,
+		arg.ExamPaperID,
+		arg.SectionID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const exRooms = `-- name: ExRooms :many
@@ -1315,6 +1658,31 @@ func (q *Queries) ExSections(ctx context.Context, arg ExSectionsParams) ([]ExSec
 	return items, nil
 }
 
+const exSetModeratedMarks = `-- name: ExSetModeratedMarks :exec
+UPDATE marks m SET marks_obtained = u.marks_x100::numeric / 100, component_marks = NULLIF(u.component_marks, '')::jsonb,
+       version = m.version + 1, updated_at = now()
+FROM (SELECT unnest($2::uuid[]) AS id, unnest($3::bigint[]) AS marks_x100,
+             unnest($4::text[]) AS component_marks) AS u
+WHERE m.tenant_id = $1 AND m.id = u.id
+`
+
+type ExSetModeratedMarksParams struct {
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	Ids            []uuid.UUID `json:"ids"`
+	MarksX100      []int64     `json:"marks_x100"`
+	ComponentMarks []string    `json:"component_marks"`
+}
+
+func (q *Queries) ExSetModeratedMarks(ctx context.Context, arg ExSetModeratedMarksParams) error {
+	_, err := q.db.Exec(ctx, exSetModeratedMarks,
+		arg.TenantID,
+		arg.Ids,
+		arg.MarksX100,
+		arg.ComponentMarks,
+	)
+	return err
+}
+
 const exSetStatus = `-- name: ExSetStatus :exec
 UPDATE exams SET status = $1, updated_by = $2 WHERE tenant_id = $3 AND id = $4
 `
@@ -1360,6 +1728,9 @@ func (q *Queries) ExSetupCounts(ctx context.Context, tenantID uuid.UUID) (ExSetu
 
 const exSheet = `-- name: ExSheet :one
 SELECT ms.id, ms.status, ms.submitted_at, ms.approved_at, COALESCE(ms.returned_reason, '')::text AS returned_reason,
+       ms.unlock_requested_at, COALESCE(ms.unlock_reason, '')::text AS unlock_reason,
+       COALESCE(ms.unlock_declined, '')::text AS unlock_declined,
+       COALESCE((SELECT u.full_name FROM users u WHERE u.id = ms.unlock_requested_by), '')::text AS unlock_requested_by_name,
        COALESCE((SELECT u.full_name FROM users u WHERE u.id = ms.submitted_by), '')::text AS submitted_by_name,
        COALESCE((SELECT u.full_name FROM users u WHERE u.id = ms.approved_by), '')::text AS approved_by_name
 FROM mark_sheets ms
@@ -1373,13 +1744,17 @@ type ExSheetParams struct {
 }
 
 type ExSheetRow struct {
-	ID              uuid.UUID  `json:"id"`
-	Status          string     `json:"status"`
-	SubmittedAt     *time.Time `json:"submitted_at"`
-	ApprovedAt      *time.Time `json:"approved_at"`
-	ReturnedReason  string     `json:"returned_reason"`
-	SubmittedByName string     `json:"submitted_by_name"`
-	ApprovedByName  string     `json:"approved_by_name"`
+	ID                    uuid.UUID  `json:"id"`
+	Status                string     `json:"status"`
+	SubmittedAt           *time.Time `json:"submitted_at"`
+	ApprovedAt            *time.Time `json:"approved_at"`
+	ReturnedReason        string     `json:"returned_reason"`
+	UnlockRequestedAt     *time.Time `json:"unlock_requested_at"`
+	UnlockReason          string     `json:"unlock_reason"`
+	UnlockDeclined        string     `json:"unlock_declined"`
+	UnlockRequestedByName string     `json:"unlock_requested_by_name"`
+	SubmittedByName       string     `json:"submitted_by_name"`
+	ApprovedByName        string     `json:"approved_by_name"`
 }
 
 func (q *Queries) ExSheet(ctx context.Context, arg ExSheetParams) (ExSheetRow, error) {
@@ -1391,6 +1766,10 @@ func (q *Queries) ExSheet(ctx context.Context, arg ExSheetParams) (ExSheetRow, e
 		&i.SubmittedAt,
 		&i.ApprovedAt,
 		&i.ReturnedReason,
+		&i.UnlockRequestedAt,
+		&i.UnlockReason,
+		&i.UnlockDeclined,
+		&i.UnlockRequestedByName,
 		&i.SubmittedByName,
 		&i.ApprovedByName,
 	)
@@ -1400,7 +1779,11 @@ func (q *Queries) ExSheet(ctx context.Context, arg ExSheetParams) (ExSheetRow, e
 const exSheets = `-- name: ExSheets :many
 SELECT x.id AS exam_id, x.name AS exam_name, x.status AS exam_status, p.id AS paper_id, p.class_id, c.name AS class_name,
        p.subject_id, sj.name AS subject_name, p.date, s.id AS section_id, s.name AS section_name,
-       COALESCE(ms.status, 'draft')::text AS status,
+       COALESCE(ms.status, 'draft')::text AS status, x.marks_due_on, ms.submitted_at,
+       (ms.unlock_requested_at IS NOT NULL)::bool AS unlock_requested, COALESCE(ms.unlock_reason, '')::text AS unlock_reason,
+       COALESCE((SELECT e.id FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+                 WHERE ta.section_id = s.id AND ta.subject_id = p.subject_id ORDER BY ta.role = 'primary' DESC LIMIT 1),
+                '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS teacher_id,
        COALESCE((SELECT e.full_name FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
                  WHERE ta.section_id = s.id AND ta.subject_id = p.subject_id ORDER BY ta.role = 'primary' DESC LIMIT 1), '')::text AS teacher_name,
        (SELECT count(*) FROM enrollments en
@@ -1433,21 +1816,26 @@ type ExSheetsParams struct {
 }
 
 type ExSheetsRow struct {
-	ExamID      uuid.UUID   `json:"exam_id"`
-	ExamName    string      `json:"exam_name"`
-	ExamStatus  string      `json:"exam_status"`
-	PaperID     uuid.UUID   `json:"paper_id"`
-	ClassID     uuid.UUID   `json:"class_id"`
-	ClassName   string      `json:"class_name"`
-	SubjectID   uuid.UUID   `json:"subject_id"`
-	SubjectName string      `json:"subject_name"`
-	Date        pgtype.Date `json:"date"`
-	SectionID   uuid.UUID   `json:"section_id"`
-	SectionName string      `json:"section_name"`
-	Status      string      `json:"status"`
-	TeacherName string      `json:"teacher_name"`
-	Students    int32       `json:"students"`
-	Entered     int32       `json:"entered"`
+	ExamID          uuid.UUID   `json:"exam_id"`
+	ExamName        string      `json:"exam_name"`
+	ExamStatus      string      `json:"exam_status"`
+	PaperID         uuid.UUID   `json:"paper_id"`
+	ClassID         uuid.UUID   `json:"class_id"`
+	ClassName       string      `json:"class_name"`
+	SubjectID       uuid.UUID   `json:"subject_id"`
+	SubjectName     string      `json:"subject_name"`
+	Date            pgtype.Date `json:"date"`
+	SectionID       uuid.UUID   `json:"section_id"`
+	SectionName     string      `json:"section_name"`
+	Status          string      `json:"status"`
+	MarksDueOn      pgtype.Date `json:"marks_due_on"`
+	SubmittedAt     *time.Time  `json:"submitted_at"`
+	UnlockRequested bool        `json:"unlock_requested"`
+	UnlockReason    string      `json:"unlock_reason"`
+	TeacherID       uuid.UUID   `json:"teacher_id"`
+	TeacherName     string      `json:"teacher_name"`
+	Students        int32       `json:"students"`
+	Entered         int32       `json:"entered"`
 }
 
 // Mark sheet progress per paper × section. exam_id = uuid.Nil → every exam of the year in the branch;
@@ -1480,6 +1868,11 @@ func (q *Queries) ExSheets(ctx context.Context, arg ExSheetsParams) ([]ExSheetsR
 			&i.SectionID,
 			&i.SectionName,
 			&i.Status,
+			&i.MarksDueOn,
+			&i.SubmittedAt,
+			&i.UnlockRequested,
+			&i.UnlockReason,
+			&i.TeacherID,
 			&i.TeacherName,
 			&i.Students,
 			&i.Entered,
@@ -1619,6 +2012,17 @@ func (q *Queries) ExTeaches(ctx context.Context, arg ExTeachesParams) (bool, err
 	return column_1, err
 }
 
+const exTenantTimezone = `-- name: ExTenantTimezone :one
+SELECT timezone FROM tenants WHERE id = $1
+`
+
+func (q *Queries) ExTenantTimezone(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, exTenantTimezone, id)
+	var timezone string
+	err := row.Scan(&timezone)
+	return timezone, err
+}
+
 const exTerms = `-- name: ExTerms :many
 SELECT id, name, sequence, start_date, end_date FROM terms
 WHERE tenant_id = $1 AND academic_year_id = $2 ORDER BY sequence
@@ -1678,11 +2082,25 @@ func (q *Queries) ExTouch(ctx context.Context, arg ExTouchParams) error {
 	return err
 }
 
+const exUndoModeration = `-- name: ExUndoModeration :exec
+UPDATE paper_moderations SET undone_at = now() WHERE tenant_id = $1 AND id = $2
+`
+
+type ExUndoModerationParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) ExUndoModeration(ctx context.Context, arg ExUndoModerationParams) error {
+	_, err := q.db.Exec(ctx, exUndoModeration, arg.TenantID, arg.ID)
+	return err
+}
+
 const exUpdate = `-- name: ExUpdate :exec
 UPDATE exams SET term_id = $1, assessment_type_id = $2, name = $3,
        start_date = $4, end_date = $5, grading_scale_id = $6,
-       block_defaulters = $7, updated_by = $8
-WHERE tenant_id = $9 AND id = $10
+       block_defaulters = $7, marks_due_on = $8, updated_by = $9
+WHERE tenant_id = $10 AND id = $11
 `
 
 type ExUpdateParams struct {
@@ -1693,6 +2111,7 @@ type ExUpdateParams struct {
 	EndDate          pgtype.Date `json:"end_date"`
 	GradingScaleID   uuid.UUID   `json:"grading_scale_id"`
 	BlockDefaulters  bool        `json:"block_defaulters"`
+	MarksDueOn       pgtype.Date `json:"marks_due_on"`
 	UserID           *uuid.UUID  `json:"user_id"`
 	TenantID         uuid.UUID   `json:"tenant_id"`
 	ID               uuid.UUID   `json:"id"`
@@ -1707,6 +2126,7 @@ func (q *Queries) ExUpdate(ctx context.Context, arg ExUpdateParams) error {
 		arg.EndDate,
 		arg.GradingScaleID,
 		arg.BlockDefaulters,
+		arg.MarksDueOn,
 		arg.UserID,
 		arg.TenantID,
 		arg.ID,
@@ -1874,6 +2294,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7,
 ON CONFLICT (exam_paper_id, section_id) DO UPDATE SET
     status = EXCLUDED.status, submitted_by = EXCLUDED.submitted_by, submitted_at = EXCLUDED.submitted_at,
     approved_by = EXCLUDED.approved_by, approved_at = EXCLUDED.approved_at, returned_reason = EXCLUDED.returned_reason,
+    unlock_requested_by = NULL, unlock_requested_at = NULL, unlock_reason = NULL,
+    unlock_declined = CASE WHEN EXCLUDED.status = mark_sheets.status THEN mark_sheets.unlock_declined END,
     updated_at = now()
 `
 

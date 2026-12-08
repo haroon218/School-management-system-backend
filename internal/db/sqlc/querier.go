@@ -473,6 +473,7 @@ type Querier interface {
 	ExClasses(ctx context.Context, arg ExClassesParams) ([]ExClassesRow, error)
 	ExClassesByIDs(ctx context.Context, arg ExClassesByIDsParams) ([]uuid.UUID, error)
 	ExClearDefaultScale(ctx context.Context, arg ExClearDefaultScaleParams) error
+	ExDeclineUnlock(ctx context.Context, arg ExDeclineUnlockParams) (int64, error)
 	ExDefaultScale(ctx context.Context, tenantID uuid.UUID) (uuid.UUID, error)
 	ExDelete(ctx context.Context, arg ExDeleteParams) error
 	ExDeleteAssessmentType(ctx context.Context, arg ExDeleteAssessmentTypeParams) (int64, error)
@@ -489,16 +490,28 @@ type Querier interface {
 	ExInsertBands(ctx context.Context, arg ExInsertBandsParams) error
 	ExInsertClasses(ctx context.Context, arg ExInsertClassesParams) error
 	ExInsertInvigilators(ctx context.Context, arg ExInsertInvigilatorsParams) error
+	ExInsertModeration(ctx context.Context, arg ExInsertModerationParams) error
 	ExInsertScale(ctx context.Context, arg ExInsertScaleParams) error
 	ExInvigilators(ctx context.Context, arg ExInvigilatorsParams) ([]ExInvigilatorsRow, error)
+	ExLastModeration(ctx context.Context, arg ExLastModerationParams) (ExLastModerationRow, error)
 	// ── Exams ───────────────────────────────────────────────────────────────
 	ExList(ctx context.Context, arg ExListParams) ([]ExListRow, error)
+	// Schools the daily marks reminder visits (each is then read under its own tenant, so RLS applies).
+	ExLiveTenants(ctx context.Context) ([]ExLiveTenantsRow, error)
+	// The marks a moderation can change: sat (not absent/exempt) and with a mark, optionally one section.
+	ExModerationMarks(ctx context.Context, arg ExModerationMarksParams) ([]ExModerationMarksRow, error)
+	ExModerations(ctx context.Context, arg ExModerationsParams) ([]ExModerationsRow, error)
 	// Invigilation duties of these staff on these dates in other exams (for double-booking checks).
 	ExOtherInvigilations(ctx context.Context, arg ExOtherInvigilationsParams) ([]ExOtherInvigilationsRow, error)
 	// ── Marks ───────────────────────────────────────────────────────────────
 	ExPaper(ctx context.Context, arg ExPaperParams) (ExPaperRow, error)
 	ExPapers(ctx context.Context, arg ExPapersParams) ([]ExPapersRow, error)
+	// Teachers (with a login) of the incomplete sheets of exams that accept marks. exam_id = Nil → every such exam
+	// of the tenant whose deadline is on or before remind_until (the daily job); otherwise one exam.
+	ExReminderTargets(ctx context.Context, arg ExReminderTargetsParams) ([]ExReminderTargetsRow, error)
 	ExRemovedClassesWithMarks(ctx context.Context, arg ExRemovedClassesWithMarksParams) ([]uuid.UUID, error)
+	// ── Mark entry controls (E2, D095) ─────────────────────────────────────
+	ExRequestUnlock(ctx context.Context, arg ExRequestUnlockParams) (int64, error)
 	ExRooms(ctx context.Context, arg ExRoomsParams) ([]ExRoomsRow, error)
 	ExRoomsByIDs(ctx context.Context, arg ExRoomsByIDsParams) ([]uuid.UUID, error)
 	// A section's students who sit a paper: current enrollments (electives only for those who chose them), plus
@@ -508,6 +521,7 @@ type Querier interface {
 	ExSection(ctx context.Context, arg ExSectionParams) (ExSectionRow, error)
 	// ── Lookups ─────────────────────────────────────────────────────────────
 	ExSections(ctx context.Context, arg ExSectionsParams) ([]ExSectionsRow, error)
+	ExSetModeratedMarks(ctx context.Context, arg ExSetModeratedMarksParams) error
 	ExSetStatus(ctx context.Context, arg ExSetStatusParams) error
 	// M10 exams (2.3). Marks and percentages travel as hundredths (bigint) so Go never does float maths;
 	// -1 / uuid.Nil / '' are "no value" sentinels where sqlc would otherwise mistype a nullable expression.
@@ -522,8 +536,10 @@ type Querier interface {
 	ExSubmittedSheets(ctx context.Context, arg ExSubmittedSheetsParams) ([]uuid.UUID, error)
 	// Whether the user is a subject teacher (primary or assistant) of the section for the subject.
 	ExTeaches(ctx context.Context, arg ExTeachesParams) (bool, error)
+	ExTenantTimezone(ctx context.Context, id uuid.UUID) (string, error)
 	ExTerms(ctx context.Context, arg ExTermsParams) ([]ExTermsRow, error)
 	ExTouch(ctx context.Context, arg ExTouchParams) error
+	ExUndoModeration(ctx context.Context, arg ExUndoModerationParams) error
 	ExUpdate(ctx context.Context, arg ExUpdateParams) error
 	ExUpdateAssessmentType(ctx context.Context, arg ExUpdateAssessmentTypeParams) (int64, error)
 	ExUpdateScale(ctx context.Context, arg ExUpdateScaleParams) (int64, error)

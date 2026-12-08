@@ -77,20 +77,35 @@ type MarkSheet struct {
 		PassMarks      Score       `json:"pass_marks"`
 		Components     []Component `json:"components"`
 	} `json:"paper"`
-	Section         IDName        `json:"section"`
-	Status          string        `json:"status"`
-	SubmittedAt     *time.Time    `json:"submitted_at"`
-	SubmittedByName string        `json:"submitted_by_name"`
-	ApprovedAt      *time.Time    `json:"approved_at"`
-	ApprovedByName  string        `json:"approved_by_name"`
-	ReturnedReason  string        `json:"returned_reason"`
-	Editable        bool          `json:"editable"`
-	EditBlock       string        `json:"edit_block"` // why not editable: marks_closed, sheet_submitted, sheet_approved, academic_year_closed
-	CanSubmit       bool          `json:"can_submit"`
-	CanApprove      bool          `json:"can_approve"`
-	Grades          []Band        `json:"grades"`
-	Students        []StudentMark `json:"students"`
-	Summary         SheetSummary  `json:"summary"`
+	Section         IDName     `json:"section"`
+	Status          string     `json:"status"`
+	SubmittedAt     *time.Time `json:"submitted_at"`
+	SubmittedByName string     `json:"submitted_by_name"`
+	ApprovedAt      *time.Time `json:"approved_at"`
+	ApprovedByName  string     `json:"approved_by_name"`
+	ReturnedReason  string     `json:"returned_reason"`
+	Editable        bool       `json:"editable"`
+	EditBlock       string     `json:"edit_block"` // why not editable: marks_closed, sheet_submitted, sheet_approved, academic_year_closed
+	CanSubmit       bool       `json:"can_submit"`
+	CanApprove      bool       `json:"can_approve"`
+	// E2: the exam's marks deadline; an open unlock request (or the note on a declined one); moderation rights.
+	MarksDueOn       *Date         `json:"marks_due_on"`
+	Overdue          bool          `json:"overdue"`
+	SubmittedLate    bool          `json:"submitted_late"`
+	Unlock           *UnlockState  `json:"unlock"`
+	UnlockDeclined   string        `json:"unlock_declined"`
+	CanRequestUnlock bool          `json:"can_request_unlock"`
+	CanModerate      bool          `json:"can_moderate"`
+	Grades           []Band        `json:"grades"`
+	Students         []StudentMark `json:"students"`
+	Summary          SheetSummary  `json:"summary"`
+}
+
+// UnlockState is an open request to reopen a submitted or approved sheet.
+type UnlockState struct {
+	RequestedAt     time.Time `json:"requested_at"`
+	RequestedByName string    `json:"requested_by_name"`
+	Reason          string    `json:"reason"`
 }
 
 // sheetCtx is everything loaded to read or change a sheet.
@@ -198,6 +213,17 @@ func (s *Service) buildSheet(ctx context.Context, q *sqlc.Queries, p *auth.Princ
 	out.EditBlock = c.editBlock(p)
 	out.Editable = out.EditBlock == ""
 	out.CanApprove = p.Can(permApprove) && c.paper.YearStatus != "closed"
+	open := c.paper.YearStatus != "closed" && marksOpen(c.paper.ExamStatus)
+	out.CanModerate = p.Can(permApprove) && open && c.paper.AssessmentMode != "grade"
+	out.MarksDueOn = dateOf(c.paper.MarksDueOn)
+	today, loc := s.today(ctx, q, p.TenantID)
+	out.Overdue, out.SubmittedLate = deadlineFlags(c.paper.MarksDueOn, c.sheet.Status, c.sheet.SubmittedAt, today, loc)
+	if c.sheet.UnlockRequestedAt != nil {
+		out.Unlock = &UnlockState{RequestedAt: *c.sheet.UnlockRequestedAt, RequestedByName: c.sheet.UnlockRequestedByName,
+			Reason: c.sheet.UnlockReason}
+	}
+	out.UnlockDeclined = c.sheet.UnlockDeclined
+	out.CanRequestUnlock = c.teaches && open && c.hasSheet && c.sheet.Status != SheetDraft && out.Unlock == nil
 	out.CanSubmit = out.Editable && c.sheet.Status == SheetDraft
 	out.Grades = c.bands
 	if out.Grades == nil {

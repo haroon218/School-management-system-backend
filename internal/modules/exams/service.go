@@ -43,6 +43,8 @@ type ResultNotice struct {
 // (one notice per published exam or aggregation).
 type Notifier interface {
 	ResultsPublished(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ref string, notices []ResultNotice) error
+	// MarksDue reminds subject teachers of draft mark sheets (E2).
+	MarksDue(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, notices []MarksDueNotice) error
 }
 
 var (
@@ -593,6 +595,7 @@ type ExamSummary struct {
 	GradingScaleID     uuid.UUID  `json:"grading_scale_id"`
 	GradingScaleName   string     `json:"grading_scale_name"`
 	BlockDefaulters    bool       `json:"block_defaulters"`
+	MarksDueOn         *Date      `json:"marks_due_on"`
 	Classes            int32      `json:"classes"`
 	Papers             int32      `json:"papers"`
 	UpdatedAt          time.Time  `json:"updated_at"`
@@ -614,7 +617,7 @@ func (s *Service) List(ctx context.Context, p *auth.Principal, branchID, yearID 
 				EndDate: dateOf(r.EndDate), TermID: r.TermID, TermName: r.TermName, AssessmentTypeID: r.AssessmentTypeID,
 				AssessmentTypeName: r.AssessmentTypeName, AssessmentTypeCode: r.AssessmentTypeCode,
 				GradingScaleID: r.GradingScaleID, GradingScaleName: r.GradingScaleName, BlockDefaulters: r.BlockDefaulters,
-				Classes: r.Classes, Papers: r.Papers, UpdatedAt: r.UpdatedAt})
+				MarksDueOn: dateOf(r.MarksDueOn), Classes: r.Classes, Papers: r.Papers, UpdatedAt: r.UpdatedAt})
 		}
 		return nil
 	})
@@ -651,21 +654,28 @@ type Paper struct {
 
 // SheetProgress is the state of one paper's marks for one section.
 type SheetProgress struct {
-	ExamID      uuid.UUID `json:"exam_id"`
-	ExamName    string    `json:"exam_name"`
-	ExamStatus  string    `json:"exam_status"`
-	PaperID     uuid.UUID `json:"paper_id"`
-	ClassID     uuid.UUID `json:"class_id"`
-	ClassName   string    `json:"class_name"`
-	SubjectID   uuid.UUID `json:"subject_id"`
-	SubjectName string    `json:"subject_name"`
-	Date        *Date     `json:"date"`
-	SectionID   uuid.UUID `json:"section_id"`
-	SectionName string    `json:"section_name"`
-	TeacherName string    `json:"teacher_name"`
-	Status      string    `json:"status"`
-	Students    int32     `json:"students"`
-	Entered     int32     `json:"entered"`
+	ExamID      uuid.UUID  `json:"exam_id"`
+	ExamName    string     `json:"exam_name"`
+	ExamStatus  string     `json:"exam_status"`
+	PaperID     uuid.UUID  `json:"paper_id"`
+	ClassID     uuid.UUID  `json:"class_id"`
+	ClassName   string     `json:"class_name"`
+	SubjectID   uuid.UUID  `json:"subject_id"`
+	SubjectName string     `json:"subject_name"`
+	Date        *Date      `json:"date"`
+	SectionID   uuid.UUID  `json:"section_id"`
+	SectionName string     `json:"section_name"`
+	TeacherID   *uuid.UUID `json:"teacher_id"`
+	TeacherName string     `json:"teacher_name"`
+	Status      string     `json:"status"`
+	Students    int32      `json:"students"`
+	Entered     int32      `json:"entered"`
+	// E2: the exam's marks deadline; overdue = still a draft after it; late = submitted after it.
+	MarksDueOn      *Date  `json:"marks_due_on"`
+	Overdue         bool   `json:"overdue"`
+	SubmittedLate   bool   `json:"submitted_late"`
+	UnlockRequested bool   `json:"unlock_requested"`
+	UnlockReason    string `json:"unlock_reason"`
 }
 
 // ExamDetail is an exam with its classes, date sheet and marks progress.
@@ -712,12 +722,19 @@ func (s *Service) sheets(ctx context.Context, q *sqlc.Queries, tenantID, branchI
 	if err != nil {
 		return nil, err
 	}
+	today, loc := s.today(ctx, q, tenantID)
 	out := make([]SheetProgress, len(rows))
 	for i, r := range rows {
 		out[i] = SheetProgress{ExamID: r.ExamID, ExamName: r.ExamName, ExamStatus: r.ExamStatus, PaperID: r.PaperID,
 			ClassID: r.ClassID, ClassName: r.ClassName, SubjectID: r.SubjectID, SubjectName: r.SubjectName,
 			Date: dateOf(r.Date), SectionID: r.SectionID, SectionName: r.SectionName, TeacherName: r.TeacherName,
-			Status: r.Status, Students: r.Students, Entered: r.Entered}
+			Status: r.Status, Students: r.Students, Entered: r.Entered, MarksDueOn: dateOf(r.MarksDueOn),
+			UnlockRequested: r.UnlockRequested, UnlockReason: r.UnlockReason}
+		if r.TeacherID != uuid.Nil {
+			id := r.TeacherID
+			out[i].TeacherID = &id
+		}
+		out[i].Overdue, out[i].SubmittedLate = deadlineFlags(r.MarksDueOn, r.Status, r.SubmittedAt, today, loc)
 	}
 	return out, nil
 }
@@ -728,7 +745,7 @@ func (s *Service) detail(ctx context.Context, q *sqlc.Queries, p *auth.Principal
 			EndDate: dateOf(x.EndDate), TermID: x.TermID, TermName: x.TermName, AssessmentTypeID: x.AssessmentTypeID,
 			AssessmentTypeName: x.AssessmentTypeName, AssessmentTypeCode: x.AssessmentTypeCode,
 			GradingScaleID: x.GradingScaleID, GradingScaleName: x.GradingScaleName, BlockDefaulters: x.BlockDefaulters,
-			UpdatedAt: x.UpdatedAt},
+			MarksDueOn: dateOf(x.MarksDueOn), UpdatedAt: x.UpdatedAt},
 		BranchID: x.BranchID, AcademicYearID: x.AcademicYearID, YearName: x.YearName, YearClosed: x.YearStatus == "closed",
 		ClassList: []IDName{}, PaperList: []Paper{}, Transitions: []string{},
 	}
@@ -799,6 +816,7 @@ type ExamInput struct {
 	EndDate          *time.Time
 	GradingScaleID   *uuid.UUID
 	BlockDefaulters  bool
+	MarksDueOn       *time.Time // marks entry deadline (E2); reminders and overdue flags use it
 	ClassIDs         []uuid.UUID
 	// WithPapers (create only) adds a paper for every subject of every class, with the class's default marks.
 	WithPapers bool
@@ -810,10 +828,13 @@ func (s *Service) checkExamInput(ctx context.Context, q *sqlc.Queries, p *auth.P
 	if in.StartDate != nil && in.EndDate != nil && in.EndDate.Before(*in.StartDate) {
 		errs = append(errs, fe("end_date", "after", "The exam must end on or after its start date."))
 	}
+	if in.MarksDueOn != nil && in.StartDate != nil && in.MarksDueOn.Before(*in.StartDate) {
+		errs = append(errs, fe("marks_due_on", "after", "The marks deadline can't be before the exam starts."))
+	}
 	for _, d := range []struct {
 		f string
 		v *time.Time
-	}{{"start_date", in.StartDate}, {"end_date", in.EndDate}} {
+	}{{"start_date", in.StartDate}, {"end_date", in.EndDate}, {"marks_due_on", in.MarksDueOn}} {
 		if d.v != nil && (d.v.Before(y.StartDate.Time) || d.v.After(y.EndDate.Time)) {
 			errs = append(errs, fe(d.f, "out_of_year", "Pick a date inside the academic year."))
 		}
@@ -889,7 +910,7 @@ func (s *Service) Create(ctx context.Context, p *auth.Principal, in ExamInput, m
 		err = q.ExInsert(ctx, sqlc.ExInsertParams{ID: id, TenantID: p.TenantID, BranchID: in.BranchID,
 			AcademicYearID: in.AcademicYearID, TermID: in.TermID, AssessmentTypeID: in.AssessmentTypeID, Name: in.Name,
 			StartDate: pgDate(in.StartDate), EndDate: pgDate(in.EndDate), GradingScaleID: *in.GradingScaleID,
-			BlockDefaulters: in.BlockDefaulters, UserID: &p.UserID})
+			BlockDefaulters: in.BlockDefaulters, MarksDueOn: pgDate(in.MarksDueOn), UserID: &p.UserID})
 		if dup(err) {
 			return errNameTaken
 		}
@@ -969,7 +990,8 @@ func (s *Service) Update(ctx context.Context, p *auth.Principal, id uuid.UUID, i
 		}
 		err = q.ExUpdate(ctx, sqlc.ExUpdateParams{ID: id, TenantID: p.TenantID, TermID: in.TermID,
 			AssessmentTypeID: in.AssessmentTypeID, Name: in.Name, StartDate: pgDate(in.StartDate), EndDate: pgDate(in.EndDate),
-			GradingScaleID: *in.GradingScaleID, BlockDefaulters: in.BlockDefaulters, UserID: &p.UserID})
+			GradingScaleID: *in.GradingScaleID, BlockDefaulters: in.BlockDefaulters, MarksDueOn: pgDate(in.MarksDueOn),
+			UserID: &p.UserID})
 		if dup(err) {
 			return errNameTaken
 		}

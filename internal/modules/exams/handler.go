@@ -1,6 +1,8 @@
 package exams
 
 import (
+	"io"
+	"mime"
 	"net/http"
 	"time"
 
@@ -180,7 +182,8 @@ func (h *handler) deleteType(w http.ResponseWriter, r *http.Request) {
 
 func examInput(req examRequest) ExamInput {
 	in := ExamInput{TermID: ptrID(req.TermID), Name: req.Name, StartDate: ptrDate(req.StartDate), EndDate: ptrDate(req.EndDate),
-		GradingScaleID: ptrID(req.GradingScaleID), BlockDefaulters: req.BlockDefaulters, WithPapers: req.WithPapers}
+		GradingScaleID: ptrID(req.GradingScaleID), BlockDefaulters: req.BlockDefaulters, WithPapers: req.WithPapers,
+		MarksDueOn: ptrDate(req.MarksDueOn)}
 	in.BranchID, _ = uuid.Parse(req.BranchID)
 	in.AcademicYearID, _ = uuid.Parse(req.AcademicYearID)
 	in.AssessmentTypeID, _ = uuid.Parse(req.AssessmentTypeID)
@@ -382,4 +385,127 @@ func (h *handler) returnSheet(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := h.svc.Return(r.Context(), auth.MustPrincipal(r.Context()), p, s, req.Reason, audit.MetaFrom(r))
 	reply(w, r, http.StatusOK, out, err)
+}
+
+// ── Mark entry controls (E2, D095) ──
+
+type unlockRequest struct {
+	Reason string `json:"reason" validate:"max=300"` // emptiness is reported by the service, in plain words
+}
+
+type declineRequest struct {
+	Note string `json:"note" validate:"max=300"`
+}
+
+func (h *handler) requestUnlock(w http.ResponseWriter, r *http.Request) {
+	p, s, err := paperSection(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req unlockRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	out, err := h.svc.RequestUnlock(r.Context(), auth.MustPrincipal(r.Context()), p, s, req.Reason, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) declineUnlock(w http.ResponseWriter, r *http.Request) {
+	p, s, err := paperSection(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req declineRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	out, err := h.svc.DeclineUnlock(r.Context(), auth.MustPrincipal(r.Context()), p, s, req.Note, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) remind(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	n, err := h.svc.RemindTeachers(r.Context(), auth.MustPrincipal(r.Context()), id, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, map[string]int{"reminded": n}, err)
+}
+
+func (h *handler) moderations(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Paper")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.Moderations(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+// moderate applies a moderation; ?preview=true only reports what would change.
+func (h *handler) moderate(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Paper")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var in ModerationInput
+	if !httpx.DecodeAndValidate(w, r, &in) {
+		return
+	}
+	preview := r.URL.Query().Get("preview") == "true"
+	out, err := h.svc.Moderate(r.Context(), auth.MustPrincipal(r.Context()), id, in, !preview, audit.MetaFrom(r))
+	reply(w, r, map[bool]int{true: http.StatusOK, false: http.StatusCreated}[preview], out, err)
+}
+
+func (h *handler) undoModeration(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Paper")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.UndoModeration(r.Context(), auth.MustPrincipal(r.Context()), id, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+// importMarks reads a CSV or .xlsx body (≤ 2 MB) and returns the entries; nothing is saved.
+func (h *handler) importMarks(w http.ResponseWriter, r *http.Request) {
+	p, s, err := paperSection(r)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(r.Body, maxImportBytes+1))
+	if err != nil {
+		httpx.Error(w, r, errImportFile)
+		return
+	}
+	out, err := h.svc.ImportMarks(r.Context(), auth.MustPrincipal(r.Context()), p, s, data)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) importTemplate(format string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, s, err := paperSection(r)
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		b, name, err := h.svc.ImportTemplate(r.Context(), auth.MustPrincipal(r.Context()), p, s, format)
+		if err != nil {
+			httpx.Error(w, r, err)
+			return
+		}
+		ct := "text/csv; charset=utf-8"
+		if format == "xlsx" {
+			ct = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+		}
+		w.Header().Set("Content-Type", ct)
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(b)
+	}
 }

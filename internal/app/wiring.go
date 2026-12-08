@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -181,6 +182,16 @@ func (a notifyAdapter) ResultsPublished(ctx context.Context, tx pgx.Tx, tenantID
 		}}
 	}
 	return a.NotifyGuardians(ctx, tx, tenantID, comms.EventResultsPublished, alerts)
+}
+
+func (a notifyAdapter) MarksDue(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, notices []exams.MarksDueNotice) error {
+	alerts := make([]comms.UserAlert, len(notices))
+	for i, n := range notices {
+		alerts[i] = comms.UserAlert{UserID: n.UserID, Name: n.Name, Email: n.Email, Ref: n.Ref, Link: "/exams/mark-sheets",
+			Vars: map[string]string{"exam.name": n.ExamName, "marks.due_on": n.DueOn, "marks.sheets": strings.Join(n.Sheets, "; "),
+				"marks.count": strconv.Itoa(len(n.Sheets))}}
+	}
+	return a.NotifyUsers(ctx, tx, tenantID, comms.EventMarksDue, alerts)
 }
 
 func (a notifyAdapter) FeeReminders(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, kind, ref string, rs []fees.Reminder) error {

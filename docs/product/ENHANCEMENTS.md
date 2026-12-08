@@ -12,6 +12,20 @@ reproduce today's behaviour so no school changes on upgrade.
 Status: ✅ done · ⏳ in progress · blank = planned. Build order is top to bottom (Wave 1 = what the owner asked for
 first: exams, payroll, HR).
 
+## Resume here (read first after "continue")
+
+- **Current item:** E2 Mark entry controls. **Step:** frontend (backend pushed: migration 00067, `exams/controls.go`, routes in `module.go`, OpenAPI done; D095 entry still to write).
+- Steps for every item: backend (migration → queries → service → routes → unit/integration tests → OpenAPI) →
+  frontend (models → api + demo → screens → specs) → local E2E (`scratchpad/e2e`) → DECISIONS entry → status here →
+  PROGRESS in both repos → commit + push both → check Render deploy and the live page.
+- Update the two lines above whenever a step finishes, so a new session knows where to pick up.
+- Skipped on purpose (need the owner's accounts): payment gateways, SMS/WhatsApp, push, AI insights, SSO.
+
+## Gaps against MODULES.md found in the 2026-12-08 audit (added to the waves below)
+
+- M01: TOTP two-factor login, sessions list with "log out other devices" → **I1**, **I2** (Wave 3).
+- M10: admit cards → E4. M22/M04: ID cards → S1. M24: webhook outbox → **W1** (Wave 3). Staff biometric import → H3.
+
 ## Wave 1 — Exams (M10)
 
 | # | Item | Status |
@@ -109,3 +123,6 @@ first: exams, payroll, HR).
 | FO1 | Front office: appointments, visitor pre-registration, early pick-up with guardian OTP | |
 | LR1 | Learning: lesson plan approval, homework analytics, online class links | |
 | IN1 | Inventory: reorder alerts, requisitions with approval | |
+| I1 | Two-factor login (TOTP) with recovery codes; required for owners/admins when the school turns it on | |
+| I2 | Active sessions list, log out one or all other devices | |
+| W1 | Webhook outbox: the school registers URLs per event, signed deliveries with retries and a log | |

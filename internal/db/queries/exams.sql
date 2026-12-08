@@ -106,7 +106,7 @@ WHERE y.tenant_id = @tenant_id AND y.id = @id;
 -- name: ExList :many
 SELECT x.id, x.name, x.status, x.start_date, x.end_date, x.term_id, COALESCE(t.name, '')::text AS term_name,
        x.assessment_type_id, a.name AS assessment_type_name, a.code AS assessment_type_code,
-       x.grading_scale_id, g.name AS grading_scale_name, x.block_defaulters, x.updated_at,
+       x.grading_scale_id, g.name AS grading_scale_name, x.block_defaulters, x.updated_at, x.marks_due_on,
        (SELECT count(*) FROM exam_classes ec WHERE ec.exam_id = x.id)::int AS classes,
        (SELECT count(*) FROM exam_papers ep WHERE ep.exam_id = x.id)::int AS papers
 FROM exams x
@@ -121,7 +121,7 @@ ORDER BY x.start_date NULLS LAST, x.name;
 SELECT x.id, x.branch_id, x.academic_year_id, x.name, x.status, x.start_date, x.end_date, x.term_id,
        COALESCE(t.name, '')::text AS term_name, x.assessment_type_id, a.name AS assessment_type_name,
        a.code AS assessment_type_code, x.grading_scale_id, g.name AS grading_scale_name, x.block_defaulters,
-       x.updated_at, y.status AS year_status, y.name AS year_name
+       x.updated_at, x.marks_due_on, y.status AS year_status, y.name AS year_name
 FROM exams x
 JOIN assessment_types a ON a.id = x.assessment_type_id
 JOIN grading_scales g ON g.id = x.grading_scale_id
@@ -131,14 +131,15 @@ WHERE x.tenant_id = @tenant_id AND x.id = @id;
 
 -- name: ExInsert :exec
 INSERT INTO exams (id, tenant_id, branch_id, academic_year_id, term_id, assessment_type_id, name, start_date, end_date,
-                   grading_scale_id, block_defaulters, created_by, updated_by)
+                   grading_scale_id, block_defaulters, marks_due_on, created_by, updated_by)
 VALUES (@id, @tenant_id, @branch_id, @academic_year_id, sqlc.narg(term_id), @assessment_type_id, @name,
-        sqlc.narg(start_date), sqlc.narg(end_date), @grading_scale_id, @block_defaulters, @user_id, @user_id);
+        sqlc.narg(start_date), sqlc.narg(end_date), @grading_scale_id, @block_defaulters, sqlc.narg(marks_due_on),
+        @user_id, @user_id);
 
 -- name: ExUpdate :exec
 UPDATE exams SET term_id = sqlc.narg(term_id), assessment_type_id = @assessment_type_id, name = @name,
        start_date = sqlc.narg(start_date), end_date = sqlc.narg(end_date), grading_scale_id = @grading_scale_id,
-       block_defaulters = @block_defaulters, updated_by = @user_id
+       block_defaulters = @block_defaulters, marks_due_on = sqlc.narg(marks_due_on), updated_by = @user_id
 WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: ExSetStatus :exec
@@ -253,7 +254,7 @@ SELECT p.id, p.exam_id, p.class_id, c.name AS class_name, p.subject_id, sj.name 
        p.date, (p.max_marks * 100)::bigint AS max_x100, (p.pass_marks * 100)::bigint AS pass_x100,
        COALESCE(p.components, '[]'::jsonb)::jsonb AS components,
        x.name AS exam_name, x.status AS exam_status, x.branch_id, x.academic_year_id, x.grading_scale_id,
-       y.status AS year_status
+       y.status AS year_status, x.marks_due_on
 FROM exam_papers p
 JOIN exams x ON x.id = p.exam_id
 JOIN classes c ON c.id = p.class_id
@@ -266,6 +267,9 @@ SELECT s.id, s.name, s.class_id, s.academic_year_id FROM sections s WHERE s.tena
 
 -- name: ExSheet :one
 SELECT ms.id, ms.status, ms.submitted_at, ms.approved_at, COALESCE(ms.returned_reason, '')::text AS returned_reason,
+       ms.unlock_requested_at, COALESCE(ms.unlock_reason, '')::text AS unlock_reason,
+       COALESCE(ms.unlock_declined, '')::text AS unlock_declined,
+       COALESCE((SELECT u.full_name FROM users u WHERE u.id = ms.unlock_requested_by), '')::text AS unlock_requested_by_name,
        COALESCE((SELECT u.full_name FROM users u WHERE u.id = ms.submitted_by), '')::text AS submitted_by_name,
        COALESCE((SELECT u.full_name FROM users u WHERE u.id = ms.approved_by), '')::text AS approved_by_name
 FROM mark_sheets ms
@@ -279,6 +283,8 @@ VALUES (@id, @tenant_id, @exam_paper_id, @section_id, @status, sqlc.narg(submitt
 ON CONFLICT (exam_paper_id, section_id) DO UPDATE SET
     status = EXCLUDED.status, submitted_by = EXCLUDED.submitted_by, submitted_at = EXCLUDED.submitted_at,
     approved_by = EXCLUDED.approved_by, approved_at = EXCLUDED.approved_at, returned_reason = EXCLUDED.returned_reason,
+    unlock_requested_by = NULL, unlock_requested_at = NULL, unlock_reason = NULL,
+    unlock_declined = CASE WHEN EXCLUDED.status = mark_sheets.status THEN mark_sheets.unlock_declined END,
     updated_at = now();
 
 -- name: ExRoster :many
@@ -334,7 +340,11 @@ SELECT EXISTS (SELECT 1 FROM teacher_assignments ta JOIN employees e ON e.id = t
 -- user_id = uuid.Nil → every section, else only sections the user teaches the subject in.
 SELECT x.id AS exam_id, x.name AS exam_name, x.status AS exam_status, p.id AS paper_id, p.class_id, c.name AS class_name,
        p.subject_id, sj.name AS subject_name, p.date, s.id AS section_id, s.name AS section_name,
-       COALESCE(ms.status, 'draft')::text AS status,
+       COALESCE(ms.status, 'draft')::text AS status, x.marks_due_on, ms.submitted_at,
+       (ms.unlock_requested_at IS NOT NULL)::bool AS unlock_requested, COALESCE(ms.unlock_reason, '')::text AS unlock_reason,
+       COALESCE((SELECT e.id FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
+                 WHERE ta.section_id = s.id AND ta.subject_id = p.subject_id ORDER BY ta.role = 'primary' DESC LIMIT 1),
+                '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS teacher_id,
        COALESCE((SELECT e.full_name FROM teacher_assignments ta JOIN employees e ON e.id = ta.employee_id
                  WHERE ta.section_id = s.id AND ta.subject_id = p.subject_id ORDER BY ta.role = 'primary' DESC LIMIT 1), '')::text AS teacher_name,
        (SELECT count(*) FROM enrollments en
@@ -364,3 +374,84 @@ WHERE ms.tenant_id = @tenant_id AND p.exam_id = @exam_id AND ms.status = 'submit
 -- name: ExApproveSheets :exec
 UPDATE mark_sheets SET status = 'approved', approved_by = @user_id, approved_at = now(), returned_reason = NULL
 WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]);
+
+-- ── Mark entry controls (E2, D095) ─────────────────────────────────────
+
+-- name: ExRequestUnlock :execrows
+UPDATE mark_sheets SET unlock_requested_by = @user_id, unlock_requested_at = now(), unlock_reason = @reason,
+       unlock_declined = NULL
+WHERE tenant_id = @tenant_id AND exam_paper_id = @exam_paper_id AND section_id = @section_id
+  AND status IN ('submitted', 'approved');
+
+-- name: ExDeclineUnlock :execrows
+UPDATE mark_sheets SET unlock_requested_by = NULL, unlock_requested_at = NULL, unlock_reason = NULL,
+       unlock_declined = @note
+WHERE tenant_id = @tenant_id AND exam_paper_id = @exam_paper_id AND section_id = @section_id
+  AND unlock_requested_at IS NOT NULL;
+
+-- name: ExReminderTargets :many
+-- Teachers (with a login) of the incomplete sheets of exams that accept marks. exam_id = Nil → every such exam
+-- of the tenant whose deadline is on or before remind_until (the daily job); otherwise one exam.
+SELECT x.id AS exam_id, x.name AS exam_name, x.marks_due_on, p.id AS paper_id, c.name AS class_name, sj.name AS subject_name,
+       s.id AS section_id, s.name AS section_name, u.id AS user_id, u.full_name, COALESCE(u.email, '')::text AS email
+FROM exam_papers p
+JOIN exams x ON x.id = p.exam_id AND x.status IN ('ongoing', 'marks_entry')
+JOIN academic_years y ON y.id = x.academic_year_id AND y.status <> 'closed'
+JOIN classes c ON c.id = p.class_id
+JOIN subjects sj ON sj.id = p.subject_id
+JOIN sections s ON s.class_id = p.class_id AND s.academic_year_id = x.academic_year_id
+JOIN teacher_assignments ta ON ta.section_id = s.id AND ta.subject_id = p.subject_id
+JOIN employees e ON e.id = ta.employee_id AND e.deleted_at IS NULL AND e.user_id IS NOT NULL
+JOIN users u ON u.id = e.user_id
+LEFT JOIN mark_sheets ms ON ms.exam_paper_id = p.id AND ms.section_id = s.id
+WHERE p.tenant_id = @tenant_id AND COALESCE(ms.status, 'draft') = 'draft'
+  AND (CASE WHEN @exam_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid
+            THEN x.marks_due_on IS NOT NULL AND x.marks_due_on <= @remind_until::date
+            ELSE x.id = @exam_id::uuid END)
+ORDER BY u.id, x.name, c.name, sj.name, s.name;
+
+-- name: ExLiveTenants :many
+-- Schools the daily marks reminder visits (each is then read under its own tenant, so RLS applies).
+SELECT id, timezone FROM tenants WHERE deleted_at IS NULL AND status IN ('trial', 'active', 'past_due');
+
+-- name: ExModerationMarks :many
+-- The marks a moderation can change: sat (not absent/exempt) and with a mark, optionally one section.
+SELECT m.id, (m.marks_obtained * 100)::bigint AS marks_x100, COALESCE(m.component_marks, 'null'::jsonb)::jsonb AS component_marks
+FROM marks m JOIN enrollments en ON en.id = m.enrollment_id
+WHERE m.tenant_id = @tenant_id AND m.exam_paper_id = @exam_paper_id AND NOT m.is_absent AND NOT m.is_exempt
+  AND m.marks_obtained IS NOT NULL
+  AND (@section_id::uuid = '00000000-0000-0000-0000-000000000000'::uuid OR en.section_id = @section_id::uuid);
+
+-- name: ExSetModeratedMarks :exec
+UPDATE marks m SET marks_obtained = u.marks_x100::numeric / 100, component_marks = NULLIF(u.component_marks, '')::jsonb,
+       version = m.version + 1, updated_at = now()
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@marks_x100::bigint[]) AS marks_x100,
+             unnest(@component_marks::text[]) AS component_marks) AS u
+WHERE m.tenant_id = @tenant_id AND m.id = u.id;
+
+-- name: ExInsertModeration :exec
+INSERT INTO paper_moderations (id, tenant_id, exam_paper_id, section_id, component, method, value, cap, only_below,
+                               reason, affected, previous, applied_by)
+VALUES (@id, @tenant_id, @exam_paper_id, sqlc.narg(section_id), sqlc.narg(component), @method,
+        (@value_x10000::bigint)::numeric / 10000, (sqlc.narg(cap_x100)::bigint)::numeric / 100,
+        (sqlc.narg(only_below_x100)::bigint)::numeric / 100, @reason, @affected, @previous, @user_id);
+
+-- name: ExModerations :many
+SELECT pm.id, pm.section_id, COALESCE(s.name, '')::text AS section_name, COALESCE(pm.component, '')::text AS component,
+       pm.method, (pm.value * 10000)::bigint AS value_x10000, COALESCE((pm.cap * 100)::bigint, -1)::bigint AS cap_x100,
+       COALESCE((pm.only_below * 100)::bigint, -1)::bigint AS only_below_x100, pm.reason, pm.affected, pm.undone_at, pm.created_at,
+       COALESCE((SELECT u.full_name FROM users u WHERE u.id = pm.applied_by), '')::text AS applied_by_name
+FROM paper_moderations pm LEFT JOIN sections s ON s.id = pm.section_id
+WHERE pm.tenant_id = @tenant_id AND pm.exam_paper_id = @exam_paper_id
+ORDER BY pm.created_at DESC;
+
+-- name: ExLastModeration :one
+SELECT pm.id, pm.previous FROM paper_moderations pm
+WHERE pm.tenant_id = @tenant_id AND pm.exam_paper_id = @exam_paper_id AND pm.undone_at IS NULL
+ORDER BY pm.created_at DESC LIMIT 1;
+
+-- name: ExUndoModeration :exec
+UPDATE paper_moderations SET undone_at = now() WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ExTenantTimezone :one
+SELECT timezone FROM tenants WHERE id = @id;

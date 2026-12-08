@@ -6,6 +6,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/deps"
 	"github.com/haroon218/school-management-system-backend/internal/core/httpx"
+	"github.com/haroon218/school-management-system-backend/internal/core/jobs"
 )
 
 // Module wires the Exams module (M10, 2.3–2.4).
@@ -17,6 +18,10 @@ type Module struct {
 // New builds the module. notify tells guardians about published results (may be nil).
 func New(d deps.Deps, notify Notifier) *Module {
 	svc := &Service{db: d.DB, clock: d.Clock, pdf: d.PDF, notify: notify}
+	if d.Jobs != nil {
+		jobs.Register(d.Jobs, &remindWorker{svc: svc})
+		jobs.Every(d.Jobs, remindEvery, remindArgs{})
+	}
 	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 
@@ -32,6 +37,7 @@ func (m *Module) Routes(r chi.Router) {
 	marks := auth.Require(httpx.Error, permEnter, permApprove, permManage)
 	enter := auth.Require(httpx.Error, permEnter, permApprove)
 	approve := auth.Require(httpx.Error, permApprove)
+	approveOrManage := auth.Require(httpx.Error, permApprove, permManage)
 	results := auth.Require(httpx.Error, permResultsView, permResultsManage)
 	manageResults := auth.Require(httpx.Error, permResultsManage)
 	remark := auth.Require(httpx.Error, permResultsRemark, permResultsManage)
@@ -54,6 +60,15 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(enter).Put("/papers/{id}/sections/{sectionId}", m.h.saveMarks)
 		r.With(enter).Post("/papers/{id}/sections/{sectionId}/submit", m.h.submit)
 		r.With(approve).Post("/papers/{id}/sections/{sectionId}/approve", m.h.approve)
+		r.With(enter).Post("/papers/{id}/sections/{sectionId}/unlock-request", m.h.requestUnlock)
+		r.With(approve).Post("/papers/{id}/sections/{sectionId}/unlock-request/decline", m.h.declineUnlock)
+		r.With(enter).Post("/papers/{id}/sections/{sectionId}/import", m.h.importMarks)
+		r.With(marks).Get("/papers/{id}/sections/{sectionId}/template.csv", m.h.importTemplate("csv"))
+		r.With(marks).Get("/papers/{id}/sections/{sectionId}/template.xlsx", m.h.importTemplate("xlsx"))
+		r.With(approve).Get("/papers/{id}/moderations", m.h.moderations)
+		r.With(approve).Post("/papers/{id}/moderations", m.h.moderate)
+		r.With(approve).Post("/papers/{id}/moderations/undo", m.h.undoModeration)
+		r.With(approveOrManage).Post("/{id}/marks-reminders", m.h.remind)
 		r.With(approve).Post("/papers/{id}/sections/{sectionId}/return", m.h.returnSheet)
 		r.With(results).Get("/students/{id}/results", m.h.studentResults)
 		r.With(results).Get("/results/{id}", m.h.result)

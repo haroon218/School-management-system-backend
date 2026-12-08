@@ -1040,6 +1040,7 @@ type Exam struct {
 	UpdatedAt        time.Time   `json:"updated_at"`
 	ComputedAt       *time.Time  `json:"computed_at"`
 	PublishedAt      *time.Time  `json:"published_at"`
+	MarksDueOn       pgtype.Date `json:"marks_due_on"`
 }
 
 type ExamClass struct {
@@ -1806,18 +1807,22 @@ type Mark struct {
 }
 
 type MarkSheet struct {
-	ID             uuid.UUID  `json:"id"`
-	TenantID       uuid.UUID  `json:"tenant_id"`
-	ExamPaperID    uuid.UUID  `json:"exam_paper_id"`
-	SectionID      uuid.UUID  `json:"section_id"`
-	Status         string     `json:"status"`
-	SubmittedBy    *uuid.UUID `json:"submitted_by"`
-	SubmittedAt    *time.Time `json:"submitted_at"`
-	ApprovedBy     *uuid.UUID `json:"approved_by"`
-	ApprovedAt     *time.Time `json:"approved_at"`
-	ReturnedReason *string    `json:"returned_reason"`
-	CreatedAt      time.Time  `json:"created_at"`
-	UpdatedAt      time.Time  `json:"updated_at"`
+	ID                uuid.UUID  `json:"id"`
+	TenantID          uuid.UUID  `json:"tenant_id"`
+	ExamPaperID       uuid.UUID  `json:"exam_paper_id"`
+	SectionID         uuid.UUID  `json:"section_id"`
+	Status            string     `json:"status"`
+	SubmittedBy       *uuid.UUID `json:"submitted_by"`
+	SubmittedAt       *time.Time `json:"submitted_at"`
+	ApprovedBy        *uuid.UUID `json:"approved_by"`
+	ApprovedAt        *time.Time `json:"approved_at"`
+	ReturnedReason    *string    `json:"returned_reason"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+	UnlockRequestedBy *uuid.UUID `json:"unlock_requested_by"`
+	UnlockRequestedAt *time.Time `json:"unlock_requested_at"`
+	UnlockReason      *string    `json:"unlock_reason"`
+	UnlockDeclined    *string    `json:"unlock_declined"`
 }
 
 type MedicalProfile struct {
@@ -1930,6 +1935,25 @@ type PaperInvigilator struct {
 	RoomID      *uuid.UUID `json:"room_id"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
+}
+
+type PaperModeration struct {
+	ID          uuid.UUID      `json:"id"`
+	TenantID    uuid.UUID      `json:"tenant_id"`
+	ExamPaperID uuid.UUID      `json:"exam_paper_id"`
+	SectionID   *uuid.UUID     `json:"section_id"`
+	Component   *string        `json:"component"`
+	Method      string         `json:"method"`
+	Value       pgtype.Numeric `json:"value"`
+	Cap         pgtype.Numeric `json:"cap"`
+	OnlyBelow   pgtype.Numeric `json:"only_below"`
+	Reason      string         `json:"reason"`
+	Affected    int32          `json:"affected"`
+	Previous    []byte         `json:"previous"`
+	UndoneAt    *time.Time     `json:"undone_at"`
+	AppliedBy   *uuid.UUID     `json:"applied_by"`
+	CreatedAt   time.Time      `json:"created_at"`
+	UpdatedAt   time.Time      `json:"updated_at"`
 }
 
 type Payment struct {

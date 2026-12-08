@@ -31,6 +31,7 @@ const (
 	EventIncident         = "welfare.incident"
 	EventConsent          = "activities.consent"
 	EventOutpass          = "hostel.outpass"
+	EventMarksDue         = "exams.marks_due"
 )
 
 // Channels a template can be written for. in_app goes to the inbox; the rest go through the outbox.
@@ -74,6 +75,8 @@ var Events = []EventDef{
 		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name", "decision.note"}},
 	{EventAdmRejected, "Application not successful", "Sent to the applicant's guardian when the application is rejected.",
 		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name", "decision.note"}},
+	{EventMarksDue, "Marks entry reminder", "Sent to subject teachers whose mark sheets are still drafts as the exam's marks deadline nears or passes.",
+		[]string{"school.name", "recipient.name", "exam.name", "marks.due_on", "marks.sheets", "marks.count"}},
 	{EventPayslip, "Payslip ready", "Sent to staff with a login when their month's payroll is marked paid.",
 		[]string{"school.name", "recipient.name", "payslip.period", "payslip.net", "payslip.paid_on"}},
 	{EventIncident, "Behaviour incident", "Sent to guardians when staff choose to tell them about a discipline incident.",
@@ -138,6 +141,11 @@ var defaults = []Template{
 		Body: "{{school.name}}: {{fees.amount}} for {{student.name}} is overdue since {{fees.due_date}}. Please pay or contact the office."},
 
 	{EventKey: EventMessage, Channel: ChannelInApp, Subject: "{{sender.name}} · {{student.name}}", Body: "{{message.excerpt}}"},
+	{EventKey: EventMarksDue, Channel: ChannelInApp, Subject: "Marks due: {{exam.name}}",
+		Body: "{{marks.count}} mark sheet(s) to finish by {{marks.due_on}}: {{marks.sheets}}."},
+	{EventKey: EventMarksDue, Channel: ChannelEmail, Subject: "{{school.name}}: marks due for {{exam.name}}",
+		Body: "Dear {{recipient.name}},\n\nPlease enter and submit marks for {{exam.name}} by {{marks.due_on}}. Still to do ({{marks.count}}): " +
+			"{{marks.sheets}}.\n\nSign in to the school portal and open Mark sheets.\n\n— {{school.name}}"},
 	{EventKey: EventPayslip, Channel: ChannelInApp, Subject: "Payslip for {{payslip.period}}",
 		Body: "Your salary of {{payslip.net}} was paid on {{payslip.paid_on}}. Open the payslip to download it."},
 	{EventKey: EventPayslip, Channel: ChannelEmail, Subject: "{{school.name}}: payslip for {{payslip.period}}",
