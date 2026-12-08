@@ -604,9 +604,9 @@ type ExamSummary struct {
 	MarksDueOn         *Date      `json:"marks_due_on"`
 	// DateSheetPublishedAt is when families were first told about the date sheet (E3).
 	DateSheetPublishedAt *time.Time `json:"date_sheet_published_at"`
-	Classes            int32      `json:"classes"`
-	Papers             int32      `json:"papers"`
-	UpdatedAt          time.Time  `json:"updated_at"`
+	Classes              int32      `json:"classes"`
+	Papers               int32      `json:"papers"`
+	UpdatedAt            time.Time  `json:"updated_at"`
 }
 
 // List returns a branch's exams for a year, optionally by status.

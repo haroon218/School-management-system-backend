@@ -24,19 +24,19 @@ type typeRequest struct {
 
 // examRequest creates (branch and year required) or updates an exam.
 type examRequest struct {
-	BranchID         string   `json:"branch_id" validate:"omitempty,uuid"`
-	AcademicYearID   string   `json:"academic_year_id" validate:"omitempty,uuid"`
-	TermID           *string  `json:"term_id" validate:"omitempty,uuid"`
-	AssessmentTypeID string   `json:"assessment_type_id" validate:"required,uuid"`
-	Name             string   `json:"name" validate:"required,max=80"`
-	StartDate        *string  `json:"start_date" validate:"omitempty,datetime=2006-01-02"`
-	EndDate          *string  `json:"end_date" validate:"omitempty,datetime=2006-01-02"`
-	GradingScaleID   *string  `json:"grading_scale_id" validate:"omitempty,uuid"`
-	BlockDefaulters  bool     `json:"block_defaulters"`
-	MarksDueOn       *string  `json:"marks_due_on" validate:"omitempty,datetime=2006-01-02"`
+	BranchID         string    `json:"branch_id" validate:"omitempty,uuid"`
+	AcademicYearID   string    `json:"academic_year_id" validate:"omitempty,uuid"`
+	TermID           *string   `json:"term_id" validate:"omitempty,uuid"`
+	AssessmentTypeID string    `json:"assessment_type_id" validate:"required,uuid"`
+	Name             string    `json:"name" validate:"required,max=80"`
+	StartDate        *string   `json:"start_date" validate:"omitempty,datetime=2006-01-02"`
+	EndDate          *string   `json:"end_date" validate:"omitempty,datetime=2006-01-02"`
+	GradingScaleID   *string   `json:"grading_scale_id" validate:"omitempty,uuid"`
+	BlockDefaulters  bool      `json:"block_defaulters"`
+	MarksDueOn       *string   `json:"marks_due_on" validate:"omitempty,datetime=2006-01-02"`
 	Sessions         []Session `json:"sessions" validate:"max=4"`
-	ClassIDs         []string `json:"class_ids" validate:"required,min=1,max=60,dive,uuid"`
-	WithPapers       bool     `json:"with_papers"`
+	ClassIDs         []string  `json:"class_ids" validate:"required,min=1,max=60,dive,uuid"`
+	WithPapers       bool      `json:"with_papers"`
 }
 
 type statusRequest struct {

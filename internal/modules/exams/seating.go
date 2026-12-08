@@ -555,9 +555,9 @@ type seatRoom struct {
 }
 
 type placed struct {
-	room                 uuid.UUID
-	enrollment           uuid.UUID
-	seatNo, row, col     int
+	room             uuid.UUID
+	enrollment       uuid.UUID
+	seatNo, row, col int
 }
 
 // usableSeats lists a room's seats in fill order: down each column (front to back), column by column.
