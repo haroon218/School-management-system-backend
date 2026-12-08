@@ -14,7 +14,7 @@ first: exams, payroll, HR).
 
 ## Resume here (read first after "continue")
 
-- **Current item:** E3 Date sheet and seating. **Step:** backend (start: migration 00068 for exam sessions, rooms and seating).
+- **Current item:** E3 Date sheet and seating. **Step:** frontend (backend pushed: migration 00068, `exams/seating.go`, routes, OpenAPI, comms event `exams.date_sheet`; D096 entry still to write). Local test exam "E3 Mid-term check" exists for UI testing (delete after).
 - Steps for every item: backend (migration → queries → service → routes → unit/integration tests → OpenAPI) →
   frontend (models → api + demo → screens → specs) → local E2E (`scratchpad/e2e`) → DECISIONS entry → status here →
   PROGRESS in both repos → commit + push both → check Render deploy and the live page.

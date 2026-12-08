@@ -95,6 +95,14 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(manage).Delete("/{id}", m.h.delete)
 		r.With(manage).Post("/{id}/status", m.h.setStatus)
 		r.With(manage).Put("/{id}/papers", m.h.savePapers)
+		r.With(view).Get("/{id}/date-sheet/checks", m.h.dateSheetChecks)
+		r.With(manage).Post("/{id}/date-sheet/notify", m.h.notifyDateSheet)
+		r.With(view).Get("/{id}/seating", m.h.seating)
+		r.With(manage).Put("/{id}/seating/rooms", m.h.saveSeatingRooms)
+		r.With(manage).Post("/{id}/seating/generate", m.h.generateSeating)
+		r.With(manage).Delete("/{id}/seating", m.h.clearSeating)
+		r.With(view).Get("/{id}/invigilation", m.h.roster)
+		r.With(manage).Post("/{id}/invigilation/auto", m.h.autoInvigilate)
 		r.With(approve).Post("/{id}/approve-all", m.h.approveAll)
 		r.With(results).Get("/{id}/results", m.h.examResults)
 		r.With(results).Get("/{id}/report-cards.pdf", m.h.sectionCardsPDF(true))
@@ -104,6 +112,7 @@ func (m *Module) Routes(r chi.Router) {
 		}
 	})
 	// Families: their own children's published results and report cards (guardianship is checked per child).
+	r.Get("/my/exams", m.h.myExams)
 	r.Get("/my/results", m.h.myResults)
 	r.Get("/my/results/{id}", m.h.myResult)
 	r.Get("/my/results/{id}/report-card", m.h.myReportCard)

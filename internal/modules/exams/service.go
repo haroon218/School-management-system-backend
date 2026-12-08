@@ -45,6 +45,8 @@ type Notifier interface {
 	ResultsPublished(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ref string, notices []ResultNotice) error
 	// MarksDue reminds subject teachers of draft mark sheets (E2).
 	MarksDue(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, notices []MarksDueNotice) error
+	// DateSheetPublished tells guardians a date sheet is out (E3).
+	DateSheetPublished(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ref string, notices []DateSheetNotice) error
 }
 
 var (
@@ -596,6 +598,8 @@ type ExamSummary struct {
 	GradingScaleName   string     `json:"grading_scale_name"`
 	BlockDefaulters    bool       `json:"block_defaulters"`
 	MarksDueOn         *Date      `json:"marks_due_on"`
+	// DateSheetPublishedAt is when families were first told about the date sheet (E3).
+	DateSheetPublishedAt *time.Time `json:"date_sheet_published_at"`
 	Classes            int32      `json:"classes"`
 	Papers             int32      `json:"papers"`
 	UpdatedAt          time.Time  `json:"updated_at"`
@@ -617,7 +621,7 @@ func (s *Service) List(ctx context.Context, p *auth.Principal, branchID, yearID 
 				EndDate: dateOf(r.EndDate), TermID: r.TermID, TermName: r.TermName, AssessmentTypeID: r.AssessmentTypeID,
 				AssessmentTypeName: r.AssessmentTypeName, AssessmentTypeCode: r.AssessmentTypeCode,
 				GradingScaleID: r.GradingScaleID, GradingScaleName: r.GradingScaleName, BlockDefaulters: r.BlockDefaulters,
-				MarksDueOn: dateOf(r.MarksDueOn), Classes: r.Classes, Papers: r.Papers, UpdatedAt: r.UpdatedAt})
+				MarksDueOn: dateOf(r.MarksDueOn), DateSheetPublishedAt: r.DateSheetPublishedAt, Classes: r.Classes, Papers: r.Papers, UpdatedAt: r.UpdatedAt})
 		}
 		return nil
 	})
@@ -689,6 +693,7 @@ type ExamDetail struct {
 	PaperList      []Paper         `json:"paper_list"`
 	Sheets         []SheetProgress `json:"sheets"`
 	Transitions    []string        `json:"transitions"`
+	Sessions       []Session       `json:"sessions"`
 }
 
 func (s *Service) exam(ctx context.Context, q *sqlc.Queries, p *auth.Principal, id uuid.UUID) (sqlc.ExGetRow, error) {
@@ -745,7 +750,8 @@ func (s *Service) detail(ctx context.Context, q *sqlc.Queries, p *auth.Principal
 			EndDate: dateOf(x.EndDate), TermID: x.TermID, TermName: x.TermName, AssessmentTypeID: x.AssessmentTypeID,
 			AssessmentTypeName: x.AssessmentTypeName, AssessmentTypeCode: x.AssessmentTypeCode,
 			GradingScaleID: x.GradingScaleID, GradingScaleName: x.GradingScaleName, BlockDefaulters: x.BlockDefaulters,
-			MarksDueOn: dateOf(x.MarksDueOn), UpdatedAt: x.UpdatedAt},
+			MarksDueOn: dateOf(x.MarksDueOn), DateSheetPublishedAt: x.DateSheetPublishedAt, UpdatedAt: x.UpdatedAt},
+		Sessions: parseSessions(x.Sessions),
 		BranchID: x.BranchID, AcademicYearID: x.AcademicYearID, YearName: x.YearName, YearClosed: x.YearStatus == "closed",
 		ClassList: []IDName{}, PaperList: []Paper{}, Transitions: []string{},
 	}
@@ -817,6 +823,7 @@ type ExamInput struct {
 	GradingScaleID   *uuid.UUID
 	BlockDefaulters  bool
 	MarksDueOn       *time.Time // marks entry deadline (E2); reminders and overdue flags use it
+	Sessions         []Session  // named sittings (morning, afternoon) the date sheet picks times from (E3)
 	ClassIDs         []uuid.UUID
 	// WithPapers (create only) adds a paper for every subject of every class, with the class's default marks.
 	WithPapers bool
@@ -825,6 +832,7 @@ type ExamInput struct {
 func (s *Service) checkExamInput(ctx context.Context, q *sqlc.Queries, p *auth.Principal, y sqlc.ExYearRow, in *ExamInput) error {
 	var errs []apperr.FieldError
 	in.Name = strings.TrimSpace(in.Name)
+	errs = append(errs, checkSessions(in.Sessions)...)
 	if in.StartDate != nil && in.EndDate != nil && in.EndDate.Before(*in.StartDate) {
 		errs = append(errs, fe("end_date", "after", "The exam must end on or after its start date."))
 	}
@@ -910,7 +918,8 @@ func (s *Service) Create(ctx context.Context, p *auth.Principal, in ExamInput, m
 		err = q.ExInsert(ctx, sqlc.ExInsertParams{ID: id, TenantID: p.TenantID, BranchID: in.BranchID,
 			AcademicYearID: in.AcademicYearID, TermID: in.TermID, AssessmentTypeID: in.AssessmentTypeID, Name: in.Name,
 			StartDate: pgDate(in.StartDate), EndDate: pgDate(in.EndDate), GradingScaleID: *in.GradingScaleID,
-			BlockDefaulters: in.BlockDefaulters, MarksDueOn: pgDate(in.MarksDueOn), UserID: &p.UserID})
+			BlockDefaulters: in.BlockDefaulters, MarksDueOn: pgDate(in.MarksDueOn), Sessions: sessionsJSON(in.Sessions),
+			UserID: &p.UserID})
 		if dup(err) {
 			return errNameTaken
 		}
@@ -991,7 +1000,7 @@ func (s *Service) Update(ctx context.Context, p *auth.Principal, id uuid.UUID, i
 		err = q.ExUpdate(ctx, sqlc.ExUpdateParams{ID: id, TenantID: p.TenantID, TermID: in.TermID,
 			AssessmentTypeID: in.AssessmentTypeID, Name: in.Name, StartDate: pgDate(in.StartDate), EndDate: pgDate(in.EndDate),
 			GradingScaleID: *in.GradingScaleID, BlockDefaulters: in.BlockDefaulters, MarksDueOn: pgDate(in.MarksDueOn),
-			UserID: &p.UserID})
+			Sessions: sessionsJSON(in.Sessions), UserID: &p.UserID})
 		if dup(err) {
 			return errNameTaken
 		}
@@ -1080,6 +1089,18 @@ func (s *Service) SetStatus(ctx context.Context, p *auth.Principal, id uuid.UUID
 		}
 		if err := q.ExSetStatus(ctx, sqlc.ExSetStatusParams{ID: id, TenantID: p.TenantID, Status: to, UserID: &p.UserID}); err != nil {
 			return err
+		}
+		// The first time the date sheet goes out, families hear about it (E3).
+		if to != StatusDraft {
+			n, err := q.ExMarkDateSheetPublished(ctx, sqlc.ExMarkDateSheetPublishedParams{TenantID: p.TenantID, ID: id})
+			if err != nil {
+				return err
+			}
+			if n == 1 {
+				if _, err := s.notifyDateSheet(ctx, tx, q, p, id, "date-sheet:"+id.String()); err != nil {
+					return err
+				}
+			}
 		}
 		after, err := s.exam(ctx, q, p, id)
 		if err != nil {

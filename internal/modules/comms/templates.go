@@ -32,6 +32,7 @@ const (
 	EventConsent          = "activities.consent"
 	EventOutpass          = "hostel.outpass"
 	EventMarksDue         = "exams.marks_due"
+	EventDateSheet        = "exams.date_sheet"
 )
 
 // Channels a template can be written for. in_app goes to the inbox; the rest go through the outbox.
@@ -75,6 +76,8 @@ var Events = []EventDef{
 		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name", "decision.note"}},
 	{EventAdmRejected, "Application not successful", "Sent to the applicant's guardian when the application is rejected.",
 		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name", "decision.note"}},
+	{EventDateSheet, "Date sheet published", "Sent to guardians when an exam is scheduled (and when staff re-send its date sheet).",
+		[]string{"school.name", "guardian.name", "student.name", "exam.name", "exam.starts_on", "exam.papers"}},
 	{EventMarksDue, "Marks entry reminder", "Sent to subject teachers whose mark sheets are still drafts as the exam's marks deadline nears or passes.",
 		[]string{"school.name", "recipient.name", "exam.name", "marks.due_on", "marks.sheets", "marks.count"}},
 	{EventPayslip, "Payslip ready", "Sent to staff with a login when their month's payroll is marked paid.",
@@ -141,6 +144,13 @@ var defaults = []Template{
 		Body: "{{school.name}}: {{fees.amount}} for {{student.name}} is overdue since {{fees.due_date}}. Please pay or contact the office."},
 
 	{EventKey: EventMessage, Channel: ChannelInApp, Subject: "{{sender.name}} · {{student.name}}", Body: "{{message.excerpt}}"},
+	{EventKey: EventDateSheet, Channel: ChannelInApp, Subject: "{{exam.name}} date sheet",
+		Body: "{{student.name}} sits {{exam.papers}} paper(s) from {{exam.starts_on}}. See the dates, times and seat."},
+	{EventKey: EventDateSheet, Channel: ChannelEmail, Subject: "{{exam.name}} date sheet for {{student.name}}",
+		Body: "Dear {{guardian.name}},\n\nThe {{exam.name}} date sheet is out. {{student.name}} sits {{exam.papers}} paper(s) " +
+			"starting {{exam.starts_on}}. Sign in to the parent portal to see each paper's date, time and room.\n\n— {{school.name}}"},
+	{EventKey: EventDateSheet, Channel: ChannelSMS,
+		Body: "{{school.name}}: {{exam.name}} for {{student.name}} starts {{exam.starts_on}}. Date sheet in the parent portal."},
 	{EventKey: EventMarksDue, Channel: ChannelInApp, Subject: "Marks due: {{exam.name}}",
 		Body: "{{marks.count}} mark sheet(s) to finish by {{marks.due_on}}: {{marks.sheets}}."},
 	{EventKey: EventMarksDue, Channel: ChannelEmail, Subject: "{{school.name}}: marks due for {{exam.name}}",

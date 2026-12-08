@@ -483,6 +483,10 @@ type Querier interface {
 	ExDeleteMarks(ctx context.Context, arg ExDeleteMarksParams) error
 	ExDeletePapersExcept(ctx context.Context, arg ExDeletePapersExceptParams) error
 	ExDeleteScale(ctx context.Context, arg ExDeleteScaleParams) (int64, error)
+	ExDeleteSeatingRooms(ctx context.Context, arg ExDeleteSeatingRoomsParams) error
+	ExDeleteSeats(ctx context.Context, arg ExDeleteSeatsParams) error
+	// Everyone sitting the exam: current enrollments in its classes (in class, section and roll order).
+	ExExamStudents(ctx context.Context, arg ExExamStudentsParams) ([]ExExamStudentsRow, error)
 	ExGet(ctx context.Context, arg ExGetParams) (ExGetRow, error)
 	ExHasMarks(ctx context.Context, arg ExHasMarksParams) (bool, error)
 	ExInsert(ctx context.Context, arg ExInsertParams) error
@@ -492,17 +496,23 @@ type Querier interface {
 	ExInsertInvigilators(ctx context.Context, arg ExInsertInvigilatorsParams) error
 	ExInsertModeration(ctx context.Context, arg ExInsertModerationParams) error
 	ExInsertScale(ctx context.Context, arg ExInsertScaleParams) error
+	ExInsertSeatingRooms(ctx context.Context, arg ExInsertSeatingRoomsParams) error
+	ExInsertSeats(ctx context.Context, arg ExInsertSeatsParams) error
 	ExInvigilators(ctx context.Context, arg ExInvigilatorsParams) ([]ExInvigilatorsRow, error)
 	ExLastModeration(ctx context.Context, arg ExLastModerationParams) (ExLastModerationRow, error)
 	// ── Exams ───────────────────────────────────────────────────────────────
 	ExList(ctx context.Context, arg ExListParams) ([]ExListRow, error)
 	// Schools the daily marks reminder visits (each is then read under its own tenant, so RLS applies).
 	ExLiveTenants(ctx context.Context) ([]ExLiveTenantsRow, error)
+	// ── Date sheet publishing, seating and invigilation (E3) ─────────────────
+	ExMarkDateSheetPublished(ctx context.Context, arg ExMarkDateSheetPublishedParams) (int64, error)
 	// The marks a moderation can change: sat (not absent/exempt) and with a mark, optionally one section.
 	ExModerationMarks(ctx context.Context, arg ExModerationMarksParams) ([]ExModerationMarksRow, error)
 	ExModerations(ctx context.Context, arg ExModerationsParams) ([]ExModerationsRow, error)
 	// Invigilation duties of these staff on these dates in other exams (for double-booking checks).
 	ExOtherInvigilations(ctx context.Context, arg ExOtherInvigilationsParams) ([]ExOtherInvigilationsRow, error)
+	// Papers of other exams in these rooms on these dates (a room can't hold two exams at once).
+	ExOtherRoomPapers(ctx context.Context, arg ExOtherRoomPapersParams) ([]ExOtherRoomPapersRow, error)
 	// ── Marks ───────────────────────────────────────────────────────────────
 	ExPaper(ctx context.Context, arg ExPaperParams) (ExPaperRow, error)
 	ExPapers(ctx context.Context, arg ExPapersParams) ([]ExPapersRow, error)
@@ -518,10 +528,13 @@ type Querier interface {
 	// anyone who already has a mark.
 	ExRoster(ctx context.Context, arg ExRosterParams) ([]ExRosterRow, error)
 	ExScales(ctx context.Context, tenantID uuid.UUID) ([]ExScalesRow, error)
+	ExSeatingRooms(ctx context.Context, arg ExSeatingRoomsParams) ([]ExSeatingRoomsRow, error)
+	ExSeats(ctx context.Context, arg ExSeatsParams) ([]ExSeatsRow, error)
 	ExSection(ctx context.Context, arg ExSectionParams) (ExSectionRow, error)
 	// ── Lookups ─────────────────────────────────────────────────────────────
 	ExSections(ctx context.Context, arg ExSectionsParams) ([]ExSectionsRow, error)
 	ExSetModeratedMarks(ctx context.Context, arg ExSetModeratedMarksParams) error
+	ExSetSeating(ctx context.Context, arg ExSetSeatingParams) error
 	ExSetStatus(ctx context.Context, arg ExSetStatusParams) error
 	// M10 exams (2.3). Marks and percentages travel as hundredths (bigint) so Go never does float maths;
 	// -1 / uuid.Nil / '' are "no value" sentinels where sqlc would otherwise mistype a nullable expression.
@@ -533,6 +546,8 @@ type Querier interface {
 	ExSheets(ctx context.Context, arg ExSheetsParams) ([]ExSheetsRow, error)
 	ExStaff(ctx context.Context, arg ExStaffParams) ([]ExStaffRow, error)
 	ExStaffByIDs(ctx context.Context, arg ExStaffByIDsParams) ([]uuid.UUID, error)
+	// A child's papers in exams whose date sheet is out (not draft), with their seat; electives only when chosen.
+	ExStudentExamPapers(ctx context.Context, arg ExStudentExamPapersParams) ([]ExStudentExamPapersRow, error)
 	ExSubmittedSheets(ctx context.Context, arg ExSubmittedSheetsParams) ([]uuid.UUID, error)
 	// Whether the user is a subject teacher (primary or assistant) of the section for the subject.
 	ExTeaches(ctx context.Context, arg ExTeachesParams) (bool, error)

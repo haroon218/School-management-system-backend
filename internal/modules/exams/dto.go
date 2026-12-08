@@ -34,6 +34,7 @@ type examRequest struct {
 	GradingScaleID   *string  `json:"grading_scale_id" validate:"omitempty,uuid"`
 	BlockDefaulters  bool     `json:"block_defaulters"`
 	MarksDueOn       *string  `json:"marks_due_on" validate:"omitempty,datetime=2006-01-02"`
+	Sessions         []Session `json:"sessions" validate:"max=4"`
 	ClassIDs         []string `json:"class_ids" validate:"required,min=1,max=60,dive,uuid"`
 	WithPapers       bool     `json:"with_papers"`
 }
@@ -71,4 +72,25 @@ type marksRequest struct {
 
 type returnRequest struct {
 	Reason string `json:"reason" validate:"required,max=300"`
+}
+
+type seatingRoomRequest struct {
+	RoomID string `json:"room_id" validate:"required,uuid"`
+	Rows   int    `json:"rows" validate:"min=1,max=50"`
+	Cols   int    `json:"cols" validate:"min=1,max=30"`
+}
+
+type seatingRoomsRequest struct {
+	Rooms []seatingRoomRequest `json:"rooms" validate:"max=40,dive"`
+}
+
+type seatingRequest struct {
+	Mix   bool   `json:"mix"`
+	Gap   bool   `json:"gap"`
+	Order string `json:"order" validate:"omitempty,oneof=roll name admission"`
+}
+
+type autoInvigilateRequest struct {
+	StaffIDs []string `json:"staff_ids" validate:"required,min=1,max=300,dive,uuid"`
+	PerRoom  int      `json:"per_room" validate:"min=1,max=3"`
 }

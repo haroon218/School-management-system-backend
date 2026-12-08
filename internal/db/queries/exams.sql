@@ -107,6 +107,7 @@ WHERE y.tenant_id = @tenant_id AND y.id = @id;
 SELECT x.id, x.name, x.status, x.start_date, x.end_date, x.term_id, COALESCE(t.name, '')::text AS term_name,
        x.assessment_type_id, a.name AS assessment_type_name, a.code AS assessment_type_code,
        x.grading_scale_id, g.name AS grading_scale_name, x.block_defaulters, x.updated_at, x.marks_due_on,
+       x.date_sheet_published_at,
        (SELECT count(*) FROM exam_classes ec WHERE ec.exam_id = x.id)::int AS classes,
        (SELECT count(*) FROM exam_papers ep WHERE ep.exam_id = x.id)::int AS papers
 FROM exams x
@@ -121,7 +122,9 @@ ORDER BY x.start_date NULLS LAST, x.name;
 SELECT x.id, x.branch_id, x.academic_year_id, x.name, x.status, x.start_date, x.end_date, x.term_id,
        COALESCE(t.name, '')::text AS term_name, x.assessment_type_id, a.name AS assessment_type_name,
        a.code AS assessment_type_code, x.grading_scale_id, g.name AS grading_scale_name, x.block_defaulters,
-       x.updated_at, x.marks_due_on, y.status AS year_status, y.name AS year_name
+       x.updated_at, x.marks_due_on, y.status AS year_status, y.name AS year_name,
+       COALESCE(x.sessions, '[]'::jsonb)::jsonb AS sessions, x.date_sheet_published_at,
+       COALESCE(x.seating, '{}'::jsonb)::jsonb AS seating
 FROM exams x
 JOIN assessment_types a ON a.id = x.assessment_type_id
 JOIN grading_scales g ON g.id = x.grading_scale_id
@@ -131,15 +134,16 @@ WHERE x.tenant_id = @tenant_id AND x.id = @id;
 
 -- name: ExInsert :exec
 INSERT INTO exams (id, tenant_id, branch_id, academic_year_id, term_id, assessment_type_id, name, start_date, end_date,
-                   grading_scale_id, block_defaulters, marks_due_on, created_by, updated_by)
+                   grading_scale_id, block_defaulters, marks_due_on, sessions, created_by, updated_by)
 VALUES (@id, @tenant_id, @branch_id, @academic_year_id, sqlc.narg(term_id), @assessment_type_id, @name,
         sqlc.narg(start_date), sqlc.narg(end_date), @grading_scale_id, @block_defaulters, sqlc.narg(marks_due_on),
-        @user_id, @user_id);
+        NULLIF(@sessions::text, '')::jsonb, @user_id, @user_id);
 
 -- name: ExUpdate :exec
 UPDATE exams SET term_id = sqlc.narg(term_id), assessment_type_id = @assessment_type_id, name = @name,
        start_date = sqlc.narg(start_date), end_date = sqlc.narg(end_date), grading_scale_id = @grading_scale_id,
-       block_defaulters = @block_defaulters, marks_due_on = sqlc.narg(marks_due_on), updated_by = @user_id
+       block_defaulters = @block_defaulters, marks_due_on = sqlc.narg(marks_due_on),
+       sessions = NULLIF(@sessions::text, '')::jsonb, updated_by = @user_id
 WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: ExSetStatus :exec
@@ -455,3 +459,91 @@ UPDATE paper_moderations SET undone_at = now() WHERE tenant_id = @tenant_id AND 
 
 -- name: ExTenantTimezone :one
 SELECT timezone FROM tenants WHERE id = @id;
+
+-- ── Date sheet publishing, seating and invigilation (E3) ─────────────────
+
+-- name: ExMarkDateSheetPublished :execrows
+UPDATE exams SET date_sheet_published_at = now()
+WHERE tenant_id = @tenant_id AND id = @id AND date_sheet_published_at IS NULL;
+
+-- name: ExExamStudents :many
+-- Everyone sitting the exam: current enrollments in its classes (in class, section and roll order).
+SELECT en.id AS enrollment_id, st.id AS student_id, st.full_name, st.admission_no, COALESCE(en.roll_no, '')::text AS roll_no,
+       en.class_id, c.name AS class_name, COALESCE(en.section_id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS section_id,
+       COALESCE(sc.name, '')::text AS section_name
+FROM exams x
+JOIN exam_classes ec ON ec.exam_id = x.id
+JOIN enrollments en ON en.class_id = ec.class_id AND en.academic_year_id = x.academic_year_id
+JOIN students st ON st.id = en.student_id AND st.deleted_at IS NULL
+JOIN classes c ON c.id = en.class_id
+LEFT JOIN sections sc ON sc.id = en.section_id
+WHERE x.tenant_id = @tenant_id AND x.id = @exam_id AND en.status NOT IN ('transferred', 'left', 'graduated')
+ORDER BY c.sort, c.name, sc.name NULLS LAST, en.roll_no IS NULL, lpad(en.roll_no, 12, '0'), st.full_name;
+
+-- name: ExSeatingRooms :many
+SELECT sr.id, sr.room_id, r.name AS room_name, r.code AS room_code, r.capacity, sr.rows, sr.cols, sr.position
+FROM exam_seating_rooms sr JOIN rooms r ON r.id = sr.room_id
+WHERE sr.tenant_id = @tenant_id AND sr.exam_id = @exam_id
+ORDER BY sr.position, r.code;
+
+-- name: ExDeleteSeatingRooms :exec
+DELETE FROM exam_seating_rooms WHERE tenant_id = @tenant_id AND exam_id = @exam_id;
+
+-- name: ExInsertSeatingRooms :exec
+INSERT INTO exam_seating_rooms (id, tenant_id, exam_id, room_id, rows, cols, position)
+SELECT u.id, @tenant_id, @exam_id, u.room_id, u.rows, u.cols, u.position
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@room_ids::uuid[]) AS room_id, unnest(@rows::int[]) AS rows,
+             unnest(@cols::int[]) AS cols, unnest(@positions::int[]) AS position) AS u;
+
+-- name: ExDeleteSeats :exec
+DELETE FROM exam_seats WHERE tenant_id = @tenant_id AND exam_id = @exam_id;
+
+-- name: ExInsertSeats :exec
+INSERT INTO exam_seats (id, tenant_id, exam_id, seating_room_id, enrollment_id, seat_no, row_no, col_no)
+SELECT u.id, @tenant_id, @exam_id, u.seating_room_id, u.enrollment_id, u.seat_no, u.row_no, u.col_no
+FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@seating_room_ids::uuid[]) AS seating_room_id,
+             unnest(@enrollment_ids::uuid[]) AS enrollment_id, unnest(@seat_nos::int[]) AS seat_no,
+             unnest(@row_nos::int[]) AS row_no, unnest(@col_nos::int[]) AS col_no) AS u;
+
+-- name: ExSeats :many
+SELECT s.seating_room_id, s.enrollment_id, s.seat_no, s.row_no, s.col_no
+FROM exam_seats s WHERE s.tenant_id = @tenant_id AND s.exam_id = @exam_id
+ORDER BY s.seating_room_id, s.seat_no;
+
+-- name: ExSetSeating :exec
+UPDATE exams SET seating = NULLIF(@seating::text, '')::jsonb, updated_by = @user_id
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ExOtherRoomPapers :many
+-- Papers of other exams in these rooms on these dates (a room can't hold two exams at once).
+SELECT p.room_id, p.date, to_char(p.start_time, 'HH24:MI')::text AS start_time, to_char(p.end_time, 'HH24:MI')::text AS end_time,
+       x.name AS exam_name, c.name AS class_name, sj.name AS subject_name
+FROM exam_papers p
+JOIN exams x ON x.id = p.exam_id
+JOIN classes c ON c.id = p.class_id
+JOIN subjects sj ON sj.id = p.subject_id
+WHERE p.tenant_id = @tenant_id AND p.exam_id <> @exam_id AND p.room_id = ANY(@room_ids::uuid[])
+  AND p.date = ANY(@dates::date[]) AND p.start_time IS NOT NULL AND p.end_time IS NOT NULL;
+
+-- name: ExStudentExamPapers :many
+-- A child's papers in exams whose date sheet is out (not draft), with their seat; electives only when chosen.
+SELECT x.id AS exam_id, x.name AS exam_name, x.status AS exam_status, x.start_date, x.end_date,
+       p.id AS paper_id, sj.name AS subject_name, p.date, COALESCE(to_char(p.start_time, 'HH24:MI'), '')::text AS start_time,
+       COALESCE(to_char(p.end_time, 'HH24:MI'), '')::text AS end_time,
+       COALESCE(sr_room.name, r.name, '')::text AS room_name, COALESCE(seat.seat_no, 0)::int AS seat_no,
+       c.name AS class_name
+FROM enrollments en
+JOIN exams x ON x.academic_year_id = en.academic_year_id AND x.status <> 'draft'
+JOIN exam_classes ec ON ec.exam_id = x.id AND ec.class_id = en.class_id
+JOIN exam_papers p ON p.exam_id = x.id AND p.class_id = en.class_id
+JOIN subjects sj ON sj.id = p.subject_id
+JOIN classes c ON c.id = en.class_id
+LEFT JOIN rooms r ON r.id = p.room_id
+LEFT JOIN exam_seats seat ON seat.exam_id = x.id AND seat.enrollment_id = en.id
+LEFT JOIN exam_seating_rooms sr ON sr.id = seat.seating_room_id
+LEFT JOIN rooms sr_room ON sr_room.id = sr.room_id
+LEFT JOIN class_subjects cs ON cs.class_id = p.class_id AND cs.academic_year_id = en.academic_year_id AND cs.subject_id = p.subject_id
+WHERE en.tenant_id = @tenant_id AND en.student_id = @student_id AND en.status NOT IN ('transferred', 'left')
+  AND (cs.id IS NULL OR (NOT cs.is_optional AND cs.elective_group_id IS NULL)
+       OR EXISTS (SELECT 1 FROM student_electives se WHERE se.enrollment_id = en.id AND se.class_subject_id = cs.id))
+ORDER BY x.start_date DESC NULLS LAST, x.id, p.date NULLS LAST, p.start_time NULLS LAST, sj.name;

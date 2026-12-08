@@ -184,6 +184,20 @@ func (a notifyAdapter) ResultsPublished(ctx context.Context, tx pgx.Tx, tenantID
 	return a.NotifyGuardians(ctx, tx, tenantID, comms.EventResultsPublished, alerts)
 }
 
+func (a notifyAdapter) DateSheetPublished(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ref string, notices []exams.DateSheetNotice) error {
+	alerts := make([]comms.GuardianAlert, len(notices))
+	for i, n := range notices {
+		starts := n.StartsOn
+		if starts == "" {
+			starts = "soon"
+		}
+		alerts[i] = comms.GuardianAlert{StudentID: n.StudentID, Ref: ref, Vars: map[string]string{
+			"exam.name": n.ExamName, "exam.starts_on": starts, "exam.papers": strconv.Itoa(n.Papers),
+		}}
+	}
+	return a.NotifyGuardians(ctx, tx, tenantID, comms.EventDateSheet, alerts)
+}
+
 func (a notifyAdapter) MarksDue(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, notices []exams.MarksDueNotice) error {
 	alerts := make([]comms.UserAlert, len(notices))
 	for i, n := range notices {

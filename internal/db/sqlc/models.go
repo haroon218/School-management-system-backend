@@ -1022,25 +1022,28 @@ type EventPhoto struct {
 }
 
 type Exam struct {
-	ID               uuid.UUID   `json:"id"`
-	TenantID         uuid.UUID   `json:"tenant_id"`
-	BranchID         uuid.UUID   `json:"branch_id"`
-	AcademicYearID   uuid.UUID   `json:"academic_year_id"`
-	TermID           *uuid.UUID  `json:"term_id"`
-	AssessmentTypeID uuid.UUID   `json:"assessment_type_id"`
-	Name             string      `json:"name"`
-	StartDate        pgtype.Date `json:"start_date"`
-	EndDate          pgtype.Date `json:"end_date"`
-	Status           string      `json:"status"`
-	GradingScaleID   uuid.UUID   `json:"grading_scale_id"`
-	BlockDefaulters  bool        `json:"block_defaulters"`
-	CreatedBy        *uuid.UUID  `json:"created_by"`
-	UpdatedBy        *uuid.UUID  `json:"updated_by"`
-	CreatedAt        time.Time   `json:"created_at"`
-	UpdatedAt        time.Time   `json:"updated_at"`
-	ComputedAt       *time.Time  `json:"computed_at"`
-	PublishedAt      *time.Time  `json:"published_at"`
-	MarksDueOn       pgtype.Date `json:"marks_due_on"`
+	ID                   uuid.UUID   `json:"id"`
+	TenantID             uuid.UUID   `json:"tenant_id"`
+	BranchID             uuid.UUID   `json:"branch_id"`
+	AcademicYearID       uuid.UUID   `json:"academic_year_id"`
+	TermID               *uuid.UUID  `json:"term_id"`
+	AssessmentTypeID     uuid.UUID   `json:"assessment_type_id"`
+	Name                 string      `json:"name"`
+	StartDate            pgtype.Date `json:"start_date"`
+	EndDate              pgtype.Date `json:"end_date"`
+	Status               string      `json:"status"`
+	GradingScaleID       uuid.UUID   `json:"grading_scale_id"`
+	BlockDefaulters      bool        `json:"block_defaulters"`
+	CreatedBy            *uuid.UUID  `json:"created_by"`
+	UpdatedBy            *uuid.UUID  `json:"updated_by"`
+	CreatedAt            time.Time   `json:"created_at"`
+	UpdatedAt            time.Time   `json:"updated_at"`
+	ComputedAt           *time.Time  `json:"computed_at"`
+	PublishedAt          *time.Time  `json:"published_at"`
+	MarksDueOn           pgtype.Date `json:"marks_due_on"`
+	Sessions             []byte      `json:"sessions"`
+	DateSheetPublishedAt *time.Time  `json:"date_sheet_published_at"`
+	Seating              []byte      `json:"seating"`
 }
 
 type ExamClass struct {
@@ -1067,6 +1070,31 @@ type ExamPaper struct {
 	Components []byte         `json:"components"`
 	CreatedAt  time.Time      `json:"created_at"`
 	UpdatedAt  time.Time      `json:"updated_at"`
+}
+
+type ExamSeat struct {
+	ID            uuid.UUID `json:"id"`
+	TenantID      uuid.UUID `json:"tenant_id"`
+	ExamID        uuid.UUID `json:"exam_id"`
+	SeatingRoomID uuid.UUID `json:"seating_room_id"`
+	EnrollmentID  uuid.UUID `json:"enrollment_id"`
+	SeatNo        int32     `json:"seat_no"`
+	RowNo         int32     `json:"row_no"`
+	ColNo         int32     `json:"col_no"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+type ExamSeatingRoom struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	ExamID    uuid.UUID `json:"exam_id"`
+	RoomID    uuid.UUID `json:"room_id"`
+	Rows      int32     `json:"rows"`
+	Cols      int32     `json:"cols"`
+	Position  int32     `json:"position"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 type ExpenseBill struct {

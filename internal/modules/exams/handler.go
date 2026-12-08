@@ -183,7 +183,7 @@ func (h *handler) deleteType(w http.ResponseWriter, r *http.Request) {
 func examInput(req examRequest) ExamInput {
 	in := ExamInput{TermID: ptrID(req.TermID), Name: req.Name, StartDate: ptrDate(req.StartDate), EndDate: ptrDate(req.EndDate),
 		GradingScaleID: ptrID(req.GradingScaleID), BlockDefaulters: req.BlockDefaulters, WithPapers: req.WithPapers,
-		MarksDueOn: ptrDate(req.MarksDueOn)}
+		MarksDueOn: ptrDate(req.MarksDueOn), Sessions: req.Sessions}
 	in.BranchID, _ = uuid.Parse(req.BranchID)
 	in.AcademicYearID, _ = uuid.Parse(req.AcademicYearID)
 	in.AssessmentTypeID, _ = uuid.Parse(req.AssessmentTypeID)
@@ -508,4 +508,120 @@ func (h *handler) importTemplate(format string) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(b)
 	}
+}
+
+// ── Date sheet checks, seating and invigilation (E3) ──
+
+func (h *handler) dateSheetChecks(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.DateSheetChecks(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) notifyDateSheet(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	n, err := h.svc.NotifyDateSheet(r.Context(), auth.MustPrincipal(r.Context()), id, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, map[string]int{"students": n}, err)
+}
+
+func (h *handler) seating(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.GetSeating(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) saveSeatingRooms(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req seatingRoomsRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	rooms := make([]SeatingRoomInput, len(req.Rooms))
+	for i, x := range req.Rooms {
+		rooms[i] = SeatingRoomInput{RoomID: uuid.MustParse(x.RoomID), Rows: x.Rows, Cols: x.Cols}
+	}
+	out, err := h.svc.SaveSeatingRooms(r.Context(), auth.MustPrincipal(r.Context()), id, rooms, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) generateSeating(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req seatingRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	if req.Order == "" {
+		req.Order = "roll"
+	}
+	out, err := h.svc.GenerateSeating(r.Context(), auth.MustPrincipal(r.Context()), id,
+		SeatingOptions{Mix: req.Mix, Gap: req.Gap, Order: req.Order}, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) clearSeating(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.ClearSeating(r.Context(), auth.MustPrincipal(r.Context()), id, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) roster(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.GetRoster(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) autoInvigilate(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", "Exam")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var req autoInvigilateRequest
+	if !httpx.DecodeAndValidate(w, r, &req) {
+		return
+	}
+	in := AutoInvigilateInput{PerRoom: req.PerRoom}
+	for _, s := range req.StaffIDs {
+		in.StaffIDs = append(in.StaffIDs, uuid.MustParse(s))
+	}
+	out, err := h.svc.AutoInvigilate(r.Context(), auth.MustPrincipal(r.Context()), id, in, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) myExams(w http.ResponseWriter, r *http.Request) {
+	id, err := queryUUID(r, "student_id")
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.MyExams(r.Context(), auth.MustPrincipal(r.Context()), id)
+	reply(w, r, http.StatusOK, out, err)
 }
