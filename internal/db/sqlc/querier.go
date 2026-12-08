@@ -1577,6 +1577,20 @@ type Querier interface {
 	RpDayBook(ctx context.Context, arg RpDayBookParams) ([]RpDayBookRow, error)
 	// Combined bank and cash balance up to a date.
 	RpMoneyBalance(ctx context.Context, arg RpMoneyBalanceParams) (int64, error)
+	RqInsert(ctx context.Context, arg RqInsertParams) error
+	RqList(ctx context.Context, arg RqListParams) ([]RqListRow, error)
+	RqMark(ctx context.Context, arg RqMarkParams) (RqMarkRow, error)
+	RqOpenCount(ctx context.Context, arg RqOpenCountParams) (int32, error)
+	RqResolve(ctx context.Context, arg RqResolveParams) error
+	// An exam result with what a recheck needs: the exam's window and fee, and the student.
+	RqResult(ctx context.Context, arg RqResultParams) (RqResultRow, error)
+	// The papers of a result's exam for its class with the student's mark on each.
+	RqResultPapers(ctx context.Context, arg RqResultPapersParams) ([]RqResultPapersRow, error)
+	RqSetInvoice(ctx context.Context, arg RqSetInvoiceParams) error
+	RqSetStatus(ctx context.Context, arg RqSetStatusParams) (int64, error)
+	// Recheck requests (E9, D102).
+	RqSetWindow(ctx context.Context, arg RqSetWindowParams) error
+	RqUpdateMark(ctx context.Context, arg RqUpdateMarkParams) error
 	RrAddLevels(ctx context.Context, arg RrAddLevelsParams) error
 	RrClassLevels(ctx context.Context, arg RrClassLevelsParams) ([]RrClassLevelsRow, error)
 	RrClearDefault(ctx context.Context, arg RrClearDefaultParams) error

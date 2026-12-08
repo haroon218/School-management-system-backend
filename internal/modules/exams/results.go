@@ -137,6 +137,8 @@ type ResultSheet struct {
 	Results     []StudentResult `json:"results"`
 	// ReportIssueDate is printed on the report cards (E7); nil = each result's publish date.
 	ReportIssueDate *string `json:"report_issue_date"`
+	// Recheck is the exam's recheck window (E9); nil for aggregations.
+	Recheck *RecheckWindow `json:"recheck"`
 }
 
 // SectionRef is a section with its class, for filters.
@@ -460,6 +462,9 @@ func (s *Service) examSheet(ctx context.Context, q *sqlc.Queries, p *auth.Princi
 		return err
 	}
 	out.Stale = st.ComputedAt != nil && !slices.Contains([]string{StatusComputed, StatusPublished, StatusLocked}, x.Status)
+	if out.Recheck, err = s.recheckWindow(ctx, q, p.TenantID, x, true); err != nil {
+		return err
+	}
 	if p.Can(permResultsManage) && x.YearStatus != "closed" {
 		out.Actions = resultActions(x.Status, false)
 	} else {
@@ -482,53 +487,8 @@ func (s *Service) ComputeExam(ctx context.Context, p *auth.Principal, examID uui
 		if x.Status != StatusMarksEntry && x.Status != StatusComputed {
 			return errNotComputable
 		}
-		papers, err := q.ExPapers(ctx, sqlc.ExPapersParams{TenantID: p.TenantID, ExamID: examID})
+		n, err := s.workOutResults(ctx, q, p, x)
 		if err != nil {
-			return err
-		}
-		if len(papers) == 0 {
-			return errNoPapers
-		}
-		cands, err := q.ResCandidates(ctx, sqlc.ResCandidatesParams{TenantID: p.TenantID, ExamID: examID})
-		if err != nil {
-			return err
-		}
-		sheets, err := q.ResSheetStatuses(ctx, sqlc.ResSheetStatusesParams{TenantID: p.TenantID, ExamID: examID})
-		if err != nil {
-			return err
-		}
-		if n := pendingSheets(cands, sheets); n > 0 {
-			return apperr.Conflict("sheets_pending", fmt.Sprintf("%d mark %s not approved yet.", n,
-				map[bool]string{true: "sheet is", false: "sheets are"}[n == 1]))
-		}
-		scale, err := s.scaleByID(ctx, q, p.TenantID, x.GradingScaleID)
-		if err != nil {
-			return err
-		}
-		students, studentOf := examInputs(papers, cands)
-		if x.ParentExamID != nil {
-			// A re-exam's result is the parent result with the new marks laid over it (E5).
-			if students, studentOf, err = s.reexamInputs(ctx, q, p.TenantID, x, students); err != nil {
-				return err
-			}
-		}
-		if err := s.applyRules(ctx, q, p.TenantID, x.BranchID, students); err != nil {
-			return err
-		}
-		if x.ParentExamID != nil {
-			noCompartment(students)
-		}
-		rs := computeResults(students, scale.Bands, scale.Type == "gpa")
-
-		from, to, err := s.examPeriod(ctx, q, p.TenantID, x)
-		if err != nil {
-			return err
-		}
-		att, err := s.attendance(ctx, q, p.TenantID, mapValues(studentOf), from, to)
-		if err != nil {
-			return err
-		}
-		if err := s.saveResults(ctx, q, p.TenantID, examID, uuid.Nil, rs, studentOf, att); err != nil {
 			return err
 		}
 		now := s.clock.Now()
@@ -537,13 +497,65 @@ func (s *Service) ComputeExam(ctx context.Context, p *auth.Principal, examID uui
 			return err
 		}
 		if err := s.audit(ctx, tx, p, "exams.results.compute", "exam", examID, &x.BranchID, nil,
-			map[string]any{"students": len(rs)}, m); err != nil {
+			map[string]any{"students": n}, m); err != nil {
 			return err
 		}
 		x.Status = StatusComputed
 		return s.examSheet(ctx, q, p, x, uuid.Nil, uuid.Nil, &out)
 	})
 	return out, err
+}
+
+// workOutResults works an exam's results out from its approved marks and saves them, keeping remarks and
+// publication; it changes no exam state (ComputeExam does, a recheck doesn't).
+func (s *Service) workOutResults(ctx context.Context, q *sqlc.Queries, p *auth.Principal, x sqlc.ExGetRow) (int, error) {
+	papers, err := q.ExPapers(ctx, sqlc.ExPapersParams{TenantID: p.TenantID, ExamID: x.ID})
+	if err != nil {
+		return 0, err
+	}
+	if len(papers) == 0 {
+		return 0, errNoPapers
+	}
+	cands, err := q.ResCandidates(ctx, sqlc.ResCandidatesParams{TenantID: p.TenantID, ExamID: x.ID})
+	if err != nil {
+		return 0, err
+	}
+	sheets, err := q.ResSheetStatuses(ctx, sqlc.ResSheetStatusesParams{TenantID: p.TenantID, ExamID: x.ID})
+	if err != nil {
+		return 0, err
+	}
+	if n := pendingSheets(cands, sheets); n > 0 {
+		return 0, apperr.Conflict("sheets_pending", fmt.Sprintf("%d mark %s not approved yet.", n,
+			map[bool]string{true: "sheet is", false: "sheets are"}[n == 1]))
+	}
+	scale, err := s.scaleByID(ctx, q, p.TenantID, x.GradingScaleID)
+	if err != nil {
+		return 0, err
+	}
+	students, studentOf := examInputs(papers, cands)
+	if x.ParentExamID != nil {
+		// A re-exam's result is the parent result with the new marks laid over it (E5).
+		if students, studentOf, err = s.reexamInputs(ctx, q, p.TenantID, x, students); err != nil {
+			return 0, err
+		}
+	}
+	if err := s.applyRules(ctx, q, p.TenantID, x.BranchID, students); err != nil {
+		return 0, err
+	}
+	if x.ParentExamID != nil {
+		noCompartment(students)
+	}
+	rs := computeResults(students, scale.Bands, scale.Type == "gpa")
+
+	from, to, err := s.examPeriod(ctx, q, p.TenantID, x)
+	if err != nil {
+		return 0, err
+	}
+	att, err := s.attendance(ctx, q, p.TenantID, mapValues(studentOf), from, to)
+	if err != nil {
+		return 0, err
+	}
+	return len(rs), s.saveResults(ctx, q, p.TenantID, x.ID, uuid.Nil, rs, studentOf, att)
 }
 
 type paperKey struct{ paper, section uuid.UUID }

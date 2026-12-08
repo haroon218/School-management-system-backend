@@ -1061,6 +1061,8 @@ type Exam struct {
 	Kind                 string      `json:"kind"`
 	ParentExamID         *uuid.UUID  `json:"parent_exam_id"`
 	ReportIssueDate      pgtype.Date `json:"report_issue_date"`
+	RecheckUntil         pgtype.Date `json:"recheck_until"`
+	RecheckFeeMinor      int64       `json:"recheck_fee_minor"`
 }
 
 type ExamCandidate struct {
@@ -2356,6 +2358,32 @@ type QuizQuestion struct {
 	Marks     int16     `json:"marks"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type RecheckRequest struct {
+	ID           uuid.UUID      `json:"id"`
+	TenantID     uuid.UUID      `json:"tenant_id"`
+	BranchID     uuid.UUID      `json:"branch_id"`
+	ExamID       uuid.UUID      `json:"exam_id"`
+	ResultID     uuid.UUID      `json:"result_id"`
+	ExamPaperID  uuid.UUID      `json:"exam_paper_id"`
+	EnrollmentID uuid.UUID      `json:"enrollment_id"`
+	SectionID    uuid.UUID      `json:"section_id"`
+	RequestedBy  uuid.UUID      `json:"requested_by"`
+	Reason       string         `json:"reason"`
+	Status       string         `json:"status"`
+	MarksBefore  pgtype.Numeric `json:"marks_before"`
+	GradeBefore  *string        `json:"grade_before"`
+	MarksAfter   pgtype.Numeric `json:"marks_after"`
+	GradeAfter   *string        `json:"grade_after"`
+	OutcomeNote  string         `json:"outcome_note"`
+	ReviewedBy   *uuid.UUID     `json:"reviewed_by"`
+	ReviewedAt   *time.Time     `json:"reviewed_at"`
+	FeeMinor     int64          `json:"fee_minor"`
+	InvoiceID    *uuid.UUID     `json:"invoice_id"`
+	InvoiceNo    string         `json:"invoice_no"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
 }
 
 type RefreshToken struct {

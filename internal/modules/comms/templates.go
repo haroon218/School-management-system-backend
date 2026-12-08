@@ -33,6 +33,7 @@ const (
 	EventOutpass          = "hostel.outpass"
 	EventMarksDue         = "exams.marks_due"
 	EventDateSheet        = "exams.date_sheet"
+	EventRecheck          = "exams.recheck"
 )
 
 // Channels a template can be written for. in_app goes to the inbox; the rest go through the outbox.
@@ -78,6 +79,8 @@ var Events = []EventDef{
 		[]string{"school.name", "guardian.name", "applicant.name", "application.number", "class.name", "branch.name", "year.name", "decision.note"}},
 	{EventDateSheet, "Date sheet published", "Sent to guardians when an exam is scheduled (and when staff re-send its date sheet).",
 		[]string{"school.name", "guardian.name", "student.name", "exam.name", "exam.starts_on", "exam.papers"}},
+	{EventRecheck, "Recheck decided", "Sent to guardians when the school decides a paper recheck they asked for.",
+		[]string{"school.name", "guardian.name", "student.name", "exam.name", "recheck.subject", "recheck.outcome", "recheck.marks"}},
 	{EventMarksDue, "Marks entry reminder", "Sent to subject teachers whose mark sheets are still drafts as the exam's marks deadline nears or passes.",
 		[]string{"school.name", "recipient.name", "exam.name", "marks.due_on", "marks.sheets", "marks.count"}},
 	{EventPayslip, "Payslip ready", "Sent to staff with a login when their month's payroll is marked paid.",
@@ -151,6 +154,11 @@ var defaults = []Template{
 			"starting {{exam.starts_on}}. Sign in to the parent portal to see each paper's date, time and room.\n\n— {{school.name}}"},
 	{EventKey: EventDateSheet, Channel: ChannelSMS,
 		Body: "{{school.name}}: {{exam.name}} for {{student.name}} starts {{exam.starts_on}}. Date sheet in the parent portal."},
+	{EventKey: EventRecheck, Channel: ChannelInApp, Subject: "Recheck: {{exam.name}} {{recheck.subject}}",
+		Body: "{{student.name}}'s {{recheck.subject}} recheck: {{recheck.outcome}}. Marks now {{recheck.marks}}."},
+	{EventKey: EventRecheck, Channel: ChannelEmail, Subject: "{{school.name}}: recheck of {{recheck.subject}} for {{student.name}}",
+		Body: "Dear {{guardian.name}},\n\nThe recheck of {{student.name}}'s {{recheck.subject}} paper in {{exam.name}} is done: " +
+			"{{recheck.outcome}}. Marks now: {{recheck.marks}}.\n\nSign in to the parent portal to see the updated result.\n\n— {{school.name}}"},
 	{EventKey: EventMarksDue, Channel: ChannelInApp, Subject: "Marks due: {{exam.name}}",
 		Body: "{{marks.count}} mark sheet(s) to finish by {{marks.due_on}}: {{marks.sheets}}."},
 	{EventKey: EventMarksDue, Channel: ChannelEmail, Subject: "{{school.name}}: marks due for {{exam.name}}",

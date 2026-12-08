@@ -97,6 +97,10 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(approve).Post("/papers/{id}/moderations/undo", m.h.undoModeration)
 		r.With(approveOrManage).Post("/{id}/marks-reminders", m.h.remind)
 		r.With(approve).Post("/papers/{id}/sections/{sectionId}/return", m.h.returnSheet)
+		r.With(marks).Get("/rechecks", m.h.rechecks)
+		r.With(marks).Post("/rechecks/{id}/review", m.h.startRecheck)
+		r.With(marks).Post("/rechecks/{id}/resolve", m.h.resolveRecheck)
+		r.With(manageResults).Put("/{id}/recheck-settings", m.h.setRecheckWindow)
 		r.With(results).Get("/students/{id}/results", m.h.studentResults)
 		r.With(results).Get("/results/{id}", m.h.result)
 		r.With(remark).Put("/results/remarks", m.h.bulkRemarks)
@@ -158,4 +162,7 @@ func (m *Module) Routes(r chi.Router) {
 	r.Get("/my/results/{id}/report-card", m.h.myReportCard)
 	r.Get("/my/results/{id}/report-card.pdf", m.h.myReportCardPDF)
 	r.With(httpx.RateLimit(30, time.Minute)).Post("/my/results/{id}/acknowledge", m.h.acknowledge)
+	r.Get("/my/results/{id}/rechecks", m.h.myRechecks)
+	r.With(httpx.RateLimit(10, time.Minute)).Post("/my/results/{id}/rechecks", m.h.requestRechecks)
+	r.With(httpx.RateLimit(10, time.Minute)).Post("/my/rechecks/{id}/cancel", m.h.cancelMyRecheck)
 }

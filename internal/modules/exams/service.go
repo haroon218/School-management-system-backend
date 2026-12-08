@@ -51,6 +51,8 @@ type Notifier interface {
 	MarksDue(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, notices []MarksDueNotice) error
 	// DateSheetPublished tells guardians a date sheet is out (E3).
 	DateSheetPublished(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ref string, notices []DateSheetNotice) error
+	// RecheckDecided tells guardians the outcome of a paper recheck they asked for (E9).
+	RecheckDecided(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ref string, notices []RecheckNotice) error
 }
 
 var (

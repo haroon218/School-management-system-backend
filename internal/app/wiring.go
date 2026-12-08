@@ -101,6 +101,21 @@ func (a activityFees) ChargeStudent(ctx context.Context, tx pgx.Tx, tenantID uui
 }
 
 var _ activities.Fees = activityFees{}
+
+// examFees is Fees for Exams: overdue dues hold admit cards (E4) and recheck fees are billed (E9, D102).
+type examFees struct{ *fees.Service }
+
+func (a examFees) ChargeRecheck(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, c exams.RecheckCharge) (uuid.UUID, string, bool, error) {
+	id, no, err := a.Service.ChargeStudent(ctx, tx, tenantID, by, fees.Charge{StudentID: c.StudentID, HeadCode: "RECHECK",
+		HeadName: "Recheck fees", Description: c.Description, AmountMinor: c.AmountMinor, Label: c.Label,
+		IssueDate: c.IssueDate, DueDays: 14})
+	if errors.Is(err, fees.ErrNotEnrolled) {
+		return uuid.Nil, "", false, nil
+	}
+	return id, no, err == nil, err
+}
+
+var _ exams.Dues = examFees{}
 var _ admissions.Students = (*students.Service)(nil)
 
 // calendarAdapter gives Attendance School Setup's closed days (weekly offs, holidays, vacations).
@@ -196,6 +211,16 @@ func (a notifyAdapter) DateSheetPublished(ctx context.Context, tx pgx.Tx, tenant
 		}}
 	}
 	return a.NotifyGuardians(ctx, tx, tenantID, comms.EventDateSheet, alerts)
+}
+
+func (a notifyAdapter) RecheckDecided(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ref string, notices []exams.RecheckNotice) error {
+	alerts := make([]comms.GuardianAlert, len(notices))
+	for i, n := range notices {
+		alerts[i] = comms.GuardianAlert{StudentID: n.StudentID, Ref: ref, Vars: map[string]string{
+			"exam.name": n.ExamName, "recheck.subject": n.Subject, "recheck.outcome": n.Outcome, "recheck.marks": n.Marks,
+		}}
+	}
+	return a.NotifyGuardians(ctx, tx, tenantID, comms.EventRecheck, alerts)
 }
 
 func (a notifyAdapter) MarksDue(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, notices []exams.MarksDueNotice) error {

@@ -5687,6 +5687,19 @@ paths:
     get: { tags: [exams], summary: "The report card as a PDF (guardians)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }, "404": { $ref: "#/components/responses/Problem" } } }
   /api/v1/my/results/{id}/acknowledge:
     post: { tags: [exams], summary: "Confirm a child's published report card has been seen, with an optional note (guardians; again updates the note and time). Staff see acknowledged_at and ack_comment on the result and stats.acknowledged", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { content: { application/json: { schema: { type: object, properties: { comment: { type: string, maxLength: 500 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { acknowledged_at: { type: string, format: date-time }, comment: { type: string } } } } } } } }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/my/results/{id}/rechecks:
+    get: { tags: [exams], summary: "A child's exam result's recheck window, papers (marks, eligible) and requests (E9, D102)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyRechecks" } } } } } }, "404": { $ref: "#/components/responses/Problem" } } }
+    post: { tags: [exams], summary: "Ask for papers to be rechecked while the window is open; with a fee, one invoice bills fee x papers (rate-limited)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RecheckRequestInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyRechecks" } } } } } }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/my/rechecks/{id}/cancel:
+    post: { tags: [exams], summary: "Withdraw a pending recheck (a billed fee stays on the invoice)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/MyRechecks" } } } } } }, "409": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/exams/rechecks:
+    get: { tags: [exams], summary: "Recheck requests with counts by status; subject teachers without approval rights see their own", parameters: [{ name: branch_id, in: query, schema: { type: string, format: uuid } }, { name: exam_id, in: query, schema: { type: string, format: uuid } }, { name: status, in: query, schema: { type: string, enum: [open, closed, pending, in_review, changed, unchanged, rejected, cancelled] } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/RecheckList" } } } } } } } }
+  /api/v1/exams/rechecks/{id}/review:
+    post: { tags: [exams], summary: "Start reviewing a recheck (families can no longer cancel it)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Recheck" } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "409": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/exams/rechecks/{id}/resolve:
+    post: { tags: [exams], summary: "Decide a recheck: changed writes the new mark (audited) and works the exam's results out again in place; guardians are told", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RecheckResolveInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Recheck" } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/exams/{id}/recheck-settings:
+    put: { tags: [exams], summary: "Open, move or close (recheck_until null) an exam's recheck window and set the fee per paper", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { recheck_until: { type: string, format: date, nullable: true }, fee_minor: { type: integer, minimum: 0, maximum: 100000000 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/RecheckWindow" } } } } } }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
   /api/v1/transport/crew:
     get: { tags: [transport], summary: Drivers and conductors, parameters: [{ name: role, in: query, schema: { type: string, enum: [driver, conductor] } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/TransportCrew" } } } } } } } } }
     post: { tags: [transport], summary: Put an employee on the transport crew (D061), requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/TransportCrewInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportCrew" } } } } } }, "409": { $ref: "#/components/responses/Problem" } } }
@@ -7914,7 +7927,40 @@ components:
       description: Exam summary fields (incl. kind, parent_exam_id, candidates) plus report_issue_date (YYYY-MM-DD or null), parent_name, reexams[] {id, name, kind, status}, class_list, paper_list (with invigilators and has_marks), sheets (progress per paper × section) and transitions. Marks are JSON numbers with at most two decimals.
     ResultSheet:
       type: object
-      description: source (exam|aggregation), id, name, status, computed_at, published_at, report_issue_date (YYYY-MM-DD or null, E7), stale, actions[] (compute|publish|unpublish|lock|reopen), classes[], sections[], stats (students, passed, failed, compartment, withheld, pass_rate, average, highest, acknowledged), subjects[] (subject_id, name, students, average, highest, pass_rate) and results[] (StudentResult).
+      description: source (exam|aggregation), id, name, status, computed_at, published_at, report_issue_date (YYYY-MM-DD or null, E7), stale, recheck (RecheckWindow, exams only, E9), actions[] (compute|publish|unpublish|lock|reopen), classes[], sections[], stats (students, passed, failed, compartment, withheld, pass_rate, average, highest, acknowledged), subjects[] (subject_id, name, students, average, highest, pass_rate) and results[] (StudentResult).
+    RecheckWindow:
+      type: object
+      properties:
+        until: { type: string, format: date, nullable: true }
+        fee_minor: { type: integer }
+        open: { type: boolean, description: families can ask now (published, not locked, today <= until) }
+        pending: { type: integer, description: pending + in review (staff) }
+    Recheck:
+      type: object
+      description: id, exam_id, exam_name, result_id, paper_id, subject_name, assessment_mode, max_marks, enrollment_id, student_id, full_name, admission_no, roll_no, class_name, section_name, section_id, reason, status (pending|in_review|changed|unchanged|rejected|cancelled), marks_before, grade_before, marks_after, grade_after, outcome_note, reviewed_by_name, reviewed_at, fee_minor, invoice_no, requested_by_name, created_at, mine (caller teaches it), can_decide.
+    RecheckList:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Recheck" } }
+        counts: { type: object, additionalProperties: { type: integer } }
+    MyRechecks:
+      type: object
+      description: result_id, exam_name, window (RecheckWindow), papers[] (paper_id, subject_name, assessment_mode, max_marks, marks, grade, eligible, request (Recheck or null)).
+    RecheckRequestInput:
+      type: object
+      required: [paper_ids, reason]
+      properties:
+        paper_ids: { type: array, items: { type: string, format: uuid } }
+        reason: { type: string, maxLength: 500 }
+    RecheckResolveInput:
+      type: object
+      required: [outcome]
+      properties:
+        outcome: { type: string, enum: [changed, unchanged, rejected] }
+        marks_obtained: { type: number, nullable: true }
+        component_marks: { type: object, additionalProperties: { type: number } }
+        grade: { type: string, description: graded papers }
+        note: { type: string, maxLength: 500, description: required when rejected }
     StudentResult:
       type: object
       description: id, enrollment_id, student_id, full_name, admission_no, roll_no, class/section, total_obtained, total_max, percentage, grade, gpa, result (pass|fail|compartment|withheld), failed_subjects, grace_total, outcome_note (why — grace given, aggregate minimum missed), acknowledged_at and ack_comment (a guardian confirmed seeing the report card), section_rank, class_rank (ties share a rank), attendance_percent, teacher_remarks, principal_remarks, published_at, subjects[] (subject_id, subject_name, mode marks|grade, status sat|absent|exempt|missing, obtained, max, pass_marks, percentage, grade, grade_point, is_pass, grace).

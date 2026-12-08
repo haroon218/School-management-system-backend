@@ -24,9 +24,11 @@ import (
 // Admit cards (E4, D097): one card per student and exam with photo, seat, the papers and instructions, a
 // verification QR, and an optional hold for fee defaulters that the office can release student by student.
 
-// Dues tells exams which students owe overdue fees (wired to fees in internal/app).
+// Dues is Exams' view of Fees (wired in internal/app): which students owe overdue fees (admit card holds), and
+// billing a recheck fee (E9). ChargeRecheck returns charged=false when the student has nothing to bill against.
 type Dues interface {
 	OverdueByStudent(ctx context.Context, p *auth.Principal, studentIDs []uuid.UUID) (map[uuid.UUID]int64, error)
+	ChargeRecheck(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *uuid.UUID, c RecheckCharge) (invoiceID uuid.UUID, invoiceNo string, charged bool, err error)
 }
 
 var (

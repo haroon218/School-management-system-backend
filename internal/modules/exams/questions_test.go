@@ -52,7 +52,10 @@ func TestCheckQuestion(t *testing.T) {
 		{base(func(in *QuestionInput) { in.Status = "deleted" }), "status:invalid"},
 		{base(func(in *QuestionInput) { in.Type = QTypeMCQ; in.Options = []QOption{{Text: "a", Correct: true}} }), "options:count"},
 		{base(func(in *QuestionInput) { in.Type = QTypeMCQ; in.Options = []QOption{{Text: "a"}, {Text: "b"}} }), "options:no_correct"},
-		{base(func(in *QuestionInput) { in.Type = QTypeMCQ; in.Options = []QOption{{Text: "a"}, {Text: "A", Correct: true}} }), "options:duplicate"},
+		{base(func(in *QuestionInput) {
+			in.Type = QTypeMCQ
+			in.Options = []QOption{{Text: "a"}, {Text: "A", Correct: true}}
+		}), "options:duplicate"},
 		{base(func(in *QuestionInput) { in.Type = QTypeTrueFalse; in.Answer = "maybe" }), "answer:invalid"},
 		{base(func(in *QuestionInput) { in.Type = QTypeFillBlank; in.Answer = "x" }), "body:no_blank"},
 		{base(func(in *QuestionInput) { in.Type = QTypeFillBlank; in.Body = "Water boils at ___" }), "answer:required"},
