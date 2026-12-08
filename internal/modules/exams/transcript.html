@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Transcript – {{.Student.FullName}}</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 9.5pt/1.4 Arial, Helvetica, sans-serif; color: #1f2933; }
+  header { text-align: center; border-bottom: 1.5px solid #1f2933; padding-bottom: 6px; margin-bottom: 10px; }
+  header h1 { margin: 0; font: 700 16pt Georgia, "Times New Roman", serif; letter-spacing: .01em; }
+  header .sub { margin-top: 2px; font-size: 10pt; color: #3e4c59; }
+  header .badge { margin-top: 4px; font-weight: 700; font-size: 9pt; letter-spacing: .16em; text-transform: uppercase; }
+  .who { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px 14px; margin-bottom: 10px; }
+  .who div { border-bottom: 1px solid #e4e7eb; padding: 2px 0; }
+  .who span { color: #616e7c; margin-right: 4px; }
+  .summary { display: flex; gap: 10px; margin: 0 0 12px; }
+  .summary div { flex: 1; border: 1px solid #cbd2d9; border-radius: 4px; padding: 6px 8px; text-align: center; }
+  .summary b { display: block; font-size: 14pt; }
+  .summary span { color: #616e7c; font-size: 8.5pt; }
+  .year { margin-bottom: 12px; break-inside: avoid; page-break-inside: avoid; }
+  .year h2 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 3px;
+             font-size: 11pt; border-bottom: 1px solid #9aa5b1; padding-bottom: 2px; }
+  .year h2 small { font-weight: 400; font-size: 9pt; color: #3e4c59; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
+  th, td { padding: 2.5px 5px; border-bottom: 1px solid #e4e7eb; text-align: left; }
+  th { font-size: 8.5pt; color: #52606d; font-weight: 600; background: #f5f7fa; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .fig { display: flex; gap: 16px; font-size: 9pt; margin: 2px 0 4px; }
+  .fig b { font-weight: 700; }
+  .note { color: #616e7c; font-size: 8.5pt; }
+  footer { margin-top: 18px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 8.5pt; color: #52606d; }
+  .sign { width: 45mm; border-top: 1px solid #52606d; text-align: center; padding-top: 3px; color: #1f2933; }
+</style>
+</head>
+<body>
+{{- $s := .Student}}
+<header>
+  <h1>{{.School}}</h1>
+  <div class="sub">{{$s.BranchName}}</div>
+  <div class="badge">Academic transcript</div>
+</header>
+<div class="who">
+  <div><span>Name</span><b>{{$s.FullName}}</b></div>
+  <div><span>Admission no</span>{{$s.AdmissionNo}}</div>
+  <div><span>Date of birth</span>{{$s.DOB}}</div>
+  <div><span>Class</span>{{$s.ClassName}}{{if $s.SectionName}} {{$s.SectionName}}{{end}}</div>
+  <div><span>Roll no</span>{{if $s.RollNo}}{{$s.RollNo}}{{else}}—{{end}}</div>
+  <div><span>Admitted</span>{{$s.AdmissionDate}}</div>
+</div>
+<div class="summary">
+  <div><b>{{len .Years}}</b><span>Academic years</span></div>
+  <div><b>{{if .CumulativePercentage}}{{score .CumulativePercentage}}%{{else}}—{{end}}</b><span>Cumulative percentage</span></div>
+  <div><b>{{score .CGPA}}</b><span>CGPA</span></div>
+</div>
+{{range .Years}}
+<div class="year">
+  <h2><span>{{.YearName}} · {{.ClassName}}{{if .SectionName}} {{.SectionName}}{{end}}</span>
+      <small>Year: {{if .Percentage}}{{score .Percentage}}%{{else}}—{{end}}{{if .GPA}} · GPA {{score .GPA}}{{end}}{{if .Outcome}} · {{outcome .Outcome}}{{end}}</small></h2>
+  <table>
+    <thead><tr><th>Result</th><th>Type</th><th class="n">Marks</th><th class="n">%</th><th>Grade</th><th class="n">GPA</th><th>Outcome</th><th class="n">Rank</th></tr></thead>
+    <tbody>
+    {{range .Results}}
+      <tr><td>{{.Title}}</td><td>{{kindLabel .Kind}}</td><td class="n">{{.Obtained}}/{{.Max}}</td><td class="n">{{.Percentage}}</td>
+          <td>{{.Grade}}</td><td class="n">{{score .GPA}}</td><td>{{outcome .Result}}</td>
+          <td class="n">{{if .SectionRank}}{{.SectionRank}}{{else}}—{{end}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{if .Subjects}}
+  <table>
+    <thead><tr><th>Subject <span class="note">({{.SubjectsFrom}})</span></th><th class="n">Marks</th><th class="n">%</th><th>Grade</th><th class="n">Grade point</th></tr></thead>
+    <tbody>
+    {{range .Subjects}}
+      <tr><td>{{.SubjectName}}</td>
+          <td class="n">{{if eq .Status "sat"}}{{if .Obtained}}{{score .Obtained}}/{{score .Max}}{{else}}—{{end}}{{else}}{{.Status}}{{end}}</td>
+          <td class="n">{{score .Percentage}}</td><td>{{.Grade}}</td><td class="n">{{score .GradePoint}}</td></tr>
+    {{end}}
+    </tbody>
+  </table>
+  {{end}}
+  <div class="fig note">Year figure: {{basisLabel .Basis}} · Cumulative after this year: {{if .CumulativePercentage}}{{score .CumulativePercentage}}%{{else}}—{{end}}{{if .CGPA}} · CGPA {{score .CGPA}}{{end}}</div>
+</div>
+{{else}}
+<p class="note">No published results yet.</p>
+{{end}}
+<footer>
+  <div>Issued {{.IssuedOn}}. Only published results are included. Each year counts equally towards the cumulative figures.</div>
+  <div class="sign">Principal</div>
+</footer>
+</body>
+</html>

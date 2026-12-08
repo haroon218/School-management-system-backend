@@ -835,6 +835,8 @@ type Aggregation struct {
 	UpdatedAt        time.Time      `json:"updated_at"`
 	// ReportIssueDate is printed on report cards (E7); nil = the publish date.
 	ReportIssueDate *string `json:"report_issue_date"`
+	// Kind is term | year | other: how it counts towards year figures and CGPA (E10).
+	Kind string `json:"kind"`
 }
 
 // AggExam is an exam that can be part of an aggregation.
@@ -860,6 +862,8 @@ type AggregationInput struct {
 	ClassIDs       []uuid.UUID    `json:"class_ids"`
 	Components     []AggComponent `json:"components"`
 	GradingScaleID *uuid.UUID     `json:"grading_scale_id"`
+	// Kind is term | year | other (default other, E10).
+	Kind string `json:"kind"`
 }
 
 func parseAggComponents(b []byte) []AggComponent {
@@ -894,7 +898,7 @@ func (s *Service) Aggregations(ctx context.Context, p *auth.Principal, branchID,
 			out.Items = append(out.Items, Aggregation{ID: r.ID, Name: r.Name, ClassIDs: r.ClassIds,
 				Components: parseAggComponents(r.Components), GradingScaleID: r.GradingScaleID,
 				GradingScaleName: r.GradingScaleName, Status: r.Status, ComputedAt: r.ComputedAt,
-				PublishedAt: r.PublishedAt, UpdatedAt: r.UpdatedAt, ReportIssueDate: optText(r.ReportIssueDate)})
+				PublishedAt: r.PublishedAt, UpdatedAt: r.UpdatedAt, ReportIssueDate: optText(r.ReportIssueDate), Kind: r.Kind})
 		}
 		ex, err := q.AggExams(ctx, sqlc.AggExamsParams{TenantID: p.TenantID, BranchID: branchID, AcademicYearID: yearID})
 		out.Exams = aggExams(ex)
@@ -921,7 +925,7 @@ func aggregationOf(a sqlc.AggGetRow) Aggregation {
 	return Aggregation{ID: a.ID, Name: a.Name, ClassIDs: a.ClassIds, Components: parseAggComponents(a.Components),
 		GradingScaleID: a.GradingScaleID, GradingScaleName: a.GradingScaleName, Status: a.Status,
 		ComputedAt: a.ComputedAt, PublishedAt: a.PublishedAt, UpdatedAt: a.UpdatedAt,
-		ReportIssueDate: optText(a.ReportIssueDate)}
+		ReportIssueDate: optText(a.ReportIssueDate), Kind: a.Kind}
 }
 
 // validateAggregation checks names, classes, components (weights add up to 100 %) and that every class sits at
@@ -934,6 +938,12 @@ func validateAggregation(in *AggregationInput, exams []sqlc.AggExamsRow, classes
 	}
 	if len(in.ClassIDs) == 0 {
 		errs = append(errs, fe("class_ids", "required", "Pick at least one class."))
+	}
+	if in.Kind == "" {
+		in.Kind = KindOther
+	}
+	if !slices.Contains(aggKinds, in.Kind) {
+		errs = append(errs, fe("kind", "oneof", "Choose term, year or other."))
 	}
 	seen := map[uuid.UUID]bool{}
 	for i, c := range in.ClassIDs {
@@ -1029,10 +1039,10 @@ func (s *Service) SaveAggregation(ctx context.Context, p *auth.Principal, id uui
 			id = newID()
 			err = q.AggInsert(ctx, sqlc.AggInsertParams{ID: id, TenantID: p.TenantID, BranchID: in.BranchID,
 				AcademicYearID: in.AcademicYearID, Name: in.Name, ClassIds: in.ClassIDs, Components: comps,
-				GradingScaleID: scaleID, UserID: &p.UserID})
+				GradingScaleID: scaleID, Kind: in.Kind, UserID: &p.UserID})
 		} else {
 			err = q.AggUpdate(ctx, sqlc.AggUpdateParams{Name: in.Name, ClassIds: in.ClassIDs, Components: comps,
-				GradingScaleID: scaleID, UserID: &p.UserID, TenantID: p.TenantID, ID: id})
+				GradingScaleID: scaleID, Kind: in.Kind, UserID: &p.UserID, TenantID: p.TenantID, ID: id})
 		}
 		if dup(err) {
 			return errNameTaken

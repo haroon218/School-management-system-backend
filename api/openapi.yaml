@@ -5700,6 +5700,18 @@ paths:
     post: { tags: [exams], summary: "Decide a recheck: changed writes the new mark (audited) and works the exam's results out again in place; guardians are told", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RecheckResolveInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Recheck" } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
   /api/v1/exams/{id}/recheck-settings:
     put: { tags: [exams], summary: "Open, move or close (recheck_until null) an exam's recheck window and set the fee per paper", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { recheck_until: { type: string, format: date, nullable: true }, fee_minor: { type: integer, minimum: 0, maximum: 100000000 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/RecheckWindow" } } } } } }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/exams/students/{id}/transcript:
+    get: { tags: [exams], summary: "A student's transcript across years: published results, the deciding result per year (year, else term, else other combined results, else exams), year %/GPA, cumulative % and CGPA (E10, D103)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Transcript" } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/exams/students/{id}/transcript.pdf:
+    get: { tags: [exams], summary: "The transcript as an A4 PDF (503 when the PDF renderer is not set up)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }, "404": { $ref: "#/components/responses/Problem" }, "503": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/my/students/{id}/transcript:
+    get: { tags: [exams], summary: "A guardian's view of their child's transcript (404 for other students)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Transcript" } } } } } }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/my/students/{id}/transcript.pdf:
+    get: { tags: [exams], summary: "A child's transcript PDF", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }, "404": { $ref: "#/components/responses/Problem" }, "503": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/exams/cumulative:
+    get: { tags: [exams], summary: "A section's students with each year's deciding %/GPA, cumulative % and CGPA, ranked (CGPA when any, else %; ties share a rank)", parameters: [{ name: section_id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/CumulativeList" } } } } } }, "400": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/exams/aggregations/{id}/kind:
+    put: { tags: [exams], summary: "Mark a combined result as a term, year or other result (allowed in any status; refused once the year is closed)", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [kind], properties: { kind: { type: string, enum: [term, year, other] } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Aggregation" } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
   /api/v1/transport/crew:
     get: { tags: [transport], summary: Drivers and conductors, parameters: [{ name: role, in: query, schema: { type: string, enum: [driver, conductor] } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/TransportCrew" } } } } } } } } }
     post: { tags: [transport], summary: Put an employee on the transport crew (D061), requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/TransportCrewInput" } } } }, responses: { "201": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TransportCrew" } } } } } }, "409": { $ref: "#/components/responses/Problem" } } }
@@ -7961,6 +7973,15 @@ components:
         component_marks: { type: object, additionalProperties: { type: number } }
         grade: { type: string, description: graded papers }
         note: { type: string, maxLength: 500, description: required when rejected }
+    Transcript:
+      type: object
+      description: school (name), student (id, full_name, admission_no, dob, gender, admission_date, status, branch_name, class_name, section_name, roll_no), years[] (TranscriptYear), cumulative_percentage, cgpa (null unless every year has a GPA), issued_on.
+    TranscriptYear:
+      type: object
+      description: year_id, year_name, class_name, section_name, basis (year|term|other|exam), percentage, gpa, outcome (pass|fail|compartment|withheld, from a year result only), cumulative_percentage, cgpa (running, each year weighted equally), subjects_from (title of the result the subjects come from), subjects[], results[] (id, title, kind exam|term|year|other, percentage, gpa, grade, result, section_rank, total_obtained, total_max, published_at).
+    CumulativeList:
+      type: object
+      description: section_id, section_name, class_name, year_name, year_names[] (columns, oldest first), has_gpa, rows[] (student_id, full_name, admission_no, roll_no, years[] {year_name, basis, percentage, gpa}, cumulative_percentage, cgpa, rank or null).
     StudentResult:
       type: object
       description: id, enrollment_id, student_id, full_name, admission_no, roll_no, class/section, total_obtained, total_max, percentage, grade, gpa, result (pass|fail|compartment|withheld), failed_subjects, grace_total, outcome_note (why — grace given, aggregate minimum missed), acknowledged_at and ack_comment (a guardian confirmed seeing the report card), section_rank, class_rank (ties share a rank), attendance_percent, teacher_remarks, principal_remarks, published_at, subjects[] (subject_id, subject_name, mode marks|grade, status sat|absent|exempt|missing, obtained, max, pass_marks, percentage, grade, grade_point, is_pass, grace).
@@ -7979,9 +8000,10 @@ components:
         class_ids: { type: array, items: { type: string, format: uuid } }
         components: { type: array, items: { type: object, properties: { exam_id: { type: string, format: uuid }, weight: { type: number } } } }
         grading_scale_id: { type: string, format: uuid, nullable: true, description: default scale when omitted }
+        kind: { type: string, enum: [term, year, other], default: other, description: "E10: what the combined result stands for; year results decide transcripts" }
     Aggregation:
       type: object
-      description: id, name, class_ids, components [{exam_id, weight}], grading_scale_id, grading_scale_name, status (draft|computed|published|locked), computed_at, published_at, updated_at, report_issue_date (YYYY-MM-DD or null).
+      description: id, name, class_ids, components [{exam_id, weight}], grading_scale_id, grading_scale_name, status (draft|computed|published|locked), computed_at, published_at, updated_at, report_issue_date (YYYY-MM-DD or null), kind (term|year|other, E10).
     AggregationList:
       type: object
       description: items[] (Aggregation) and exams[] (id, name, status, default_weight, class_ids).

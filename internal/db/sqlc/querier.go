@@ -1696,6 +1696,8 @@ type Querier interface {
 	TrOverlapping(ctx context.Context, arg TrOverlappingParams) (bool, error)
 	TrPreviousYear(ctx context.Context, arg TrPreviousYearParams) (uuid.UUID, error)
 	TrRegTaken(ctx context.Context, arg TrRegTakenParams) (bool, error)
+	// Published results of the students across all years: exams and combined results, oldest year first.
+	TrResults(ctx context.Context, arg TrResultsParams) ([]TrResultsRow, error)
 	// Students riding the route on a day.
 	TrRiders(ctx context.Context, arg TrRidersParams) (int32, error)
 	TrRouteIDs(ctx context.Context, arg TrRouteIDsParams) ([]uuid.UUID, error)
@@ -1705,11 +1707,19 @@ type Querier interface {
 	// Per-route rider counts on a day (for capacity in the route list).
 	TrRouteRiders(ctx context.Context, arg TrRouteRidersParams) ([]TrRouteRidersRow, error)
 	TrRouteUsed(ctx context.Context, arg TrRouteUsedParams) (bool, error)
+	TrSchool(ctx context.Context, id uuid.UUID) (TrSchoolRow, error)
+	TrSection(ctx context.Context, arg TrSectionParams) (TrSectionRow, error)
+	// The students in a section this year, in roll order.
+	TrSectionStudents(ctx context.Context, arg TrSectionStudentsParams) ([]TrSectionStudentsRow, error)
+	TrSetKind(ctx context.Context, arg TrSetKindParams) error
 	TrSetStopSort(ctx context.Context, arg TrSetStopSortParams) error
 	TrStop(ctx context.Context, arg TrStopParams) (TrStopRow, error)
 	TrStopRoute(ctx context.Context, arg TrStopRouteParams) (TrStopRouteRow, error)
 	TrStopUsed(ctx context.Context, arg TrStopUsedParams) (bool, error)
 	TrStops(ctx context.Context, arg TrStopsParams) ([]TrStopsRow, error)
+	// Cumulative results and transcripts (E10, D103).
+	// A student with their latest enrollment (branch, class, section) for the transcript header.
+	TrStudent(ctx context.Context, arg TrStudentParams) (TrStudentRow, error)
 	// A student's boarding marks between two days, newest first.
 	TrStudentBoardings(ctx context.Context, arg TrStudentBoardingsParams) ([]TrStudentBoardingsRow, error)
 	TrTenantZone(ctx context.Context, id uuid.UUID) (string, error)

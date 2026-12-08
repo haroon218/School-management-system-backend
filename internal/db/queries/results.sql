@@ -152,7 +152,7 @@ WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: AggList :many
 SELECT a.id, a.name, a.class_ids, a.components, a.grading_scale_id, g.name AS grading_scale_name, a.status,
-       a.computed_at, a.published_at, a.updated_at,
+       a.computed_at, a.published_at, a.updated_at, a.kind,
        COALESCE(to_char(a.report_issue_date, 'YYYY-MM-DD'), '')::text AS report_issue_date
 FROM result_aggregations a JOIN grading_scales g ON g.id = a.grading_scale_id
 WHERE a.tenant_id = @tenant_id AND a.branch_id = @branch_id AND a.academic_year_id = @academic_year_id
@@ -162,7 +162,7 @@ ORDER BY a.created_at;
 SELECT a.id, a.branch_id, a.academic_year_id, a.name, a.class_ids, a.components, a.grading_scale_id,
        g.name AS grading_scale_name, g.type AS scale_type, a.status, a.computed_at, a.published_at, a.updated_at,
        y.status AS year_status, y.start_date AS year_start, y.end_date AS year_end,
-       COALESCE(to_char(a.report_issue_date, 'YYYY-MM-DD'), '')::text AS report_issue_date
+       COALESCE(to_char(a.report_issue_date, 'YYYY-MM-DD'), '')::text AS report_issue_date, a.kind
 FROM result_aggregations a
 JOIN grading_scales g ON g.id = a.grading_scale_id
 JOIN academic_years y ON y.id = a.academic_year_id
@@ -170,12 +170,12 @@ WHERE a.tenant_id = @tenant_id AND a.id = @id;
 
 -- name: AggInsert :exec
 INSERT INTO result_aggregations (id, tenant_id, branch_id, academic_year_id, name, class_ids, components,
-                                 grading_scale_id, created_by, updated_by)
-VALUES (@id, @tenant_id, @branch_id, @academic_year_id, @name, @class_ids::uuid[], @components, @grading_scale_id, @user_id, @user_id);
+                                 grading_scale_id, kind, created_by, updated_by)
+VALUES (@id, @tenant_id, @branch_id, @academic_year_id, @name, @class_ids::uuid[], @components, @grading_scale_id, @kind, @user_id, @user_id);
 
 -- name: AggUpdate :exec
 UPDATE result_aggregations SET name = @name, class_ids = @class_ids::uuid[], components = @components,
-       grading_scale_id = @grading_scale_id, status = 'draft', updated_by = @user_id
+       grading_scale_id = @grading_scale_id, kind = @kind, status = 'draft', updated_by = @user_id
 WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: AggSetState :exec

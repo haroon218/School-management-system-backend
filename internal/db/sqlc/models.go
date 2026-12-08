@@ -2503,6 +2503,7 @@ type ResultAggregation struct {
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
 	ReportIssueDate pgtype.Date `json:"report_issue_date"`
+	Kind            string      `json:"kind"`
 }
 
 type ResultRuleLevel struct {

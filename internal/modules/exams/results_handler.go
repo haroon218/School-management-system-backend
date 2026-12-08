@@ -30,10 +30,11 @@ type aggregationRequest struct {
 	ClassIDs       []string              `json:"class_ids" validate:"required,min=1,max=50,dive,uuid"`
 	Components     []aggComponentRequest `json:"components" validate:"required,min=1,max=20,dive"`
 	GradingScaleID *string               `json:"grading_scale_id" validate:"omitempty,uuid"`
+	Kind           string                `json:"kind"`
 }
 
 func (req aggregationRequest) input() AggregationInput {
-	in := AggregationInput{Name: req.Name, GradingScaleID: ptrID(req.GradingScaleID)}
+	in := AggregationInput{Name: req.Name, GradingScaleID: ptrID(req.GradingScaleID), Kind: req.Kind}
 	in.BranchID, _ = uuid.Parse(req.BranchID)
 	in.AcademicYearID, _ = uuid.Parse(req.AcademicYearID)
 	for _, c := range req.ClassIDs {

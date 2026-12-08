@@ -234,7 +234,7 @@ const aggGet = `-- name: AggGet :one
 SELECT a.id, a.branch_id, a.academic_year_id, a.name, a.class_ids, a.components, a.grading_scale_id,
        g.name AS grading_scale_name, g.type AS scale_type, a.status, a.computed_at, a.published_at, a.updated_at,
        y.status AS year_status, y.start_date AS year_start, y.end_date AS year_end,
-       COALESCE(to_char(a.report_issue_date, 'YYYY-MM-DD'), '')::text AS report_issue_date
+       COALESCE(to_char(a.report_issue_date, 'YYYY-MM-DD'), '')::text AS report_issue_date, a.kind
 FROM result_aggregations a
 JOIN grading_scales g ON g.id = a.grading_scale_id
 JOIN academic_years y ON y.id = a.academic_year_id
@@ -264,6 +264,7 @@ type AggGetRow struct {
 	YearStart        pgtype.Date `json:"year_start"`
 	YearEnd          pgtype.Date `json:"year_end"`
 	ReportIssueDate  string      `json:"report_issue_date"`
+	Kind             string      `json:"kind"`
 }
 
 func (q *Queries) AggGet(ctx context.Context, arg AggGetParams) (AggGetRow, error) {
@@ -287,14 +288,15 @@ func (q *Queries) AggGet(ctx context.Context, arg AggGetParams) (AggGetRow, erro
 		&i.YearStart,
 		&i.YearEnd,
 		&i.ReportIssueDate,
+		&i.Kind,
 	)
 	return i, err
 }
 
 const aggInsert = `-- name: AggInsert :exec
 INSERT INTO result_aggregations (id, tenant_id, branch_id, academic_year_id, name, class_ids, components,
-                                 grading_scale_id, created_by, updated_by)
-VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7, $8, $9, $9)
+                                 grading_scale_id, kind, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7, $8, $9, $10, $10)
 `
 
 type AggInsertParams struct {
@@ -306,6 +308,7 @@ type AggInsertParams struct {
 	ClassIds       []uuid.UUID `json:"class_ids"`
 	Components     []byte      `json:"components"`
 	GradingScaleID uuid.UUID   `json:"grading_scale_id"`
+	Kind           string      `json:"kind"`
 	UserID         *uuid.UUID  `json:"user_id"`
 }
 
@@ -319,6 +322,7 @@ func (q *Queries) AggInsert(ctx context.Context, arg AggInsertParams) error {
 		arg.ClassIds,
 		arg.Components,
 		arg.GradingScaleID,
+		arg.Kind,
 		arg.UserID,
 	)
 	return err
@@ -327,7 +331,7 @@ func (q *Queries) AggInsert(ctx context.Context, arg AggInsertParams) error {
 const aggList = `-- name: AggList :many
 
 SELECT a.id, a.name, a.class_ids, a.components, a.grading_scale_id, g.name AS grading_scale_name, a.status,
-       a.computed_at, a.published_at, a.updated_at,
+       a.computed_at, a.published_at, a.updated_at, a.kind,
        COALESCE(to_char(a.report_issue_date, 'YYYY-MM-DD'), '')::text AS report_issue_date
 FROM result_aggregations a JOIN grading_scales g ON g.id = a.grading_scale_id
 WHERE a.tenant_id = $1 AND a.branch_id = $2 AND a.academic_year_id = $3
@@ -351,6 +355,7 @@ type AggListRow struct {
 	ComputedAt       *time.Time  `json:"computed_at"`
 	PublishedAt      *time.Time  `json:"published_at"`
 	UpdatedAt        time.Time   `json:"updated_at"`
+	Kind             string      `json:"kind"`
 	ReportIssueDate  string      `json:"report_issue_date"`
 }
 
@@ -375,6 +380,7 @@ func (q *Queries) AggList(ctx context.Context, arg AggListParams) ([]AggListRow,
 			&i.ComputedAt,
 			&i.PublishedAt,
 			&i.UpdatedAt,
+			&i.Kind,
 			&i.ReportIssueDate,
 		); err != nil {
 			return nil, err
@@ -416,8 +422,8 @@ func (q *Queries) AggSetState(ctx context.Context, arg AggSetStateParams) error 
 
 const aggUpdate = `-- name: AggUpdate :exec
 UPDATE result_aggregations SET name = $1, class_ids = $2::uuid[], components = $3,
-       grading_scale_id = $4, status = 'draft', updated_by = $5
-WHERE tenant_id = $6 AND id = $7
+       grading_scale_id = $4, kind = $5, status = 'draft', updated_by = $6
+WHERE tenant_id = $7 AND id = $8
 `
 
 type AggUpdateParams struct {
@@ -425,6 +431,7 @@ type AggUpdateParams struct {
 	ClassIds       []uuid.UUID `json:"class_ids"`
 	Components     []byte      `json:"components"`
 	GradingScaleID uuid.UUID   `json:"grading_scale_id"`
+	Kind           string      `json:"kind"`
 	UserID         *uuid.UUID  `json:"user_id"`
 	TenantID       uuid.UUID   `json:"tenant_id"`
 	ID             uuid.UUID   `json:"id"`
@@ -436,6 +443,7 @@ func (q *Queries) AggUpdate(ctx context.Context, arg AggUpdateParams) error {
 		arg.ClassIds,
 		arg.Components,
 		arg.GradingScaleID,
+		arg.Kind,
 		arg.UserID,
 		arg.TenantID,
 		arg.ID,
