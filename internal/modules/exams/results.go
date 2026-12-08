@@ -135,6 +135,8 @@ type ResultSheet struct {
 	Stats       ResultStats     `json:"stats"`
 	Subjects    []SubjectStat   `json:"subjects"`
 	Results     []StudentResult `json:"results"`
+	// ReportIssueDate is printed on the report cards (E7); nil = each result's publish date.
+	ReportIssueDate *string `json:"report_issue_date"`
 }
 
 // SectionRef is a section with its class, for filters.
@@ -453,7 +455,7 @@ func (s *Service) examSheet(ctx context.Context, q *sqlc.Queries, p *auth.Princi
 		return err
 	}
 	*out = ResultSheet{Source: "exam", ID: x.ID, Name: x.Name, Status: x.Status, ComputedAt: st.ComputedAt,
-		PublishedAt: st.PublishedAt}
+		PublishedAt: st.PublishedAt, ReportIssueDate: optText(x.ReportIssueDate)}
 	if err := s.resultSheet(ctx, q, p.TenantID, x.ID, uuid.Nil, classID, sectionID, out); err != nil {
 		return err
 	}
@@ -1076,7 +1078,7 @@ func (s *Service) AggregationResults(ctx context.Context, p *auth.Principal, id,
 
 func (s *Service) aggSheet(ctx context.Context, q *sqlc.Queries, p *auth.Principal, a sqlc.AggGetRow, classID, sectionID uuid.UUID, out *ResultSheet) error {
 	*out = ResultSheet{Source: "aggregation", ID: a.ID, Name: a.Name, Status: a.Status, ComputedAt: a.ComputedAt,
-		PublishedAt: a.PublishedAt}
+		PublishedAt: a.PublishedAt, ReportIssueDate: optText(a.ReportIssueDate)}
 	if err := s.resultSheet(ctx, q, p.TenantID, uuid.Nil, a.ID, classID, sectionID, out); err != nil {
 		return err
 	}
