@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
+	"github.com/haroon218/school-management-system-backend/internal/core/approval"
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
@@ -351,8 +352,11 @@ func (s *Service) CreateBill(ctx context.Context, p *auth.Principal, in billRequ
 		if out, err = s.bill(ctx, q, p, id); err != nil {
 			return err
 		}
-		return s.audit(ctx, tx, p, "accounts.bill.create", "expense_bill", id, &b.BranchID, nil,
-			map[string]any{"number": number, "total_minor": b.Total, "status": status}, m)
+		if err := s.audit(ctx, tx, p, "accounts.bill.create", "expense_bill", id, &b.BranchID, nil,
+			map[string]any{"number": number, "total_minor": b.Total, "status": status}, m); err != nil {
+			return err
+		}
+		return s.syncApproval(ctx, tx, q, p, approval.TypeBill, id)
 	})
 	return out, err
 }
@@ -397,9 +401,12 @@ func (s *Service) UpdateBill(ctx context.Context, p *auth.Principal, id uuid.UUI
 		if out, err = s.bill(ctx, q, p, id); err != nil {
 			return err
 		}
-		return s.audit(ctx, tx, p, "accounts.bill.update", "expense_bill", id, &b.BranchID,
+		if err := s.audit(ctx, tx, p, "accounts.bill.update", "expense_bill", id, &b.BranchID,
 			map[string]any{"total_minor": cur.TotalMinor, "status": cur.Status},
-			map[string]any{"total_minor": b.Total, "status": status}, m)
+			map[string]any{"total_minor": b.Total, "status": status}, m); err != nil {
+			return err
+		}
+		return s.syncApproval(ctx, tx, q, p, approval.TypeBill, id)
 	})
 	return out, err
 }
@@ -434,90 +441,113 @@ func billMemo(b sqlc.ExpenseBill, vendor *string) *string {
 // approved bill with nothing paid reverses that posting on the next open day.
 func (s *Service) BillTransition(ctx context.Context, p *auth.Principal, id uuid.UUID, action, reason string, m audit.Meta) (Bill, error) {
 	var out Bill
-	err := s.tx(ctx, p, func(ctx context.Context, tx pgx.Tx, q *sqlc.Queries) error {
-		cur, err := s.lockBill(ctx, q, p, id)
-		if err != nil {
-			return err
-		}
-		key := struct{ TenantID, ID uuid.UUID }{p.TenantID, id}
-		var vendor *string
-		if cur.VendorID != nil {
-			if v, err := q.AxVendor(ctx, sqlc.AxVendorParams{TenantID: p.TenantID, ID: *cur.VendorID}); err == nil {
-				vendor = &v.Name
-			}
-		}
-		switch action {
-		case "submit":
-			if cur.Status != "draft" && cur.Status != "rejected" {
-				return errBillStatus("submitted", cur.Status)
-			}
-			err = q.AxSubmitBill(ctx, sqlc.AxSubmitBillParams(key))
-		case "approve":
-			if cur.Status != "draft" && cur.Status != "pending" {
-				return errBillStatus("approved", cur.Status)
-			}
-			lines, err := q.AxBillLines(ctx, sqlc.AxBillLinesParams{TenantID: p.TenantID, BillID: id})
-			if err != nil {
-				return err
-			}
-			req := make([]billLineRequest, len(lines))
-			for i, l := range lines {
-				req[i] = billLineRequest{AccountID: l.AccountID.String(), Description: l.Description, AmountMinor: l.AmountMinor}
-			}
-			if err := checkBill(ctx, q, p.TenantID, billIn{VendorID: cur.VendorID, Lines: req}); err != nil {
-				return err
-			}
-			ap, err := s.systemAccount(ctx, q, p.TenantID, KeyAccountsPayable)
-			if err != nil {
-				return err
-			}
-			memo := billMemo(cur, vendor)
-			jl := make([]LineIn, 0, len(lines)+1)
-			for _, l := range lines {
-				jl = append(jl, LineIn{AccountID: l.AccountID, DebitMinor: l.AmountMinor, Memo: l.Description})
-			}
-			jl = append(jl, LineIn{AccountID: ap, CreditMinor: cur.TotalMinor, Memo: vendor})
-			jid, _, err := s.Post(ctx, tx, p.TenantID, &p.UserID, entryIn{BranchID: cur.BranchID, Date: cur.BillDate.Time,
-				SourceType: "expense", SourceID: &id, Memo: memo, Lines: jl})
-			if err != nil {
-				return err
-			}
-			err = q.AxApproveBill(ctx, sqlc.AxApproveBillParams{DecidedBy: &p.UserID, JournalEntryID: &jid,
-				TenantID: p.TenantID, ID: id})
-			if err != nil {
-				return err
-			}
-		case "reject":
-			if cur.Status != "pending" {
-				return errBillStatus("rejected", cur.Status)
-			}
-			err = q.AxRejectBill(ctx, sqlc.AxRejectBillParams{DecidedBy: &p.UserID, Reason: &reason, TenantID: p.TenantID, ID: id})
-		case "void":
-			if cur.Status != "approved" {
-				return errBillStatus("voided", cur.Status)
-			}
-			if cur.PaidMinor > 0 {
-				return apperr.Conflict("bill_paid", "Void the bill's payments first.")
-			}
-			if err := s.ReverseAuto(ctx, tx, p.TenantID, &p.UserID, "expense", id, "expense", s.clock.Now(),
-				"Void of "+*billMemo(cur, vendor)); err != nil {
-				return err
-			}
-			err = q.AxVoidBill(ctx, sqlc.AxVoidBillParams(key))
-		}
-		if err != nil {
-			return err
-		}
-		if out, err = s.bill(ctx, q, p, id); err != nil {
-			return err
-		}
-		after := map[string]any{"status": out.Status}
-		if reason != "" {
-			after["reason"] = reason
-		}
-		return s.audit(ctx, tx, p, "accounts.bill."+action, "expense_bill", id, &cur.BranchID,
-			map[string]any{"status": cur.Status}, after, m)
+	err := s.tx(ctx, p, func(ctx context.Context, tx pgx.Tx, q *sqlc.Queries) (err error) {
+		out, err = s.billTransition(ctx, tx, q, p, id, action, reason, m, true)
+		return err
 	})
+	return out, err
+}
+
+// billTransition runs a transition in the caller's transaction; gate=false when the approval workflow already decided.
+func (s *Service) billTransition(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth.Principal, id uuid.UUID, action, reason string,
+	m audit.Meta, gate bool) (out Bill, err error) {
+	cur, err := s.lockBill(ctx, q, p, id)
+	if err != nil {
+		return out, err
+	}
+	if gate && (action == "approve" || action == "reject") {
+		wait, err := s.gateDecision(ctx, tx, q, p, approval.TypeBill, id, cur.Status, action == "approve", reason)
+		if err != nil {
+			return out, err
+		}
+		if wait {
+			return s.bill(ctx, q, p, id)
+		}
+	}
+	key := struct{ TenantID, ID uuid.UUID }{p.TenantID, id}
+	var vendor *string
+	if cur.VendorID != nil {
+		if v, err := q.AxVendor(ctx, sqlc.AxVendorParams{TenantID: p.TenantID, ID: *cur.VendorID}); err == nil {
+			vendor = &v.Name
+		}
+	}
+	switch action {
+	case "submit":
+		if cur.Status != "draft" && cur.Status != "rejected" {
+			return out, errBillStatus("submitted", cur.Status)
+		}
+		err = q.AxSubmitBill(ctx, sqlc.AxSubmitBillParams(key))
+	case "approve":
+		if cur.Status != "draft" && cur.Status != "pending" {
+			return out, errBillStatus("approved", cur.Status)
+		}
+		lines, err := q.AxBillLines(ctx, sqlc.AxBillLinesParams{TenantID: p.TenantID, BillID: id})
+		if err != nil {
+			return out, err
+		}
+		req := make([]billLineRequest, len(lines))
+		for i, l := range lines {
+			req[i] = billLineRequest{AccountID: l.AccountID.String(), Description: l.Description, AmountMinor: l.AmountMinor}
+		}
+		if err := checkBill(ctx, q, p.TenantID, billIn{VendorID: cur.VendorID, Lines: req}); err != nil {
+			return out, err
+		}
+		ap, err := s.systemAccount(ctx, q, p.TenantID, KeyAccountsPayable)
+		if err != nil {
+			return out, err
+		}
+		memo := billMemo(cur, vendor)
+		jl := make([]LineIn, 0, len(lines)+1)
+		for _, l := range lines {
+			jl = append(jl, LineIn{AccountID: l.AccountID, DebitMinor: l.AmountMinor, Memo: l.Description})
+		}
+		jl = append(jl, LineIn{AccountID: ap, CreditMinor: cur.TotalMinor, Memo: vendor})
+		jid, _, err := s.Post(ctx, tx, p.TenantID, &p.UserID, entryIn{BranchID: cur.BranchID, Date: cur.BillDate.Time,
+			SourceType: "expense", SourceID: &id, Memo: memo, Lines: jl})
+		if err != nil {
+			return out, err
+		}
+		err = q.AxApproveBill(ctx, sqlc.AxApproveBillParams{DecidedBy: &p.UserID, JournalEntryID: &jid,
+			TenantID: p.TenantID, ID: id})
+		if err != nil {
+			return out, err
+		}
+	case "reject":
+		if cur.Status != "pending" {
+			return out, errBillStatus("rejected", cur.Status)
+		}
+		err = q.AxRejectBill(ctx, sqlc.AxRejectBillParams{DecidedBy: &p.UserID, Reason: &reason, TenantID: p.TenantID, ID: id})
+	case "void":
+		if cur.Status != "approved" {
+			return out, errBillStatus("voided", cur.Status)
+		}
+		if cur.PaidMinor > 0 {
+			return out, apperr.Conflict("bill_paid", "Void the bill's payments first.")
+		}
+		if err := s.ReverseAuto(ctx, tx, p.TenantID, &p.UserID, "expense", id, "expense", s.clock.Now(),
+			"Void of "+*billMemo(cur, vendor)); err != nil {
+			return out, err
+		}
+		err = q.AxVoidBill(ctx, sqlc.AxVoidBillParams(key))
+	}
+	if err != nil {
+		return out, err
+	}
+	if out, err = s.bill(ctx, q, p, id); err != nil {
+		return out, err
+	}
+	after := map[string]any{"status": out.Status}
+	if reason != "" {
+		after["reason"] = reason
+	}
+	err = s.audit(ctx, tx, p, "accounts.bill."+action, "expense_bill", id, &cur.BranchID,
+		map[string]any{"status": cur.Status}, after, m)
+	if err != nil {
+		return out, err
+	}
+	if action == "submit" {
+		err = s.syncApproval(ctx, tx, q, p, approval.TypeBill, id)
+	}
 	return out, err
 }
 

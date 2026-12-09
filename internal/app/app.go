@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 
+	"github.com/haroon218/school-management-system-backend/internal/core/approval"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
 	"github.com/haroon218/school-management-system-backend/internal/core/config"
@@ -30,6 +31,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/modules/accounts"
 	"github.com/haroon218/school-management-system-backend/internal/modules/activities"
 	"github.com/haroon218/school-management-system-backend/internal/modules/admissions"
+	"github.com/haroon218/school-management-system-backend/internal/modules/approvals"
 	"github.com/haroon218/school-management-system-backend/internal/modules/attendance"
 	"github.com/haroon218/school-management-system-backend/internal/modules/comms"
 	"github.com/haroon218/school-management-system-backend/internal/modules/documents"
@@ -159,13 +161,32 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 	accountsMod := accounts.New(d, numbersAdapter{schoolMod.Service})
 	studentsMod := students.New(d, numbersAdapter{schoolMod.Service}, portalAdapter{iamMod.Service})
 	feesMod := fees.New(d, numbersAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}, feesLedger{accountsMod.Service})
+	approvalsMod := approvals.New(d, notifyAdapter{commsMod.Service})
+	hrMod := hr.New(d, numbersAdapter{schoolMod.Service}, calendarAdapter{schoolMod.Service}, attendanceMod.Service,
+		staffLoginAdapter{iamMod.Service})
+	payrollMod := payroll.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}, payrollLedger{accountsMod.Service})
+	inventoryMod := inventory.New(d, numbersAdapter{schoolMod.Service}, purchaseBills{accountsMod.Service}, storeFees{feesMod.Service},
+		storeLedger{accountsMod.Service})
+	// Approval workflows (H1, D104): each module opens and decides through the gate; the inbox finishes through
+	// the owning module.
+	gate := approvalsMod.Gate()
+	hrMod.Service.SetApprovals(gate)
+	feesMod.Service.SetApprovals(gate)
+	payrollMod.Service.SetApprovals(gate)
+	inventoryMod.Service.SetApprovals(gate)
+	accountsMod.Service.SetApprovals(gate)
+	approvalsMod.Service.Register(approval.TypeLeave, hrMod.Service)
+	approvalsMod.Service.Register(approval.TypeDiscount, feesMod.Service)
+	approvalsMod.Service.Register(approval.TypePayrollRun, payrollMod.Service)
+	approvalsMod.Service.Register(approval.TypePurchaseOrder, inventoryMod.Service)
+	approvalsMod.Service.Register(approval.TypeBill, accountsMod.Service)
+	approvalsMod.Service.Register(approval.TypeJournal, accountsMod.Service)
 	mods := []Module{
 		iamMod,
 		schoolMod,
 		academics.New(d),
-		hr.New(d, numbersAdapter{schoolMod.Service}, calendarAdapter{schoolMod.Service}, attendanceMod.Service,
-			staffLoginAdapter{iamMod.Service}),
-		payroll.New(d, calendarAdapter{schoolMod.Service}, notifyAdapter{commsMod.Service}, payrollLedger{accountsMod.Service}),
+		hrMod,
+		payrollMod,
 		studentsMod,
 		admissions.New(d, numbersAdapter{schoolMod.Service}, studentsMod.Service, notifyAdapter{commsMod.Service}, filesAdapter{filesMod.Service}),
 		feesMod,
@@ -177,13 +198,13 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 		library.New(d, numbersAdapter{schoolMod.Service}, libraryFees{feesMod.Service}),
 		transport.New(d),
 		hostel.New(d, notifyAdapter{commsMod.Service}),
-		inventory.New(d, numbersAdapter{schoolMod.Service}, purchaseBills{accountsMod.Service}, storeFees{feesMod.Service},
-			storeLedger{accountsMod.Service}),
+		inventoryMod,
 		frontoffice.New(d, numbersAdapter{schoolMod.Service}),
 		welfare.New(d, notifyAdapter{commsMod.Service}),
 		activities.New(d, activityFees{feesMod.Service}, notifyAdapter{commsMod.Service}, eventFiles{filesMod.Service}),
 		commsMod,
 		reports.New(d),
+		approvalsMod,
 		accountsMod,
 		filesMod,
 		platform.New(d, identityAdapter{iamMod.Service}, setupAdapter{schoolMod.Service}),

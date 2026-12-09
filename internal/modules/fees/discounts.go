@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
+	"github.com/haroon218/school-management-system-backend/internal/core/approval"
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
@@ -493,10 +494,6 @@ func (s *Service) CreateStudentDiscount(ctx context.Context, p *auth.Principal, 
 			}
 			arg.ValidTo = pgtype.Date{Time: d, Valid: true}
 		}
-		if !dt.RequiresApproval || p.Can("fees.discount.approve") {
-			now := s.clock.Now()
-			arg.Status, arg.DecidedBy, arg.DecidedAt = "approved", &p.UserID, &now
-		}
 		if err := q.InsertStudentDiscount(ctx, arg); err != nil {
 			if _, dup := database.IsUniqueViolation(err); dup {
 				return errDiscountExists
@@ -505,6 +502,23 @@ func (s *Service) CreateStudentDiscount(ctx context.Context, p *auth.Principal, 
 		}
 		if out, err = loadStudentDiscount(ctx, q, p, arg.ID); err != nil {
 			return err
+		}
+		// A matching workflow decides it even when the requester could approve it themselves (H1, D104).
+		governed := false
+		if dt.RequiresApproval && s.approvals != nil {
+			if governed, err = s.approvals.Open(ctx, tx, p, discountSubject(out)); err != nil {
+				return err
+			}
+		}
+		if !governed && (!dt.RequiresApproval || p.Can("fees.discount.approve")) {
+			now := s.clock.Now()
+			if _, err := q.DecideStudentDiscount(ctx, sqlc.DecideStudentDiscountParams{ToStatus: "approved", DecidedBy: &p.UserID,
+				DecidedAt: &now, TenantID: p.TenantID, ID: arg.ID, FromStatus: "pending"}); err != nil {
+				return err
+			}
+			if out, err = loadStudentDiscount(ctx, q, p, arg.ID); err != nil {
+				return err
+			}
 		}
 		return s.audit(ctx, tx, p, "fees.discount.create", "student_discount", arg.ID, &st.BranchID, nil, out, m)
 	})
@@ -544,31 +558,33 @@ var transitions = map[string]struct {
 
 // DecideStudentDiscount approves, rejects or revokes a student discount.
 func (s *Service) DecideStudentDiscount(ctx context.Context, p *auth.Principal, id uuid.UUID, action string, in decisionRequest, m audit.Meta) (StudentDiscount, error) {
-	tr := transitions[action]
 	var out StudentDiscount
 	err := s.tx(ctx, p, func(ctx context.Context, tx pgx.Tx, q *sqlc.Queries) error {
 		before, err := loadStudentDiscount(ctx, q, p, id)
 		if err != nil {
 			return err
 		}
-		if !containsStr(tr.from, before.Status) {
+		if !containsStr(transitions[action].from, before.Status) {
 			return errDecided
 		}
-		now := s.clock.Now()
-		n, err := q.DecideStudentDiscount(ctx, sqlc.DecideStudentDiscountParams{
-			ToStatus: tr.to, DecidedBy: &p.UserID, DecidedAt: &now, DecisionNote: trimPtr(in.Note),
-			TenantID: p.TenantID, ID: id, FromStatus: before.Status,
-		})
-		if err != nil {
-			return err
+		if before.Status == "pending" && s.approvals != nil {
+			if action == "revoke" {
+				if err := s.approvals.Withdraw(ctx, tx, p, approval.TypeDiscount, id); err != nil {
+					return err
+				}
+			} else {
+				res, err := s.approvals.Decide(ctx, tx, p, discountSubject(before), action == "approve", noteOf(in.Note))
+				if err != nil {
+					return err
+				}
+				if res.Workflow && !res.Final {
+					out = before
+					return nil
+				}
+			}
 		}
-		if n == 0 {
-			return errDecided
-		}
-		if out, err = loadStudentDiscount(ctx, q, p, id); err != nil {
-			return err
-		}
-		return s.audit(ctx, tx, p, "fees.discount."+action, "student_discount", id, &before.BranchID, before, out, m)
+		out, err = s.decideDiscount(ctx, tx, q, p, before, action, trimPtr(in.Note), m)
+		return err
 	})
 	return out, err
 }

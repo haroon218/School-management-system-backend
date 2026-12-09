@@ -176,6 +176,46 @@ type Querier interface {
 	// ── Result analysis (E6) ─────────────────────────────────────────────────
 	// The teacher of each section × subject (primary first), for teacher-wise results.
 	AnTeachers(ctx context.Context, arg AnTeachersParams) ([]AnTeachersRow, error)
+	ApActions(ctx context.Context, arg ApActionsParams) ([]ApActionsRow, error)
+	ApActiveDelegations(ctx context.Context, arg ApActiveDelegationsParams) ([]ApActiveDelegationsRow, error)
+	ApActiveUser(ctx context.Context, arg ApActiveUserParams) (ApActiveUserRow, error)
+	ApAdvance(ctx context.Context, arg ApAdvanceParams) error
+	ApClose(ctx context.Context, arg ApCloseParams) error
+	ApDelegation(ctx context.Context, arg ApDelegationParams) (ApprovalDelegation, error)
+	ApDelegations(ctx context.Context, arg ApDelegationsParams) ([]ApDelegationsRow, error)
+	ApDeleteDelegation(ctx context.Context, arg ApDeleteDelegationParams) (int64, error)
+	ApDeleteWorkflow(ctx context.Context, arg ApDeleteWorkflowParams) (int64, error)
+	ApEmployeeDept(ctx context.Context, arg ApEmployeeDeptParams) (*uuid.UUID, error)
+	ApEmployeeOfUser(ctx context.Context, arg ApEmployeeOfUserParams) (ApEmployeeOfUserRow, error)
+	ApInsertAction(ctx context.Context, arg ApInsertActionParams) error
+	ApInsertDelegation(ctx context.Context, arg ApInsertDelegationParams) error
+	ApInsertRequest(ctx context.Context, arg ApInsertRequestParams) error
+	ApInsertWorkflow(ctx context.Context, arg ApInsertWorkflowParams) error
+	ApLatestOfSubject(ctx context.Context, arg ApLatestOfSubjectParams) (ApprovalRequest, error)
+	ApList(ctx context.Context, arg ApListParams) ([]ApListRow, error)
+	ApLivePending(ctx context.Context, arg ApLivePendingParams) (ApprovalRequest, error)
+	ApLiveTenants(ctx context.Context) ([]ApLiveTenantsRow, error)
+	ApLockRequest(ctx context.Context, arg ApLockRequestParams) (ApprovalRequest, error)
+	ApManager(ctx context.Context, arg ApManagerParams) (ApManagerRow, error)
+	ApMarkEscalated(ctx context.Context, arg ApMarkEscalatedParams) error
+	ApOverlappingDelegation(ctx context.Context, arg ApOverlappingDelegationParams) (bool, error)
+	ApOwners(ctx context.Context, tenantID uuid.UUID) ([]ApOwnersRow, error)
+	ApPending(ctx context.Context, tenantID uuid.UUID) ([]ApPendingRow, error)
+	ApPermUsers(ctx context.Context, arg ApPermUsersParams) ([]ApPermUsersRow, error)
+	ApRequest(ctx context.Context, arg ApRequestParams) (ApprovalRequest, error)
+	ApRequestRow(ctx context.Context, arg ApRequestRowParams) (ApRequestRowRow, error)
+	ApRoleExists(ctx context.Context, arg ApRoleExistsParams) (bool, error)
+	ApRoleNames(ctx context.Context, tenantID uuid.UUID) ([]ApRoleNamesRow, error)
+	ApRoleUsers(ctx context.Context, arg ApRoleUsersParams) ([]ApRoleUsersRow, error)
+	ApStaffUsers(ctx context.Context, tenantID uuid.UUID) ([]ApStaffUsersRow, error)
+	ApTenantZone(ctx context.Context, id uuid.UUID) (string, error)
+	ApUpdateWorkflow(ctx context.Context, arg ApUpdateWorkflowParams) error
+	ApUserNames(ctx context.Context, ids []uuid.UUID) ([]ApUserNamesRow, error)
+	ApWorkflow(ctx context.Context, arg ApWorkflowParams) (ApprovalWorkflow, error)
+	ApWorkflowCount(ctx context.Context, tenantID uuid.UUID) (int64, error)
+	// Approval workflows (H1, D104).
+	ApWorkflows(ctx context.Context, tenantID uuid.UUID) ([]ApprovalWorkflow, error)
+	ApWorkflowsOfType(ctx context.Context, arg ApWorkflowsOfTypeParams) ([]ApprovalWorkflow, error)
 	ArchivePlatformAnnouncement(ctx context.Context, arg ArchivePlatformAnnouncementParams) (int64, error)
 	ArchiveStudent(ctx context.Context, arg ArchiveStudentParams) error
 	AsCategories(ctx context.Context, tenantID uuid.UUID) ([]string, error)
@@ -710,8 +750,11 @@ type Querier interface {
 	HRBranchExists(ctx context.Context, arg HRBranchExistsParams) (bool, error)
 	HRDepartmentExists(ctx context.Context, arg HRDepartmentExistsParams) (bool, error)
 	HRDesignation(ctx context.Context, arg HRDesignationParams) (bool, error)
+	HREmployeeExists(ctx context.Context, arg HREmployeeExistsParams) (bool, error)
 	// Links a staff record to its login (D089). Only an unlinked record changes.
 	HRLinkUser(ctx context.Context, arg HRLinkUserParams) (int64, error)
+	// The managers above an employee (to refuse reporting lines that loop back), at most 50 levels.
+	HRManagerChain(ctx context.Context, arg HRManagerChainParams) ([]uuid.UUID, error)
 	// Lookups used to validate references (read-only into M01/M02).
 	HRMembershipExists(ctx context.Context, arg HRMembershipExistsParams) (bool, error)
 	HlClearMenu(ctx context.Context, arg HlClearMenuParams) error

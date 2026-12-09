@@ -3,6 +3,7 @@ package hr
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
+	"github.com/haroon218/school-management-system-backend/internal/core/approval"
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
@@ -28,6 +30,7 @@ type Service struct {
 	calendar   Calendar
 	attendance StaffLeave
 	logins     StaffInviter
+	approvals  approval.Gate
 }
 
 var (
@@ -119,6 +122,7 @@ func load(ctx context.Context, q *sqlc.Queries, p *auth.Principal, id uuid.UUID)
 		EmploymentType: r.EmploymentType, IsTeaching: r.IsTeaching, JoiningDate: fromPG(r.JoiningDate),
 		ExitDate: fromPG(r.ExitDate), Status: r.Status, Qualifications: r.Qualifications,
 		EmergencyContact: r.EmergencyContact, CustomFields: r.CustomFields, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		ReportsToID: r.ReportsToID, ReportsToName: r.ReportsToName,
 	}, nil
 }
 
@@ -126,6 +130,7 @@ func load(ctx context.Context, q *sqlc.Queries, p *auth.Principal, id uuid.UUID)
 type draft struct {
 	branchID                  uuid.UUID
 	userID, deptID, desigID   *uuid.UUID
+	self, reportsTo           *uuid.UUID // self is nil on create
 	first, last               string
 	gender, nationalID        *string
 	phone, email              *string
@@ -202,6 +207,25 @@ func checkRefs(ctx context.Context, q *sqlc.Queries, p *auth.Principal, d *draft
 			d.isTeaching = &teaching
 		}
 	}
+	if d.reportsTo != nil {
+		if d.self != nil && *d.reportsTo == *d.self {
+			return fieldErr("reports_to_id", "self", "Someone can't report to themselves.")
+		}
+		if ok, err := q.HREmployeeExists(ctx, sqlc.HREmployeeExistsParams{TenantID: p.TenantID, ID: *d.reportsTo}); err != nil {
+			return err
+		} else if !ok {
+			return fieldErr("reports_to_id", "exists", "Pick a current employee as the reporting manager.")
+		}
+		if d.self != nil {
+			chain, err := q.HRManagerChain(ctx, sqlc.HRManagerChainParams{TenantID: p.TenantID, ID: *d.reportsTo})
+			if err != nil {
+				return err
+			}
+			if slices.Contains(chain, *d.self) {
+				return fieldErr("reports_to_id", "loop", "That manager already reports to this employee, directly or through others.")
+			}
+		}
+	}
 	if d.userID != nil {
 		if ok, err := q.HRMembershipExists(ctx, sqlc.HRMembershipExistsParams{TenantID: p.TenantID, UserID: *d.userID}); err != nil {
 			return err
@@ -235,6 +259,9 @@ func (s *Service) CreateEmployee(ctx context.Context, p *auth.Principal, in empl
 		return EmployeeResponse{}, err
 	}
 	if d.userID, err = optUUID("user_id", in.UserID); err != nil {
+		return EmployeeResponse{}, err
+	}
+	if d.reportsTo, err = optUUID("reports_to_id", in.ReportsToID); err != nil {
 		return EmployeeResponse{}, err
 	}
 	if d.dob, err = optDate("dob", in.DOB); err != nil {
@@ -275,7 +302,7 @@ func (s *Service) CreateEmployee(ctx context.Context, p *auth.Principal, in empl
 			LastName: d.last, Gender: d.gender, Dob: pgDate(d.dob), NationalID: d.nationalID, Phone: d.phone, Email: d.email,
 			Address: d.address, DepartmentID: d.deptID, DesignationID: d.desigID, EmploymentType: d.employment,
 			IsTeaching: d.isTeaching != nil && *d.isTeaching, JoiningDate: pgDate(&d.joining), Qualifications: d.quals,
-			EmergencyContact: d.emergency, CustomFields: d.custom, CreatedBy: &p.UserID,
+			EmergencyContact: d.emergency, CustomFields: d.custom, CreatedBy: &p.UserID, ReportsToID: d.reportsTo,
 		}); err != nil {
 			return uniqueErr(err)
 		}
@@ -330,6 +357,7 @@ func (s *Service) UpdateEmployee(ctx context.Context, p *auth.Principal, id uuid
 			first: before.FirstName, last: before.LastName, gender: before.Gender, nationalID: before.NationalID,
 			phone: before.Phone, email: before.Email, joining: before.JoiningDate.Time, employment: before.EmploymentType,
 			address: before.Address, quals: before.Qualifications, emergency: before.EmergencyContact, custom: before.CustomFields,
+			self: &id, reportsTo: before.ReportsToID,
 		}
 		teaching := before.IsTeaching
 		d.isTeaching = &teaching
@@ -358,7 +386,7 @@ func (s *Service) UpdateEmployee(ctx context.Context, p *auth.Principal, id uuid
 			NationalID: d.nationalID, Phone: d.phone, Email: d.email, Address: d.address, DepartmentID: d.deptID,
 			DesignationID: d.desigID, EmploymentType: d.employment, IsTeaching: d.isTeaching != nil && *d.isTeaching,
 			JoiningDate: pgDate(&d.joining), Qualifications: d.quals, EmergencyContact: d.emergency,
-			CustomFields: d.custom, UpdatedBy: &p.UserID, TenantID: p.TenantID, ID: id,
+			CustomFields: d.custom, UpdatedBy: &p.UserID, TenantID: p.TenantID, ID: id, ReportsToID: d.reportsTo,
 		}); err != nil {
 			return uniqueErr(err)
 		}
@@ -423,6 +451,11 @@ func applyPatch(d *draft, in employeePatch) error {
 	}
 	if in.EmploymentType != nil {
 		d.employment = *in.EmploymentType
+	}
+	if in.ReportsToID != nil {
+		if d.reportsTo, err = optUUID("reports_to_id", in.ReportsToID); err != nil {
+			return err
+		}
 	}
 	if in.IsTeaching != nil {
 		d.isTeaching = in.IsTeaching

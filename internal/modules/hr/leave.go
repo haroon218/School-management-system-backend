@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
+	"github.com/haroon218/school-management-system-backend/internal/core/approval"
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
@@ -579,6 +580,15 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth
 		return LeaveRequest{}, err
 	}
 	out := requestOut(r, p)
+	if s.approvals != nil {
+		requester := r.EmployeeUserID
+		if requester == nil {
+			requester = &p.UserID
+		}
+		if _, err := s.approvals.Open(ctx, tx, p, leaveSubject(out, requester)); err != nil {
+			return LeaveRequest{}, err
+		}
+	}
 	return out, s.leaveAudit(ctx, tx, p, "hr.leave.apply", "leave_request", id, &e.BranchID, nil, out, m)
 }
 
@@ -741,23 +751,18 @@ func (s *Service) Decide(ctx context.Context, p *auth.Principal, id uuid.UUID, a
 		if r.Mine {
 			return errOwnRequest
 		}
-		status := "rejected"
-		if approve {
-			status = "approved"
-			if err := s.takeLeave(ctx, tx, q, p, r, 1); err != nil {
+		if s.approvals != nil {
+			res, err := s.approvals.Decide(ctx, tx, p, leaveSubject(r, s.employeeUser(ctx, q, p, id)), approve, deref(trimPtr(in.Note)))
+			if err != nil {
+				return err
+			}
+			if res.Workflow && !res.Final {
+				out, err = s.loadRequest(ctx, q, p, id, false)
 				return err
 			}
 		}
-		now := s.clock.Now()
-		if err := q.LeaveDecide(ctx, sqlc.LeaveDecideParams{Status: status, ApproverID: &p.UserID, DecidedAt: &now,
-			DecisionNote: trimPtr(in.Note), TenantID: p.TenantID, ID: id}); err != nil {
-			return err
-		}
-		if out, err = s.loadRequest(ctx, q, p, id, false); err != nil {
-			return err
-		}
-		return s.leaveAudit(ctx, tx, p, "hr.leave."+strings.TrimSuffix(status, "d"), "leave_request", id, &r.BranchID,
-			map[string]any{"status": r.Status}, map[string]any{"status": out.Status, "note": out.DecisionNote}, m)
+		out, err = s.finishLeave(ctx, tx, q, p, r, approve, trimPtr(in.Note), m)
+		return err
 	})
 	return out, err
 }
@@ -805,6 +810,11 @@ func (s *Service) Cancel(ctx context.Context, p *auth.Principal, id uuid.UUID, m
 		staff := (p.Can(permApprove) || p.Can(permManage)) && p.CanAccessBranch(r.BranchID)
 		switch {
 		case r.Status == "pending":
+			if s.approvals != nil {
+				if err := s.approvals.Withdraw(ctx, tx, p, approval.TypeLeave, r.ID); err != nil {
+					return err
+				}
+			}
 		case r.Status == "approved" && (staff || r.Mine && r.FromDate.After(s.localToday(ctx, q, p.TenantID))):
 			if err := s.takeLeave(ctx, tx, q, p, r, -1); err != nil {
 				return err

@@ -15,6 +15,7 @@ import (
 	"github.com/haroon218/school-management-system-backend/internal/modules/accounts"
 	"github.com/haroon218/school-management-system-backend/internal/modules/activities"
 	"github.com/haroon218/school-management-system-backend/internal/modules/admissions"
+	"github.com/haroon218/school-management-system-backend/internal/modules/approvals"
 	"github.com/haroon218/school-management-system-backend/internal/modules/attendance"
 	"github.com/haroon218/school-management-system-backend/internal/modules/comms"
 	"github.com/haroon218/school-management-system-backend/internal/modules/documents"
@@ -254,7 +255,43 @@ func (a notifyAdapter) NotifyApplicant(ctx context.Context, tx pgx.Tx, tenantID 
 	}})
 }
 
+func approvalAlerts(ns []approvals.Notice, vars func(approvals.Notice) map[string]string) []comms.UserAlert {
+	alerts := make([]comms.UserAlert, len(ns))
+	for i, n := range ns {
+		alerts[i] = comms.UserAlert{UserID: n.UserID, Name: n.Name, Email: n.Email, Ref: n.Ref, Link: n.Link, Vars: vars(n)}
+	}
+	return alerts
+}
+
+// ApprovalPending tells approvers a request waits for them (D104).
+func (a notifyAdapter) ApprovalPending(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ns []approvals.Notice) error {
+	return a.NotifyUsers(ctx, tx, tenantID, comms.EventApprovalPending, approvalAlerts(ns, func(n approvals.Notice) map[string]string {
+		reason, requester := "", n.Requester
+		if n.Escalated {
+			reason = " It has waited past the workflow's time, so it was escalated to you."
+		}
+		if requester == "" {
+			requester = "the school"
+		}
+		return map[string]string{"approval.type": n.TypeLabel, "approval.title": n.Title, "approval.step": n.Step,
+			"approval.requester": requester, "approval.reason": reason}
+	}))
+}
+
+// ApprovalDecided tells the requester how their request ended (D104).
+func (a notifyAdapter) ApprovalDecided(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, ns []approvals.Notice) error {
+	return a.NotifyUsers(ctx, tx, tenantID, comms.EventApprovalDecided, approvalAlerts(ns, func(n approvals.Notice) map[string]string {
+		note := ""
+		if n.Note != "" {
+			note = " Note: " + n.Note
+		}
+		return map[string]string{"approval.type": strings.ToLower(n.TypeLabel), "approval.title": n.Title,
+			"approval.outcome": n.Outcome, "approval.note": note}
+	}))
+}
+
 var (
+	_ approvals.Notifier  = notifyAdapter{}
 	_ admissions.Notifier = notifyAdapter{}
 	_ attendance.Notifier = notifyAdapter{}
 	_ exams.Notifier      = notifyAdapter{}

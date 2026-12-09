@@ -6059,6 +6059,31 @@ paths:
     post: { tags: [inventory], summary: "Dispose of an asset: depreciation stops from the disposal month, which must come after the last posted month; no journal is posted", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [disposed_on], properties: { disposed_on: { type: string, format: date }, disposal_value_minor: { type: integer, format: int64, minimum: 0 }, note: { type: string, maxLength: 300 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Asset" } } } } } } } }
   /api/v1/my/store-purchases:
     get: { tags: [inventory], summary: "A guardian's children's store purchases", responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, sale_no: { type: string }, student_id: { type: string, format: uuid }, student_name: { type: string }, sale_date: { type: string, format: date }, payment: { type: string, enum: [cash, fee_ledger] }, total_minor: { type: integer, format: int64 }, invoice_no: { type: string } } } } } } } } } } }
+  /api/v1/approvals/workflows:
+    get: { tags: [approvals], summary: "The school's approval workflows by type and order (approvals.workflow.manage, H1, D104)", responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ApprovalWorkflow" } } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+    post: { tags: [approvals], summary: "Create a workflow: up to 5 steps (role, reporting manager or a named person), optional conditions (amount range, days range, branches, departments) and escalation after 1–60 days. The first active matching workflow by position wins; 409 too_many_workflows past 60", requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ApprovalWorkflowInput" } } } }, responses: { "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ApprovalWorkflow" } } } } } }, "422": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/approvals/workflows/{id}:
+    put: { tags: [approvals], summary: "Replace a workflow; requests already under way keep the steps they started with", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ApprovalWorkflowInput" } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ApprovalWorkflow" } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+    delete: { tags: [approvals], summary: "Delete a workflow; requests under way finish with their steps", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/approvals/setup:
+    get: { tags: [approvals], summary: "Request types (with which conditions apply), staff roles and active staff for the workflow and delegation forms (approvals.inbox)", responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { types: { type: array, items: { type: object, properties: { type: { type: string }, label: { type: string }, has_amount: { type: boolean }, has_days: { type: boolean } } } }, roles: { type: array, items: { $ref: "#/components/schemas/ApprovalPerson" } }, staff: { type: array, items: { $ref: "#/components/schemas/ApprovalPerson" } } } } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/approvals/inbox:
+    get: { tags: [approvals], summary: "What waits for the caller (as approver, delegate or escalation) and the caller's own pending requests (approvals.inbox)", responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { waiting: { type: array, items: { $ref: "#/components/schemas/ApprovalRequest" } }, mine: { type: array, items: { $ref: "#/components/schemas/ApprovalRequest" } } } } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/approvals/requests:
+    get: { tags: [approvals], summary: "Requests (latest 300): every one in the caller's branches for workflow managers, else the caller's own", parameters: [{ name: status, in: query, schema: { type: string, enum: [pending, approved, rejected, withdrawn] } }, { name: type, in: query, schema: { type: string, enum: [leave, discount, payroll_run, purchase_order, bill, journal] } }, { name: mine, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ApprovalRequest" } } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/approvals/requests/{id}:
+    get: { tags: [approvals], summary: "One request with every step's approvers and actions (managers, the requester, anyone who acted or may act, and holders of the module's approve permission)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ApprovalRequest" } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/approvals/requests/{id}/approve:
+    post: { tags: [approvals], summary: "Approve the current step; the last step completes the item in its module in the same transaction (e.g. leave days taken, bill posted, PO placed). 403 not_your_step / own_request, 409 approval_decided", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { content: { application/json: { schema: { type: object, properties: { note: { type: string, maxLength: 500 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ApprovalRequest" } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/approvals/requests/{id}/reject:
+    post: { tags: [approvals], summary: "Reject the current step (note required); the item is rejected in its module", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string, maxLength: 500 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ApprovalRequest" } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/approvals/subject:
+    get: { tags: [approvals], summary: "The latest approval of an item ({request: null} when it never went through a workflow or the caller may not see it)", parameters: [{ name: type, in: query, required: true, schema: { type: string, enum: [leave, discount, payroll_run, purchase_order, bill, journal] } }, { name: id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { request: { oneOf: [{ $ref: "#/components/schemas/ApprovalRequest" }, { type: "null" }] } } } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/approvals/delegations:
+    get: { tags: [approvals], summary: "Current and future delegations the caller gave or received (all=true: everyone's, for managers)", parameters: [{ name: all, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ApprovalDelegation" } } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+    post: { tags: [approvals], summary: "Hand approvals to a colleague for up to 180 days (user_id for someone else: managers only); 409 delegation_overlap", requestBody: { required: true, content: { application/json: { schema: { type: object, required: [delegate_id, starts_on, ends_on], properties: { user_id: { type: string, format: uuid }, delegate_id: { type: string, format: uuid }, starts_on: { type: string, format: date }, ends_on: { type: string, format: date }, note: { type: string, maxLength: 200 } } } } } }, responses: { "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ApprovalDelegation" } } } } } }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
+  /api/v1/approvals/delegations/{id}:
+    delete: { tags: [approvals], summary: "End a delegation (its owner, the delegate or a manager)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "204": { description: Deleted }, "404": { $ref: "#/components/responses/Problem" } } }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
@@ -7973,6 +7998,31 @@ components:
         component_marks: { type: object, additionalProperties: { type: number } }
         grade: { type: string, description: graded papers }
         note: { type: string, maxLength: 500, description: required when rejected }
+    ApprovalPerson:
+      type: object
+      properties: { id: { type: string, format: uuid }, name: { type: string } }
+    ApprovalWorkflowInput:
+      type: object
+      required: [request_type, name, steps]
+      description: "steps[]: {approver: role|manager|person, role_id, user_id}. conditions: min/max_amount_minor (not leave), min/max_days in whole or half days (leave only), branch_ids[], department_ids[] (≤50 each); a condition on a fact the item lacks does not match. escalate_role_id needs escalate_after_days (default: owners)."
+      properties:
+        request_type: { type: string, enum: [leave, discount, payroll_run, purchase_order, bill, journal] }
+        name: { type: string, maxLength: 80 }
+        position: { type: integer, minimum: 0, maximum: 1000 }
+        is_active: { type: boolean, default: true }
+        conditions: { type: object }
+        steps: { type: array, minItems: 1, maxItems: 5, items: { type: object } }
+        escalate_after_days: { type: [integer, "null"], minimum: 1, maximum: 60 }
+        escalate_role_id: { type: [string, "null"], format: uuid }
+    ApprovalWorkflow:
+      type: object
+      description: The input fields plus id, steps[].label, escalate_role_name and updated_at.
+    ApprovalRequest:
+      type: object
+      description: "id, request_type, type_label, subject_id, title, branch_id, branch_name, workflow_name, amount_minor, days, requested_by, requester_name, link, status (pending|approved|rejected|withdrawn), current_step, step_count, steps[] {index, label, approvers[], status done|current|waiting|rejected|withdrawn, acted_by, on_behalf_of, via direct|delegate|escalation|system, acted_at, note}, escalated, escalates_at, waiting_since, created_at, decided_at, can_act, act_via, mine."
+    ApprovalDelegation:
+      type: object
+      properties: { id: { type: string, format: uuid }, user_id: { type: string, format: uuid }, user_name: { type: string }, delegate_id: { type: string, format: uuid }, delegate_name: { type: string }, starts_on: { type: string, format: date }, ends_on: { type: string, format: date }, note: { type: string }, active: { type: boolean } }
     Transcript:
       type: object
       description: school (name), student (id, full_name, admission_no, dob, gender, admission_date, status, branch_name, class_name, section_name, roll_no), years[] (TranscriptYear), cumulative_percentage, cgpa (null unless every year has a GPA), issued_on.
@@ -8873,6 +8923,7 @@ components:
         designation_id: { type: string, format: uuid }
         employment_type: { type: string, enum: [permanent, contract, visiting, probation], default: permanent }
         is_teaching: { type: boolean }
+        reports_to_id: { type: string, format: uuid, description: "Reporting manager (an employee; not themselves or anyone below them; \"\" clears on update) — used by approval steps 'reporting manager' (H1)" }
         joining_date: { type: string, format: date, description: Required on create }
         user_id: { type: string, format: uuid }
         qualifications: { type: array, items: { type: object } }
@@ -9325,6 +9376,8 @@ components:
             qualifications: { type: array, items: { type: object } }
             emergency_contact: { type: [object, "null"] }
             custom_fields: { type: object }
+            reports_to_id: { type: [string, "null"], format: uuid }
+            reports_to_name: { type: string }
             updated_at: { type: string, format: date-time }
     TeacherAssignment:
       type: object

@@ -19,10 +19,12 @@ SELECT e.id, e.branch_id, e.user_id, e.employee_code, e.first_name, e.last_name,
        e.department_id, COALESCE(d.name, '')::text AS department_name,
        e.designation_id, COALESCE(g.name, '')::text AS designation_name,
        e.employment_type, e.is_teaching, e.joining_date, e.exit_date, e.status, e.qualifications,
-       e.emergency_contact, e.custom_fields, e.created_at, e.updated_at
+       e.emergency_contact, e.custom_fields, e.created_at, e.updated_at,
+       e.reports_to_id, COALESCE(m.full_name, '')::text AS reports_to_name
 FROM employees e
 LEFT JOIN departments d ON d.id = e.department_id
 LEFT JOIN designations g ON g.id = e.designation_id
+LEFT JOIN employees m ON m.id = e.reports_to_id
 WHERE e.tenant_id = $1 AND e.id = $2 AND e.deleted_at IS NULL
 `
 
@@ -60,6 +62,8 @@ type GetEmployeeRow struct {
 	CustomFields     []byte      `json:"custom_fields"`
 	CreatedAt        time.Time   `json:"created_at"`
 	UpdatedAt        time.Time   `json:"updated_at"`
+	ReportsToID      *uuid.UUID  `json:"reports_to_id"`
+	ReportsToName    string      `json:"reports_to_name"`
 }
 
 func (q *Queries) GetEmployee(ctx context.Context, arg GetEmployeeParams) (GetEmployeeRow, error) {
@@ -94,6 +98,8 @@ func (q *Queries) GetEmployee(ctx context.Context, arg GetEmployeeParams) (GetEm
 		&i.CustomFields,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ReportsToID,
+		&i.ReportsToName,
 	)
 	return i, err
 }
@@ -146,6 +152,22 @@ func (q *Queries) HRDesignation(ctx context.Context, arg HRDesignationParams) (b
 	return is_teaching, err
 }
 
+const hREmployeeExists = `-- name: HREmployeeExists :one
+SELECT EXISTS (SELECT 1 FROM employees WHERE tenant_id = $1 AND id = $2 AND deleted_at IS NULL)
+`
+
+type HREmployeeExistsParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+func (q *Queries) HREmployeeExists(ctx context.Context, arg HREmployeeExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hREmployeeExists, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const hRLinkUser = `-- name: HRLinkUser :execrows
 UPDATE employees SET user_id = $1, updated_by = $2
 WHERE tenant_id = $3 AND id = $4 AND user_id IS NULL
@@ -172,6 +194,42 @@ func (q *Queries) HRLinkUser(ctx context.Context, arg HRLinkUserParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const hRManagerChain = `-- name: HRManagerChain :many
+WITH RECURSIVE up(id, depth) AS (
+    SELECT e.reports_to_id, 1 FROM employees e WHERE e.tenant_id = $1 AND e.id = $2 AND e.reports_to_id IS NOT NULL
+    UNION ALL
+    SELECT e.reports_to_id, up.depth + 1 FROM employees e JOIN up ON e.id = up.id
+    WHERE e.tenant_id = $1 AND e.reports_to_id IS NOT NULL AND up.depth < 50
+)
+SELECT id::uuid FROM up
+`
+
+type HRManagerChainParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+// The managers above an employee (to refuse reporting lines that loop back), at most 50 levels.
+func (q *Queries) HRManagerChain(ctx context.Context, arg HRManagerChainParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, hRManagerChain, arg.TenantID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const hRMembershipExists = `-- name: HRMembershipExists :one
 SELECT EXISTS (SELECT 1 FROM tenant_memberships WHERE tenant_id = $1 AND user_id = $2 AND status <> 'invited')
 `
@@ -192,10 +250,10 @@ func (q *Queries) HRMembershipExists(ctx context.Context, arg HRMembershipExists
 const insertEmployee = `-- name: InsertEmployee :exec
 INSERT INTO employees (id, tenant_id, branch_id, user_id, employee_code, first_name, last_name, gender, dob, national_id,
                        phone, email, address, department_id, designation_id, employment_type, is_teaching, joining_date,
-                       qualifications, emergency_contact, custom_fields, created_by)
+                       qualifications, emergency_contact, custom_fields, created_by, reports_to_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
         $11, $12, $13, $14, $15, $16, $17, $18,
-        $19, $20, $21, $22)
+        $19, $20, $21, $22, $23)
 `
 
 type InsertEmployeeParams struct {
@@ -221,6 +279,7 @@ type InsertEmployeeParams struct {
 	EmergencyContact []byte      `json:"emergency_contact"`
 	CustomFields     []byte      `json:"custom_fields"`
 	CreatedBy        *uuid.UUID  `json:"created_by"`
+	ReportsToID      *uuid.UUID  `json:"reports_to_id"`
 }
 
 func (q *Queries) InsertEmployee(ctx context.Context, arg InsertEmployeeParams) error {
@@ -247,6 +306,7 @@ func (q *Queries) InsertEmployee(ctx context.Context, arg InsertEmployeeParams) 
 		arg.EmergencyContact,
 		arg.CustomFields,
 		arg.CreatedBy,
+		arg.ReportsToID,
 	)
 	return err
 }
@@ -394,8 +454,9 @@ UPDATE employees SET branch_id = $1, user_id = $2, first_name = $3, last_name = 
     gender = $5, dob = $6, national_id = $7, phone = $8, email = $9, address = $10,
     department_id = $11, designation_id = $12, employment_type = $13,
     is_teaching = $14, joining_date = $15, qualifications = $16,
-    emergency_contact = $17, custom_fields = $18, updated_by = $19
-WHERE tenant_id = $20 AND id = $21
+    emergency_contact = $17, custom_fields = $18, updated_by = $19,
+    reports_to_id = $20
+WHERE tenant_id = $21 AND id = $22
 `
 
 type UpdateEmployeeParams struct {
@@ -418,6 +479,7 @@ type UpdateEmployeeParams struct {
 	EmergencyContact []byte      `json:"emergency_contact"`
 	CustomFields     []byte      `json:"custom_fields"`
 	UpdatedBy        *uuid.UUID  `json:"updated_by"`
+	ReportsToID      *uuid.UUID  `json:"reports_to_id"`
 	TenantID         uuid.UUID   `json:"tenant_id"`
 	ID               uuid.UUID   `json:"id"`
 }
@@ -443,6 +505,7 @@ func (q *Queries) UpdateEmployee(ctx context.Context, arg UpdateEmployeeParams) 
 		arg.EmergencyContact,
 		arg.CustomFields,
 		arg.UpdatedBy,
+		arg.ReportsToID,
 		arg.TenantID,
 		arg.ID,
 	)

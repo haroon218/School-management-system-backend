@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
+	"github.com/haroon218/school-management-system-backend/internal/core/approval"
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
@@ -402,8 +403,14 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 		net += slip.NetMinor
 	}
 	skippedJSON, _ := json.Marshal(skipped)
-	return q.PrSetComputed(ctx, sqlc.PrSetComputedParams{Employees: n, GrossMinor: gross, DeductionsMinor: ded,
-		NetMinor: net, Skipped: skippedJSON, ComputedBy: &p.UserID, TenantID: p.TenantID, ID: r.ID})
+	if err := q.PrSetComputed(ctx, sqlc.PrSetComputedParams{Employees: n, GrossMinor: gross, DeductionsMinor: ded,
+		NetMinor: net, Skipped: skippedJSON, ComputedBy: &p.UserID, TenantID: p.TenantID, ID: r.ID}); err != nil {
+		return err
+	}
+	if n == 0 {
+		return nil
+	}
+	return s.openRun(ctx, tx, q, p, r.ID)
 }
 
 // Transition moves a run along its workflow: approve, reopen, lock.
@@ -423,7 +430,26 @@ func (s *Service) Transition(ctx context.Context, p *auth.Principal, id uuid.UUI
 			if r.Employees == 0 {
 				return errEmptyRun
 			}
-			err = q.PrSetApproved(ctx, sqlc.PrSetApprovedParams{ApprovedBy: &p.UserID, TenantID: key.TenantID, ID: id})
+			if s.approvals != nil {
+				sub, err := s.runSubject(ctx, q, p, id, nil)
+				if err != nil {
+					return err
+				}
+				sub.RequesterUserID = r.ComputedBy
+				res, err := s.approvals.Decide(ctx, tx, p, sub, true, "")
+				if err != nil {
+					return err
+				}
+				if res.Workflow && !res.Final {
+					out, err = s.run(ctx, q, p, id)
+					return err
+				}
+			}
+			if err := s.approveRun(ctx, tx, q, p, r, m); err != nil {
+				return err
+			}
+			out, err = s.run(ctx, q, p, id)
+			return err
 		case "reopen":
 			if r.Status != "approved" {
 				return errStatus("reopened", r.Status)
@@ -542,6 +568,11 @@ func (s *Service) DeleteRun(ctx context.Context, p *auth.Principal, id uuid.UUID
 		}
 		if r.Status != "draft" && r.Status != "computed" {
 			return errStatus("deleted", r.Status)
+		}
+		if s.approvals != nil {
+			if err := s.approvals.Withdraw(ctx, tx, p, approval.TypePayrollRun, id); err != nil {
+				return err
+			}
 		}
 		if err := q.PrDeleteRun(ctx, sqlc.PrDeleteRunParams{TenantID: p.TenantID, ID: id}); err != nil {
 			return err

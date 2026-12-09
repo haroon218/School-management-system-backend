@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
+	"github.com/haroon218/school-management-system-backend/internal/core/approval"
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/clock"
@@ -29,6 +30,8 @@ type Service struct {
 	db      *pgxpool.Pool
 	clock   clock.Clock
 	numbers Numbers
+	// approvals runs bill and voucher workflows (H1); nil = single-step approval.
+	approvals approval.Gate
 }
 
 var (

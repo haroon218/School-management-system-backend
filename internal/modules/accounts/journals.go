@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/haroon218/school-management-system-backend/internal/core/apperr"
+	"github.com/haroon218/school-management-system-backend/internal/core/approval"
 	"github.com/haroon218/school-management-system-backend/internal/core/audit"
 	"github.com/haroon218/school-management-system-backend/internal/core/auth"
 	"github.com/haroon218/school-management-system-backend/internal/core/database"
@@ -333,8 +334,11 @@ func (s *Service) CreateVoucher(ctx context.Context, p *auth.Principal, in vouch
 		if out, err = s.journal(ctx, q, p, id); err != nil {
 			return err
 		}
-		return s.audit(ctx, tx, p, "accounts.journal.create", "journal_entry", id, &e.BranchID, nil,
-			map[string]any{"date": in.Date, "total_minor": total, "status": out.Status, "lines": len(e.Lines)}, m)
+		if err := s.audit(ctx, tx, p, "accounts.journal.create", "journal_entry", id, &e.BranchID, nil,
+			map[string]any{"date": in.Date, "total_minor": total, "status": out.Status, "lines": len(e.Lines)}, m); err != nil {
+			return err
+		}
+		return s.syncApproval(ctx, tx, q, p, approval.TypeJournal, id)
 	})
 	return out, err
 }
@@ -376,9 +380,12 @@ func (s *Service) UpdateVoucher(ctx context.Context, p *auth.Principal, id uuid.
 		if out, err = s.journal(ctx, q, p, id); err != nil {
 			return err
 		}
-		return s.audit(ctx, tx, p, "accounts.journal.update", "journal_entry", id, &e.BranchID,
+		if err := s.audit(ctx, tx, p, "accounts.journal.update", "journal_entry", id, &e.BranchID,
 			map[string]any{"status": cur.Status, "total_minor": cur.TotalMinor},
-			map[string]any{"date": in.Date, "total_minor": total, "status": out.Status}, m)
+			map[string]any{"date": in.Date, "total_minor": total, "status": out.Status}, m); err != nil {
+			return err
+		}
+		return s.syncApproval(ctx, tx, q, p, approval.TypeJournal, id)
 	})
 	return out, err
 }
@@ -414,54 +421,77 @@ func storedLines(ctx context.Context, q *sqlc.Queries, tenantID, id uuid.UUID) (
 // reject (pending → rejected, with a reason).
 func (s *Service) Transition(ctx context.Context, p *auth.Principal, id uuid.UUID, action, reason string, m audit.Meta) (Journal, error) {
 	var out Journal
-	err := s.tx(ctx, p, func(ctx context.Context, tx pgx.Tx, q *sqlc.Queries) error {
-		cur, err := s.lockJournal(ctx, q, p, id)
-		if err != nil {
-			return err
-		}
-		key := struct{ TenantID, ID uuid.UUID }{p.TenantID, id}
-		switch action {
-		case "submit":
-			if cur.Status != "draft" && cur.Status != "rejected" {
-				return errStatus("submitted", cur.Status)
-			}
-			err = q.AcSubmit(ctx, sqlc.AcSubmitParams(key))
-		case "approve":
-			if cur.Status != "draft" && cur.Status != "pending" {
-				return errStatus("approved", cur.Status)
-			}
-			lines, err := storedLines(ctx, q, p.TenantID, id)
-			if err != nil {
-				return err
-			}
-			// Re-check: the month may have been locked or an account deactivated since it was drafted.
-			if _, _, err := s.check(ctx, q, p.TenantID, entryIn{BranchID: cur.BranchID, Date: cur.Date.Time,
-				SourceType: cur.SourceType, Lines: lines}, false); err != nil {
-				return err
-			}
-			_, err = s.post(ctx, tx, q, p.TenantID, id, cur.BranchID, &p.UserID)
-			if err != nil {
-				return err
-			}
-		case "reject":
-			if cur.Status != "pending" {
-				return errStatus("rejected", cur.Status)
-			}
-			err = q.AcReject(ctx, sqlc.AcRejectParams{DecidedBy: &p.UserID, RejectReason: &reason, TenantID: p.TenantID, ID: id})
-		}
-		if err != nil {
-			return err
-		}
-		if out, err = s.journal(ctx, q, p, id); err != nil {
-			return err
-		}
-		after := map[string]any{"status": out.Status, "number": out.Number}
-		if reason != "" {
-			after["reason"] = reason
-		}
-		return s.audit(ctx, tx, p, "accounts.journal."+action, "journal_entry", id, &cur.BranchID,
-			map[string]any{"status": cur.Status}, after, m)
+	err := s.tx(ctx, p, func(ctx context.Context, tx pgx.Tx, q *sqlc.Queries) (err error) {
+		out, err = s.journalTransition(ctx, tx, q, p, id, action, reason, m, true)
+		return err
 	})
+	return out, err
+}
+
+// journalTransition runs a transition in the caller's transaction; gate=false when the approval workflow already decided.
+func (s *Service) journalTransition(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *auth.Principal, id uuid.UUID, action, reason string,
+	m audit.Meta, gate bool) (out Journal, err error) {
+	cur, err := s.lockJournal(ctx, q, p, id)
+	if err != nil {
+		return out, err
+	}
+	if gate && (action == "approve" || action == "reject") {
+		wait, err := s.gateDecision(ctx, tx, q, p, approval.TypeJournal, id, cur.Status, action == "approve", reason)
+		if err != nil {
+			return out, err
+		}
+		if wait {
+			return s.journal(ctx, q, p, id)
+		}
+	}
+	key := struct{ TenantID, ID uuid.UUID }{p.TenantID, id}
+	switch action {
+	case "submit":
+		if cur.Status != "draft" && cur.Status != "rejected" {
+			return out, errStatus("submitted", cur.Status)
+		}
+		err = q.AcSubmit(ctx, sqlc.AcSubmitParams(key))
+	case "approve":
+		if cur.Status != "draft" && cur.Status != "pending" {
+			return out, errStatus("approved", cur.Status)
+		}
+		lines, err := storedLines(ctx, q, p.TenantID, id)
+		if err != nil {
+			return out, err
+		}
+		// Re-check: the month may have been locked or an account deactivated since it was drafted.
+		if _, _, err := s.check(ctx, q, p.TenantID, entryIn{BranchID: cur.BranchID, Date: cur.Date.Time,
+			SourceType: cur.SourceType, Lines: lines}, false); err != nil {
+			return out, err
+		}
+		_, err = s.post(ctx, tx, q, p.TenantID, id, cur.BranchID, &p.UserID)
+		if err != nil {
+			return out, err
+		}
+	case "reject":
+		if cur.Status != "pending" {
+			return out, errStatus("rejected", cur.Status)
+		}
+		err = q.AcReject(ctx, sqlc.AcRejectParams{DecidedBy: &p.UserID, RejectReason: &reason, TenantID: p.TenantID, ID: id})
+	}
+	if err != nil {
+		return out, err
+	}
+	if out, err = s.journal(ctx, q, p, id); err != nil {
+		return out, err
+	}
+	after := map[string]any{"status": out.Status, "number": out.Number}
+	if reason != "" {
+		after["reason"] = reason
+	}
+	err = s.audit(ctx, tx, p, "accounts.journal."+action, "journal_entry", id, &cur.BranchID,
+		map[string]any{"status": cur.Status}, after, m)
+	if err != nil {
+		return out, err
+	}
+	if action == "submit" {
+		err = s.syncApproval(ctx, tx, q, p, approval.TypeJournal, id)
+	}
 	return out, err
 }
 

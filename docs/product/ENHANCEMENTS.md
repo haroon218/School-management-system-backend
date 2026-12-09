@@ -14,7 +14,7 @@ first: exams, payroll, HR).
 
 ## Resume here (read first after "continue")
 
-- **Current item:** H1 Approval workflows. **Step:** backend (exams wave E1–E10 done; E10: D103).
+- **Current item:** P1 One-time earnings and deductions. **Step:** backend (H1 approvals done: D104).
 - Steps for every item: backend (migration → queries → service → routes → unit/integration tests → OpenAPI) →
   frontend (models → api + demo → screens → specs) → local E2E (`scratchpad/e2e`) → DECISIONS entry → status here →
   PROGRESS in both repos → commit + push both → check Render deploy and the live page.
@@ -45,7 +45,7 @@ first: exams, payroll, HR).
 
 | # | Item | Status |
 |---|---|---|
-| H1 | **Approval workflows** (Phase 6.8): multi-step chains by request type with conditions (amount, department, branch, days), approver = role, reporting manager or named person, delegation while on leave, escalation after N days; used by leave, claims, payroll runs, concessions, purchase orders, expenses | |
+| H1 | **Approval workflows** (Phase 6.8): multi-step chains by request type with conditions (amount, department, branch, days), approver = role, reporting manager or named person, delegation while on leave, escalation after N days; used by leave, claims, payroll runs, concessions, purchase orders, expenses | ✅ D104 |
 | P1 | **One-time earnings and deductions** per run (bonus, arrears, fines, allowances, advance recovery override), entered or imported by CSV, on the payslip | |
 | P2 | **Attendance rules into pay**: late marks (e.g. 3 lates = ½ day), unapproved absence = loss of pay, half days, early leaving; overtime hours × rate (by component or hourly rate × multiplier) | |
 | P3 | **Statutory and voluntary schemes**: provident fund, EOBI, social security, pension, health insurance — employee and employer share (% of a base or fixed), caps and ceilings; employer cost in the accrual; contribution reports; gratuity accrual | |
@@ -78,7 +78,7 @@ first: exams, payroll, HR).
 | F6 | Parent payment proof upload and verification (6.6) | |
 | F7 | Reminder schedules: before due, after due with repeats, quiet hours, channels (6.7) | |
 | F8 | Scholarships: merit/need, % or fixed, conditions, renewal per year | |
-| F9 | Concession requests with approval (H1) | |
+| F9 | Concession requests with approval (H1) | ✅ D104 (via H1) |
 | F10 | Refunds and security deposits | |
 | F11 | Challan and receipt designer: copies (bank/school/student), several banks, logo, notes | |
 | F12 | Cashier day close: collections by mode and user, handover | |

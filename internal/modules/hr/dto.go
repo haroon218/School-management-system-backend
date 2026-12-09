@@ -25,6 +25,7 @@ type employeeRequest struct {
 	IsTeaching       *bool           `json:"is_teaching"` // defaults to the designation's flag
 	JoiningDate      string          `json:"joining_date" validate:"required,datetime=2006-01-02"`
 	UserID           *string         `json:"user_id" validate:"omitempty,uuid"`
+	ReportsToID      *string         `json:"reports_to_id" validate:"omitempty,uuid"` // reporting manager (H1)
 	Qualifications   json.RawMessage `json:"qualifications"`
 	EmergencyContact json.RawMessage `json:"emergency_contact"`
 	CustomFields     json.RawMessage `json:"custom_fields"`
@@ -47,6 +48,7 @@ type employeePatch struct {
 	IsTeaching       *bool           `json:"is_teaching"`
 	JoiningDate      *string         `json:"joining_date" validate:"omitempty,datetime=2006-01-02"`
 	UserID           *string         `json:"user_id" validate:"omitempty,max=36"`
+	ReportsToID      *string         `json:"reports_to_id" validate:"omitempty,max=36"` // "" clears
 	Qualifications   json.RawMessage `json:"qualifications"`
 	EmergencyContact json.RawMessage `json:"emergency_contact"`
 	CustomFields     json.RawMessage `json:"custom_fields"`
@@ -108,6 +110,8 @@ type EmployeeResponse struct {
 	Qualifications   json.RawMessage `json:"qualifications"`
 	EmergencyContact json.RawMessage `json:"emergency_contact"`
 	CustomFields     json.RawMessage `json:"custom_fields"`
+	ReportsToID      *uuid.UUID      `json:"reports_to_id"`
+	ReportsToName    string          `json:"reports_to_name,omitempty"`
 	CreatedAt        time.Time       `json:"created_at"`
 	UpdatedAt        time.Time       `json:"updated_at"`
 }

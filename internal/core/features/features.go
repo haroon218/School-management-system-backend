@@ -21,13 +21,15 @@ type Module struct {
 	Core bool `json:"core"`
 	// rbac is the permission-catalog module (rbac.Def.Module) this product module owns; empty = none.
 	rbac string
+	// also lists further catalog modules this product module owns (e.g. approval workflows, which span modules).
+	also []string
 }
 
 // Modules is every product module, in code order.
 var Modules = []Module{
 	{Code: "M00", Name: "Platform & subscription", Core: true, rbac: "platform"},
 	{Code: "M01", Name: "Users & roles", Core: true, rbac: "iam"},
-	{Code: "M02", Name: "School setup", Core: true, rbac: "school"},
+	{Code: "M02", Name: "School setup", Core: true, rbac: "school", also: []string{"approvals"}},
 	{Code: "M03", Name: "Classes & subjects", Core: true, rbac: "academics"},
 	{Code: "M04", Name: "Students & guardians", Core: true, rbac: "students"},
 	{Code: "M05", Name: "Admissions", rbac: "admissions"},
@@ -100,6 +102,9 @@ var permModule = func() map[rbac.Permission]string {
 	for _, m := range Modules {
 		if m.rbac != "" {
 			byRbac[m.rbac] = m.Code
+		}
+		for _, r := range m.also {
+			byRbac[r] = m.Code
 		}
 	}
 	out := map[rbac.Permission]string{}

@@ -233,6 +233,78 @@ type ApplicationDocument struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
+type ApprovalAction struct {
+	ID         uuid.UUID  `json:"id"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	RequestID  uuid.UUID  `json:"request_id"`
+	Step       int32      `json:"step"`
+	Action     string     `json:"action"`
+	ActorID    *uuid.UUID `json:"actor_id"`
+	OnBehalfOf *uuid.UUID `json:"on_behalf_of"`
+	Via        string     `json:"via"`
+	Note       string     `json:"note"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
+type ApprovalDelegation struct {
+	ID         uuid.UUID   `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	UserID     uuid.UUID   `json:"user_id"`
+	DelegateID uuid.UUID   `json:"delegate_id"`
+	StartsOn   pgtype.Date `json:"starts_on"`
+	EndsOn     pgtype.Date `json:"ends_on"`
+	Note       string      `json:"note"`
+	CreatedBy  *uuid.UUID  `json:"created_by"`
+	CreatedAt  time.Time   `json:"created_at"`
+	UpdatedAt  time.Time   `json:"updated_at"`
+}
+
+type ApprovalRequest struct {
+	ID                  uuid.UUID  `json:"id"`
+	TenantID            uuid.UUID  `json:"tenant_id"`
+	RequestType         string     `json:"request_type"`
+	SubjectID           uuid.UUID  `json:"subject_id"`
+	BranchID            *uuid.UUID `json:"branch_id"`
+	WorkflowID          *uuid.UUID `json:"workflow_id"`
+	WorkflowName        string     `json:"workflow_name"`
+	Title               string     `json:"title"`
+	AmountMinor         *int64     `json:"amount_minor"`
+	DaysHalves          *int32     `json:"days_halves"`
+	DepartmentID        *uuid.UUID `json:"department_id"`
+	RequestedBy         *uuid.UUID `json:"requested_by"`
+	RequesterEmployeeID *uuid.UUID `json:"requester_employee_id"`
+	Link                string     `json:"link"`
+	ApprovePerm         string     `json:"approve_perm"`
+	Steps               []byte     `json:"steps"`
+	EscalateAfterDays   *int32     `json:"escalate_after_days"`
+	EscalateRoleID      *uuid.UUID `json:"escalate_role_id"`
+	CurrentStep         int32      `json:"current_step"`
+	StepStartedAt       time.Time  `json:"step_started_at"`
+	EscalatedAt         *time.Time `json:"escalated_at"`
+	Status              string     `json:"status"`
+	DecidedAt           *time.Time `json:"decided_at"`
+	CreatedAt           time.Time  `json:"created_at"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+}
+
+type ApprovalWorkflow struct {
+	ID                uuid.UUID  `json:"id"`
+	TenantID          uuid.UUID  `json:"tenant_id"`
+	RequestType       string     `json:"request_type"`
+	Name              string     `json:"name"`
+	Position          int32      `json:"position"`
+	IsActive          bool       `json:"is_active"`
+	Conditions        []byte     `json:"conditions"`
+	Steps             []byte     `json:"steps"`
+	EscalateAfterDays *int32     `json:"escalate_after_days"`
+	EscalateRoleID    *uuid.UUID `json:"escalate_role_id"`
+	CreatedBy         *uuid.UUID `json:"created_by"`
+	UpdatedBy         *uuid.UUID `json:"updated_by"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+}
+
 type AssessmentType struct {
 	ID            uuid.UUID      `json:"id"`
 	TenantID      uuid.UUID      `json:"tenant_id"`
@@ -847,6 +919,7 @@ type Employee struct {
 	CreatedAt        time.Time   `json:"created_at"`
 	UpdatedAt        time.Time   `json:"updated_at"`
 	DeletedAt        *time.Time  `json:"deleted_at"`
+	ReportsToID      *uuid.UUID  `json:"reports_to_id"`
 }
 
 type EmployeeContract struct {

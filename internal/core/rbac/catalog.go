@@ -200,4 +200,7 @@ var Catalog = []Def{
 	{Code: "platform.support.manage", Module: "platform", Description: "Answer support tickets from every school"},
 	// Exams question bank and papers (E8)
 	{Code: "exams.questions.manage", Module: "exams", Description: "Keep the question bank and build question papers"},
+	// Approval workflows (H1)
+	{Code: "approvals.workflow.manage", Module: "approvals", Description: "Set up approval workflows and see every approval request"},
+	{Code: "approvals.inbox", Module: "approvals", Description: "Act on approvals waiting for you and delegate them while away"},
 }

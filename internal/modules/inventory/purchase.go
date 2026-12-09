@@ -183,15 +183,16 @@ func (s *Service) CreatePurchaseOrder(ctx context.Context, p *auth.Principal, in
 		arg := sqlc.PoInsertParams{ID: id, TenantID: p.TenantID, BranchID: c.store.BranchID, PoNo: no, VendorID: c.vendorID,
 			StoreID: c.store.ID, OrderDate: pgDay(c.date), ExpectedDate: pgOpt(c.expected), Status: PODraft,
 			Notes: trimPtr(in.Notes), CreatedBy: &p.UserID}
-		if in.Place {
-			now := s.clock.Now()
-			arg.Status, arg.OrderedAt = POOrdered, &now
-		}
 		if err := q.PoInsert(ctx, arg); err != nil {
 			return err
 		}
 		if err := s.writePOLines(ctx, q, p.TenantID, id, c.lines); err != nil {
 			return err
+		}
+		if in.Place {
+			if _, err := s.placePO(ctx, tx, q, p, id); err != nil {
+				return err
+			}
 		}
 		if out, err = s.order(ctx, q, p, id); err != nil {
 			return err
@@ -244,7 +245,11 @@ func (s *Service) UpdatePurchaseOrder(ctx context.Context, p *auth.Principal, id
 			return err
 		}
 		if in.Place && o.Status == PODraft {
-			if err := q.PoSetStatus(ctx, sqlc.PoSetStatusParams{Status: POOrdered, TenantID: p.TenantID, ID: id}); err != nil {
+			if _, err := s.placePO(ctx, tx, q, p, id); err != nil {
+				return err
+			}
+		} else if o.Status == PODraft {
+			if err := s.refreshApproval(ctx, tx, q, p, id); err != nil {
 				return err
 			}
 		}
@@ -265,6 +270,9 @@ func (s *Service) DeletePurchaseOrder(ctx context.Context, p *auth.Principal, id
 		}
 		if o.Status != PODraft {
 			return errPOState
+		}
+		if err := s.withdrawPO(ctx, tx, p, id); err != nil {
+			return err
 		}
 		if err := q.PoDelete(ctx, sqlc.PoDeleteParams{TenantID: p.TenantID, ID: id}); err != nil {
 			return err
@@ -300,14 +308,32 @@ func (s *Service) POAction(ctx context.Context, p *auth.Principal, id uuid.UUID,
 		if !ok {
 			return errPOState
 		}
-		if err := q.PoSetStatus(ctx, sqlc.PoSetStatusParams{Status: mv.to, TenantID: p.TenantID, ID: id}); err != nil {
-			return err
+		to := mv.to
+		switch action {
+		case "place":
+			governed, err := s.placePO(ctx, tx, q, p, id)
+			if err != nil {
+				return err
+			}
+			if governed {
+				// Sent for approval: stays a draft until the workflow's last step approves (H1).
+				action, to = "submit", PODraft
+			}
+		case "cancel":
+			if err := s.withdrawPO(ctx, tx, p, id); err != nil {
+				return err
+			}
+			fallthrough
+		default:
+			if err := q.PoSetStatus(ctx, sqlc.PoSetStatusParams{Status: mv.to, TenantID: p.TenantID, ID: id}); err != nil {
+				return err
+			}
 		}
 		if out, err = s.order(ctx, q, p, id); err != nil {
 			return err
 		}
 		return s.audit(ctx, tx, p, "purchase_order", "inventory.po."+action, id, &o.BranchID,
-			map[string]any{"status": o.Status}, map[string]any{"status": mv.to}, m)
+			map[string]any{"status": o.Status}, map[string]any{"status": to}, m)
 	})
 	return out, err
 }

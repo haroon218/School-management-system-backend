@@ -34,6 +34,8 @@ const (
 	EventMarksDue         = "exams.marks_due"
 	EventDateSheet        = "exams.date_sheet"
 	EventRecheck          = "exams.recheck"
+	EventApprovalPending  = "approvals.pending"
+	EventApprovalDecided  = "approvals.decided"
 )
 
 // Channels a template can be written for. in_app goes to the inbox; the rest go through the outbox.
@@ -81,6 +83,10 @@ var Events = []EventDef{
 		[]string{"school.name", "guardian.name", "student.name", "exam.name", "exam.starts_on", "exam.papers"}},
 	{EventRecheck, "Recheck decided", "Sent to guardians when the school decides a paper recheck they asked for.",
 		[]string{"school.name", "guardian.name", "student.name", "exam.name", "recheck.subject", "recheck.outcome", "recheck.marks"}},
+	{EventApprovalPending, "Approval waiting", "Sent to the staff who approve the current step of an approval workflow (and to the escalation role when it waits too long).",
+		[]string{"school.name", "recipient.name", "approval.type", "approval.title", "approval.step", "approval.requester", "approval.reason"}},
+	{EventApprovalDecided, "Approval decided", "Sent to the requester when their request is approved or rejected through a workflow.",
+		[]string{"school.name", "recipient.name", "approval.type", "approval.title", "approval.outcome", "approval.note"}},
 	{EventMarksDue, "Marks entry reminder", "Sent to subject teachers whose mark sheets are still drafts as the exam's marks deadline nears or passes.",
 		[]string{"school.name", "recipient.name", "exam.name", "marks.due_on", "marks.sheets", "marks.count"}},
 	{EventPayslip, "Payslip ready", "Sent to staff with a login when their month's payroll is marked paid.",
@@ -159,6 +165,16 @@ var defaults = []Template{
 	{EventKey: EventRecheck, Channel: ChannelEmail, Subject: "{{school.name}}: recheck of {{recheck.subject}} for {{student.name}}",
 		Body: "Dear {{guardian.name}},\n\nThe recheck of {{student.name}}'s {{recheck.subject}} paper in {{exam.name}} is done: " +
 			"{{recheck.outcome}}. Marks now: {{recheck.marks}}.\n\nSign in to the parent portal to see the updated result.\n\n— {{school.name}}"},
+	{EventKey: EventApprovalPending, Channel: ChannelInApp, Subject: "Waiting for you: {{approval.title}}",
+		Body: "{{approval.type}} from {{approval.requester}} needs your approval ({{approval.step}}).{{approval.reason}}"},
+	{EventKey: EventApprovalPending, Channel: ChannelEmail, Subject: "{{school.name}}: approval needed for {{approval.title}}",
+		Body: "Dear {{recipient.name}},\n\n{{approval.type}} \"{{approval.title}}\" from {{approval.requester}} is waiting for your " +
+			"approval ({{approval.step}}).{{approval.reason}}\n\nSign in to the school portal and open Approvals.\n\n— {{school.name}}"},
+	{EventKey: EventApprovalDecided, Channel: ChannelInApp, Subject: "{{approval.title}}: {{approval.outcome}}",
+		Body: "Your {{approval.type}} request was {{approval.outcome}}.{{approval.note}}"},
+	{EventKey: EventApprovalDecided, Channel: ChannelEmail, Subject: "{{school.name}}: {{approval.title}} {{approval.outcome}}",
+		Body: "Dear {{recipient.name}},\n\nYour {{approval.type}} request \"{{approval.title}}\" was {{approval.outcome}}.{{approval.note}}" +
+			"\n\n— {{school.name}}"},
 	{EventKey: EventMarksDue, Channel: ChannelInApp, Subject: "Marks due: {{exam.name}}",
 		Body: "{{marks.count}} mark sheet(s) to finish by {{marks.due_on}}: {{marks.sheets}}."},
 	{EventKey: EventMarksDue, Channel: ChannelEmail, Subject: "{{school.name}}: marks due for {{exam.name}}",

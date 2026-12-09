@@ -71,20 +71,20 @@ func RoleTemplates() []RoleTemplate {
 			"admissions.application.decide",
 			"documents.certificate.view", "documents.certificate.issue",
 			"fees.invoice.view", "reports.dashboard.view", "reports.dashboard.teacher", "iam.user.view", "hr.leave.apply", "hr.leave.approve",
-			"payroll.payslip.own", "school.support.contact")},
+			"payroll.payslip.own", "school.support.contact", "approvals.inbox")},
 		{RoleAccountant, "Accountant", "Fees, payments and finance reports.", append(
 			withPrefix("fees."), "payroll.setup.manage", "payroll.salary.view", "payroll.salary.manage",
 			"payroll.run.view", "payroll.run.manage", "payroll.payslip.own", "payroll.loan.manage",
-			"accounts.ledger.view", "accounts.setup.manage", "accounts.journal.create", "accounts.expense.manage", "inventory.view", "inventory.purchase", "inventory.sell", "inventory.assets", "students.student.view", "academics.structure.view", "reports.dashboard.view", "hr.leave.apply")},
+			"accounts.ledger.view", "accounts.setup.manage", "accounts.journal.create", "accounts.expense.manage", "inventory.view", "inventory.purchase", "inventory.sell", "inventory.assets", "students.student.view", "academics.structure.view", "reports.dashboard.view", "hr.leave.apply", "approvals.inbox")},
 		{RoleHRManager, "HR Manager", "Staff records and HR.", append(
 			withPrefix("hr.", "attendance.staff."), "reports.dashboard.view", "payroll.salary.view", "payroll.salary.manage",
-			"payroll.run.view", "payroll.payslip.own")},
+			"payroll.run.view", "payroll.payslip.own", "approvals.inbox")},
 		{RoleTeacher, "Teacher", "Teaches assigned sections and subjects.", []Permission{
 			"students.student.view", "academics.structure.view", "attendance.student.view", "attendance.section.update", "timetable.timetable.view",
 			"exams.exam.view", "exams.marks.enter", "exams.results.view", "exams.questions.manage", "comms.message.send", "hr.leave.apply", "payroll.payslip.own",
 			"learning.homework.assign", "learning.content.assign", "learning.plan.assign", "library.catalog.view",
 			"welfare.discipline.report", "welfare.behaviour.award", "activities.view", "activities.members.manage",
-			"activities.houses.award", "reports.dashboard.teacher"}},
+			"activities.houses.award", "reports.dashboard.teacher", "approvals.inbox"}},
 		{RoleClassTeacher, "Class Teacher", "Teacher responsible for a section.", []Permission{
 			"students.student.view", "students.student.update", "academics.structure.view",
 			"attendance.student.view", "attendance.section.update", "timetable.timetable.view",
@@ -93,13 +93,13 @@ func RoleTemplates() []RoleTemplate {
 			"learning.homework.assign", "learning.content.assign", "learning.plan.assign", "library.catalog.view",
 			"welfare.health.view", "welfare.discipline.view", "welfare.discipline.report", "welfare.behaviour.award",
 			"activities.view", "activities.members.manage", "activities.achievements.manage", "activities.houses.award",
-			"reports.dashboard.teacher"}},
+			"reports.dashboard.teacher", "approvals.inbox"}},
 		{RoleParent, "Parent", "Guardian portal access (own children only).", nil},
 		{RoleStudent, "Student", "Student portal access (own records only).", nil},
 		{RoleReceptionist, "Receptionist", "Front office: enquiries, visitors, basic student lookup.", []Permission{
 			"students.student.view", "academics.structure.view", "admissions.enquiry.manage", "admissions.application.view", "admissions.application.manage",
 			"documents.certificate.view", "documents.certificate.issue", "comms.message.send", "hr.leave.apply",
 			"payroll.payslip.own", "frontoffice.view", "frontoffice.manage", "frontoffice.gatepass.issue",
-			"frontoffice.complaint.view", "frontoffice.complaint.log"}},
+			"frontoffice.complaint.view", "frontoffice.complaint.log", "approvals.inbox"}},
 	}
 }
