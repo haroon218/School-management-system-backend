@@ -2282,6 +2282,11 @@ type Payslip struct {
 	UpdatedAt       time.Time      `json:"updated_at"`
 	TaxableMinor    int64          `json:"taxable_minor"`
 	EmployerMinor   int64          `json:"employer_minor"`
+	Held            bool           `json:"held"`
+	HoldReason      *string        `json:"hold_reason"`
+	HeldAt          *time.Time     `json:"held_at"`
+	HeldBy          *uuid.UUID     `json:"held_by"`
+	PaidMinor       int64          `json:"paid_minor"`
 }
 
 type PayslipContribution struct {
@@ -2296,6 +2301,20 @@ type PayslipContribution struct {
 	EmployerMinor int64     `json:"employer_minor"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+type PayslipPayment struct {
+	ID           uuid.UUID   `json:"id"`
+	TenantID     uuid.UUID   `json:"tenant_id"`
+	PayrollRunID uuid.UUID   `json:"payroll_run_id"`
+	PayslipID    uuid.UUID   `json:"payslip_id"`
+	AmountMinor  int64       `json:"amount_minor"`
+	PaidOn       pgtype.Date `json:"paid_on"`
+	Mode         string      `json:"mode"`
+	Reference    *string     `json:"reference"`
+	CreatedBy    *uuid.UUID  `json:"created_by"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
 }
 
 type Period struct {

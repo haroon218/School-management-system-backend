@@ -93,6 +93,11 @@ type PayslipRow struct {
 	DeductionsMinor int64     `json:"deductions_minor"`
 	NetMinor        int64     `json:"net_minor"`
 	PayMode         string    `json:"pay_mode"`
+	// P5 (D109): a held payslip is left out of the run's payment until released; payments may be partial.
+	Held             bool    `json:"held"`
+	HoldReason       *string `json:"hold_reason"`
+	PaidMinor        int64   `json:"paid_minor"`
+	OutstandingMinor int64   `json:"outstanding_minor"`
 }
 
 // Run is a payroll run with its payslips.
@@ -108,6 +113,10 @@ type Run struct {
 	PaidByName     string       `json:"paid_by_name"`
 	LockedAt       *time.Time   `json:"locked_at"`
 	Payslips       []PayslipRow `json:"payslips"`
+	// P5 (D109): payslips on hold, and what has and hasn't been paid out.
+	HeldCount        int   `json:"held_count"`
+	PaidMinor        int64 `json:"paid_minor"`
+	OutstandingMinor int64 `json:"outstanding_minor"`
 }
 
 // Payslip is one payslip in full.
@@ -128,6 +137,8 @@ type Payslip struct {
 	EmployerMinor int64          `json:"employer_minor"`
 	// Arrears are the earlier months settled on this payslip (P4, D108); negative = recovered.
 	Arrears []ArrearMonth `json:"arrears"`
+	// Payments made against this payslip (P5, D109).
+	Payments []SlipPayment `json:"payments"`
 }
 
 // ArrearMonth is one earlier month settled on a payslip.
@@ -201,7 +212,13 @@ func (s *Service) run(ctx context.Context, q *sqlc.Queries, p *auth.Principal, i
 		out.Payslips = append(out.Payslips, PayslipRow{ID: sl.ID, EmployeeID: sl.EmployeeID, EmployeeName: sl.EmployeeName,
 			EmployeeCode: sl.EmployeeCode, DesignationName: sl.DesignationName, PayableDays: Days(sl.PayableHalves),
 			UnpaidLeaveDays: Days(sl.UnpaidHalves), AbsentDays: Days(sl.AbsentHalves), GrossMinor: sl.GrossMinor,
-			DeductionsMinor: sl.DeductionsMinor, NetMinor: sl.NetMinor, PayMode: sl.PayMode})
+			DeductionsMinor: sl.DeductionsMinor, NetMinor: sl.NetMinor, PayMode: sl.PayMode, Held: sl.Held,
+			HoldReason: sl.HoldReason, PaidMinor: sl.PaidMinor, OutstandingMinor: sl.NetMinor - sl.PaidMinor})
+		if sl.Held {
+			out.HeldCount++
+		}
+		out.PaidMinor += sl.PaidMinor
+		out.OutstandingMinor += sl.NetMinor - sl.PaidMinor
 	}
 	return out, err
 }
@@ -565,10 +582,20 @@ func (s *Service) Transition(ctx context.Context, p *auth.Principal, id uuid.UUI
 			if r.Status != "approved" {
 				return errStatus("reopened", r.Status)
 			}
+			paid, err := q.PpRunHasPayments(ctx, sqlc.PpRunHasPaymentsParams{TenantID: p.TenantID, PayrollRunID: id})
+			if err != nil {
+				return err
+			}
+			if paid {
+				return errHasPayments
+			}
 			err = q.PrReopen(ctx, sqlc.PrReopenParams(key))
 		case "lock":
 			if r.Status != "paid" {
 				return errStatus("locked", r.Status)
+			}
+			if err := s.checkSettled(ctx, q, p, id); err != nil {
+				return err
 			}
 			err = q.PrSetLocked(ctx, sqlc.PrSetLockedParams(key))
 		}
@@ -609,16 +636,32 @@ func (s *Service) MarkPaid(ctx context.Context, p *auth.Principal, id uuid.UUID,
 			PaidBy: &p.UserID, TenantID: p.TenantID, ID: id}); err != nil {
 			return err
 		}
+		// Every payslip not on hold is paid what it still owes, by its own pay mode (D109).
+		slips, err := q.PrPayslips(ctx, sqlc.PrPayslipsParams{TenantID: p.TenantID, PayrollRunID: r.ID})
+		if err != nil {
+			return err
+		}
+		var bank, cash int64
+		for _, sl := range slips {
+			due := sl.NetMinor - sl.PaidMinor
+			if sl.Held || due <= 0 {
+				continue
+			}
+			if err := s.recordPayment(ctx, q, p, r.ID, sl.ID, due, paidOn, sl.PayMode, trimPtr(in.Reference)); err != nil {
+				return err
+			}
+			if sl.PayMode == "cash" {
+				cash += due
+			} else {
+				bank += due
+			}
+		}
 		if err := s.notifyPaid(ctx, tx, q, p, r, paidOn); err != nil {
 			return err
 		}
-		if s.ledger != nil {
-			slips, err := q.PrPayslips(ctx, sqlc.PrPayslipsParams{TenantID: p.TenantID, PayrollRunID: r.ID})
-			if err != nil {
-				return err
-			}
+		if bank+cash > 0 {
 			if err := s.post(ctx, tx, p.TenantID, &p.UserID, GLEntry{BranchID: r.BranchID, On: paidOn, SourceType: srcPayroll,
-				SourceID: &r.ID, Memo: "Salaries paid · " + PeriodLabel(r.Period.Time), Lines: PaymentLines(slips)}); err != nil {
+				SourceID: &r.ID, Memo: "Salaries paid · " + PeriodLabel(r.Period.Time), Lines: PayLines(bank, cash)}); err != nil {
 				return err
 			}
 		}
@@ -657,7 +700,7 @@ func (s *Service) notifyPaid(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 	var notices []PayslipNotice
 	for _, sl := range slips {
 		e, ok := users[sl.EmployeeID]
-		if !ok {
+		if !ok || sl.Held {
 			continue
 		}
 		notices = append(notices, PayslipNotice{UserID: *e.UserID, Name: e.FullName, Email: e.Email, Ref: sl.ID.String(),
@@ -707,7 +750,8 @@ func (s *Service) payslip(ctx context.Context, q *sqlc.Queries, p *auth.Principa
 	out := Payslip{PayslipRow: PayslipRow{ID: sl.ID, EmployeeID: sl.EmployeeID, EmployeeName: sl.EmployeeName,
 		EmployeeCode: sl.EmployeeCode, DesignationName: sl.DesignationName, PayableDays: Days(sl.PayableHalves),
 		UnpaidLeaveDays: Days(sl.UnpaidHalves), AbsentDays: Days(sl.AbsentHalves), GrossMinor: sl.GrossMinor,
-		DeductionsMinor: sl.DeductionsMinor, NetMinor: sl.NetMinor, PayMode: sl.PayMode},
+		DeductionsMinor: sl.DeductionsMinor, NetMinor: sl.NetMinor, PayMode: sl.PayMode, Held: sl.Held,
+		HoldReason: sl.HoldReason, PaidMinor: sl.PaidMinor, OutstandingMinor: sl.NetMinor - sl.PaidMinor},
 		RunID: r.ID, Period: periodKey(r.Period.Time), RunStatus: r.Status, BranchName: r.BranchName,
 		DaysInMonth: sl.DaysInMonth, BankName: sl.BankName, AccountTitle: sl.AccountTitle,
 		AccountNumber: sl.AccountNumber, PaidOn: fromPG(r.PaidOn), Lines: []Line{}}
@@ -723,6 +767,9 @@ func (s *Service) payslip(ctx context.Context, q *sqlc.Queries, p *auth.Principa
 	out.Arrears = make([]ArrearMonth, len(ars))
 	for i, a := range ars {
 		out.Arrears[i] = ArrearMonth{Period: periodKey(a.Period.Time), AmountMinor: a.AmountMinor, TaxableMinor: a.TaxableMinor}
+	}
+	if out.Payments, err = slipPayments(ctx, q, p.TenantID, sl.ID); err != nil {
+		return out, r, err
 	}
 	return out, r, nil
 }
@@ -885,7 +932,8 @@ func (s *Service) BankFile(ctx context.Context, p *auth.Principal, id uuid.UUID)
 		w := csv.NewWriter(&buf)
 		_ = w.Write([]string{"Employee code", "Employee name", "Account title", "Bank", "Account number", "Amount", "Reference"})
 		for _, sl := range slips {
-			if sl.PayMode != "bank" || sl.NetMinor == 0 {
+			due := sl.NetMinor - sl.PaidMinor // what's still to send; held payslips wait for release (D109)
+			if sl.PayMode != "bank" || due <= 0 || sl.Held {
 				continue
 			}
 			title := sl.EmployeeName
@@ -893,7 +941,7 @@ func (s *Service) BankFile(ctx context.Context, p *auth.Principal, id uuid.UUID)
 				title = *sl.AccountTitle
 			}
 			_ = w.Write([]string{csvSafe(sl.EmployeeCode), csvSafe(sl.EmployeeName), csvSafe(title), csvSafe(deref(sl.BankName)),
-				csvSafe(deref(sl.AccountNumber)), decimal(sl.NetMinor), ref})
+				csvSafe(deref(sl.AccountNumber)), decimal(due), ref})
 		}
 		w.Flush()
 		name = "salaries-" + strings.ReplaceAll(strings.ToLower(r.BranchName), " ", "-") + "-" + r.Period + ".csv"

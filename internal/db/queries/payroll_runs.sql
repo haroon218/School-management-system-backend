@@ -107,7 +107,7 @@ VALUES (@id, @tenant_id, @payroll_run_id, @employee_id, @employee_name, @employe
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,
        (payable_days * 2)::int AS payable_halves, (unpaid_leave_days * 2)::int AS unpaid_halves,
        (absent_days * 2)::int AS absent_halves, lines, gross_minor, deductions_minor, net_minor, pay_mode, bank_name,
-       account_title, account_number, notified_at, employer_minor
+       account_title, account_number, notified_at, employer_minor, held, hold_reason, paid_minor
 FROM payslips WHERE tenant_id = @tenant_id AND payroll_run_id = @payroll_run_id
 ORDER BY employee_name, employee_id;
 
@@ -115,7 +115,7 @@ ORDER BY employee_name, employee_id;
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,
        (payable_days * 2)::int AS payable_halves, (unpaid_leave_days * 2)::int AS unpaid_halves,
        (absent_days * 2)::int AS absent_halves, lines, gross_minor, deductions_minor, net_minor, pay_mode, bank_name,
-       account_title, account_number, notified_at, employer_minor
+       account_title, account_number, notified_at, employer_minor, held, hold_reason, paid_minor
 FROM payslips WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: PrMyPayslips :many
@@ -138,3 +138,38 @@ SELECT tn.name AS school_name, tn.currency::text AS currency, b.name AS branch_n
        COALESCE(b.phone, '')::text AS phone
 FROM branches b JOIN tenants tn ON tn.id = b.tenant_id
 WHERE b.tenant_id = @tenant_id AND b.id = @branch_id;
+
+-- P5 (D109): holds, pay mode and payments per payslip.
+
+-- name: PpLockSlip :one
+SELECT id, payroll_run_id, employee_id, employee_name, net_minor, paid_minor, held, pay_mode
+FROM payslips WHERE tenant_id = @tenant_id AND id = @id FOR UPDATE;
+
+-- name: PpSetHold :exec
+UPDATE payslips SET held = @held, hold_reason = sqlc.narg(hold_reason), held_at = sqlc.narg(held_at),
+    held_by = sqlc.narg(held_by)
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: PpSetMode :exec
+UPDATE payslips SET pay_mode = @pay_mode, bank_name = sqlc.narg(bank_name), account_title = sqlc.narg(account_title),
+    account_number = sqlc.narg(account_number)
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: PpAccount :one
+SELECT pay_mode, bank_name, account_title, account_number FROM employee_pay_accounts
+WHERE tenant_id = @tenant_id AND employee_id = @employee_id;
+
+-- name: PpInsert :exec
+INSERT INTO payslip_payments (id, tenant_id, payroll_run_id, payslip_id, amount_minor, paid_on, mode, reference, created_by)
+VALUES (@id, @tenant_id, @payroll_run_id, @payslip_id, @amount_minor, @paid_on, @mode, sqlc.narg(reference), @created_by);
+
+-- name: PpAddPaid :exec
+UPDATE payslips SET paid_minor = paid_minor + @amount_minor WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: PpBySlip :many
+SELECT pp.id, pp.amount_minor, pp.paid_on, pp.mode, pp.reference, pp.created_at, COALESCE(u.full_name, '')::text AS created_by_name
+FROM payslip_payments pp LEFT JOIN users u ON u.id = pp.created_by
+WHERE pp.tenant_id = @tenant_id AND pp.payslip_id = @payslip_id ORDER BY pp.paid_on, pp.created_at;
+
+-- name: PpRunHasPayments :one
+SELECT EXISTS (SELECT 1 FROM payslip_payments WHERE tenant_id = @tenant_id AND payroll_run_id = @payroll_run_id)::boolean;

@@ -1392,6 +1392,15 @@ type Querier interface {
 	PoVendor(ctx context.Context, arg PoVendorParams) (PoVendorRow, error)
 	// Purchase orders and goods receipts (M19, 4.12b, D073).
 	PoVendors(ctx context.Context, arg PoVendorsParams) ([]PoVendorsRow, error)
+	PpAccount(ctx context.Context, arg PpAccountParams) (PpAccountRow, error)
+	PpAddPaid(ctx context.Context, arg PpAddPaidParams) error
+	PpBySlip(ctx context.Context, arg PpBySlipParams) ([]PpBySlipRow, error)
+	PpInsert(ctx context.Context, arg PpInsertParams) error
+	// P5 (D109): holds, pay mode and payments per payslip.
+	PpLockSlip(ctx context.Context, arg PpLockSlipParams) (PpLockSlipRow, error)
+	PpRunHasPayments(ctx context.Context, arg PpRunHasPaymentsParams) (bool, error)
+	PpSetHold(ctx context.Context, arg PpSetHoldParams) error
+	PpSetMode(ctx context.Context, arg PpSetModeParams) error
 	// Staff marks that affect pay: absences, half days, lates, early leaving and overtime (D050, D106).
 	PrAbsences(ctx context.Context, arg PrAbsencesParams) ([]PrAbsencesRow, error)
 	// Payroll runs and payslips (3.4, D050).

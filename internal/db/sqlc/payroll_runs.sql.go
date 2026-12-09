@@ -13,6 +13,240 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const ppAccount = `-- name: PpAccount :one
+SELECT pay_mode, bank_name, account_title, account_number FROM employee_pay_accounts
+WHERE tenant_id = $1 AND employee_id = $2
+`
+
+type PpAccountParams struct {
+	TenantID   uuid.UUID `json:"tenant_id"`
+	EmployeeID uuid.UUID `json:"employee_id"`
+}
+
+type PpAccountRow struct {
+	PayMode       string  `json:"pay_mode"`
+	BankName      *string `json:"bank_name"`
+	AccountTitle  *string `json:"account_title"`
+	AccountNumber *string `json:"account_number"`
+}
+
+func (q *Queries) PpAccount(ctx context.Context, arg PpAccountParams) (PpAccountRow, error) {
+	row := q.db.QueryRow(ctx, ppAccount, arg.TenantID, arg.EmployeeID)
+	var i PpAccountRow
+	err := row.Scan(
+		&i.PayMode,
+		&i.BankName,
+		&i.AccountTitle,
+		&i.AccountNumber,
+	)
+	return i, err
+}
+
+const ppAddPaid = `-- name: PpAddPaid :exec
+UPDATE payslips SET paid_minor = paid_minor + $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type PpAddPaidParams struct {
+	AmountMinor int64     `json:"amount_minor"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	ID          uuid.UUID `json:"id"`
+}
+
+func (q *Queries) PpAddPaid(ctx context.Context, arg PpAddPaidParams) error {
+	_, err := q.db.Exec(ctx, ppAddPaid, arg.AmountMinor, arg.TenantID, arg.ID)
+	return err
+}
+
+const ppBySlip = `-- name: PpBySlip :many
+SELECT pp.id, pp.amount_minor, pp.paid_on, pp.mode, pp.reference, pp.created_at, COALESCE(u.full_name, '')::text AS created_by_name
+FROM payslip_payments pp LEFT JOIN users u ON u.id = pp.created_by
+WHERE pp.tenant_id = $1 AND pp.payslip_id = $2 ORDER BY pp.paid_on, pp.created_at
+`
+
+type PpBySlipParams struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	PayslipID uuid.UUID `json:"payslip_id"`
+}
+
+type PpBySlipRow struct {
+	ID            uuid.UUID   `json:"id"`
+	AmountMinor   int64       `json:"amount_minor"`
+	PaidOn        pgtype.Date `json:"paid_on"`
+	Mode          string      `json:"mode"`
+	Reference     *string     `json:"reference"`
+	CreatedAt     time.Time   `json:"created_at"`
+	CreatedByName string      `json:"created_by_name"`
+}
+
+func (q *Queries) PpBySlip(ctx context.Context, arg PpBySlipParams) ([]PpBySlipRow, error) {
+	rows, err := q.db.Query(ctx, ppBySlip, arg.TenantID, arg.PayslipID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []PpBySlipRow{}
+	for rows.Next() {
+		var i PpBySlipRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AmountMinor,
+			&i.PaidOn,
+			&i.Mode,
+			&i.Reference,
+			&i.CreatedAt,
+			&i.CreatedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ppInsert = `-- name: PpInsert :exec
+INSERT INTO payslip_payments (id, tenant_id, payroll_run_id, payslip_id, amount_minor, paid_on, mode, reference, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type PpInsertParams struct {
+	ID           uuid.UUID   `json:"id"`
+	TenantID     uuid.UUID   `json:"tenant_id"`
+	PayrollRunID uuid.UUID   `json:"payroll_run_id"`
+	PayslipID    uuid.UUID   `json:"payslip_id"`
+	AmountMinor  int64       `json:"amount_minor"`
+	PaidOn       pgtype.Date `json:"paid_on"`
+	Mode         string      `json:"mode"`
+	Reference    *string     `json:"reference"`
+	CreatedBy    *uuid.UUID  `json:"created_by"`
+}
+
+func (q *Queries) PpInsert(ctx context.Context, arg PpInsertParams) error {
+	_, err := q.db.Exec(ctx, ppInsert,
+		arg.ID,
+		arg.TenantID,
+		arg.PayrollRunID,
+		arg.PayslipID,
+		arg.AmountMinor,
+		arg.PaidOn,
+		arg.Mode,
+		arg.Reference,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const ppLockSlip = `-- name: PpLockSlip :one
+
+SELECT id, payroll_run_id, employee_id, employee_name, net_minor, paid_minor, held, pay_mode
+FROM payslips WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+`
+
+type PpLockSlipParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type PpLockSlipRow struct {
+	ID           uuid.UUID `json:"id"`
+	PayrollRunID uuid.UUID `json:"payroll_run_id"`
+	EmployeeID   uuid.UUID `json:"employee_id"`
+	EmployeeName string    `json:"employee_name"`
+	NetMinor     int64     `json:"net_minor"`
+	PaidMinor    int64     `json:"paid_minor"`
+	Held         bool      `json:"held"`
+	PayMode      string    `json:"pay_mode"`
+}
+
+// P5 (D109): holds, pay mode and payments per payslip.
+func (q *Queries) PpLockSlip(ctx context.Context, arg PpLockSlipParams) (PpLockSlipRow, error) {
+	row := q.db.QueryRow(ctx, ppLockSlip, arg.TenantID, arg.ID)
+	var i PpLockSlipRow
+	err := row.Scan(
+		&i.ID,
+		&i.PayrollRunID,
+		&i.EmployeeID,
+		&i.EmployeeName,
+		&i.NetMinor,
+		&i.PaidMinor,
+		&i.Held,
+		&i.PayMode,
+	)
+	return i, err
+}
+
+const ppRunHasPayments = `-- name: PpRunHasPayments :one
+SELECT EXISTS (SELECT 1 FROM payslip_payments WHERE tenant_id = $1 AND payroll_run_id = $2)::boolean
+`
+
+type PpRunHasPaymentsParams struct {
+	TenantID     uuid.UUID `json:"tenant_id"`
+	PayrollRunID uuid.UUID `json:"payroll_run_id"`
+}
+
+func (q *Queries) PpRunHasPayments(ctx context.Context, arg PpRunHasPaymentsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, ppRunHasPayments, arg.TenantID, arg.PayrollRunID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const ppSetHold = `-- name: PpSetHold :exec
+UPDATE payslips SET held = $1, hold_reason = $2, held_at = $3,
+    held_by = $4
+WHERE tenant_id = $5 AND id = $6
+`
+
+type PpSetHoldParams struct {
+	Held       bool       `json:"held"`
+	HoldReason *string    `json:"hold_reason"`
+	HeldAt     *time.Time `json:"held_at"`
+	HeldBy     *uuid.UUID `json:"held_by"`
+	TenantID   uuid.UUID  `json:"tenant_id"`
+	ID         uuid.UUID  `json:"id"`
+}
+
+func (q *Queries) PpSetHold(ctx context.Context, arg PpSetHoldParams) error {
+	_, err := q.db.Exec(ctx, ppSetHold,
+		arg.Held,
+		arg.HoldReason,
+		arg.HeldAt,
+		arg.HeldBy,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
+const ppSetMode = `-- name: PpSetMode :exec
+UPDATE payslips SET pay_mode = $1, bank_name = $2, account_title = $3,
+    account_number = $4
+WHERE tenant_id = $5 AND id = $6
+`
+
+type PpSetModeParams struct {
+	PayMode       string    `json:"pay_mode"`
+	BankName      *string   `json:"bank_name"`
+	AccountTitle  *string   `json:"account_title"`
+	AccountNumber *string   `json:"account_number"`
+	TenantID      uuid.UUID `json:"tenant_id"`
+	ID            uuid.UUID `json:"id"`
+}
+
+func (q *Queries) PpSetMode(ctx context.Context, arg PpSetModeParams) error {
+	_, err := q.db.Exec(ctx, ppSetMode,
+		arg.PayMode,
+		arg.BankName,
+		arg.AccountTitle,
+		arg.AccountNumber,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
 const prAbsences = `-- name: PrAbsences :many
 SELECT employee_id, date, status, early_leave, overtime_minutes FROM staff_attendance
 WHERE tenant_id = $1 AND branch_id = $2 AND date BETWEEN $3::date AND $4::date
@@ -525,7 +759,7 @@ const prPayslip = `-- name: PrPayslip :one
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,
        (payable_days * 2)::int AS payable_halves, (unpaid_leave_days * 2)::int AS unpaid_halves,
        (absent_days * 2)::int AS absent_halves, lines, gross_minor, deductions_minor, net_minor, pay_mode, bank_name,
-       account_title, account_number, notified_at, employer_minor
+       account_title, account_number, notified_at, employer_minor, held, hold_reason, paid_minor
 FROM payslips WHERE tenant_id = $1 AND id = $2
 `
 
@@ -555,6 +789,9 @@ type PrPayslipRow struct {
 	AccountNumber   *string    `json:"account_number"`
 	NotifiedAt      *time.Time `json:"notified_at"`
 	EmployerMinor   int64      `json:"employer_minor"`
+	Held            bool       `json:"held"`
+	HoldReason      *string    `json:"hold_reason"`
+	PaidMinor       int64      `json:"paid_minor"`
 }
 
 func (q *Queries) PrPayslip(ctx context.Context, arg PrPayslipParams) (PrPayslipRow, error) {
@@ -581,6 +818,9 @@ func (q *Queries) PrPayslip(ctx context.Context, arg PrPayslipParams) (PrPayslip
 		&i.AccountNumber,
 		&i.NotifiedAt,
 		&i.EmployerMinor,
+		&i.Held,
+		&i.HoldReason,
+		&i.PaidMinor,
 	)
 	return i, err
 }
@@ -589,7 +829,7 @@ const prPayslips = `-- name: PrPayslips :many
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,
        (payable_days * 2)::int AS payable_halves, (unpaid_leave_days * 2)::int AS unpaid_halves,
        (absent_days * 2)::int AS absent_halves, lines, gross_minor, deductions_minor, net_minor, pay_mode, bank_name,
-       account_title, account_number, notified_at, employer_minor
+       account_title, account_number, notified_at, employer_minor, held, hold_reason, paid_minor
 FROM payslips WHERE tenant_id = $1 AND payroll_run_id = $2
 ORDER BY employee_name, employee_id
 `
@@ -620,6 +860,9 @@ type PrPayslipsRow struct {
 	AccountNumber   *string    `json:"account_number"`
 	NotifiedAt      *time.Time `json:"notified_at"`
 	EmployerMinor   int64      `json:"employer_minor"`
+	Held            bool       `json:"held"`
+	HoldReason      *string    `json:"hold_reason"`
+	PaidMinor       int64      `json:"paid_minor"`
 }
 
 func (q *Queries) PrPayslips(ctx context.Context, arg PrPayslipsParams) ([]PrPayslipsRow, error) {
@@ -652,6 +895,9 @@ func (q *Queries) PrPayslips(ctx context.Context, arg PrPayslipsParams) ([]PrPay
 			&i.AccountNumber,
 			&i.NotifiedAt,
 			&i.EmployerMinor,
+			&i.Held,
+			&i.HoldReason,
+			&i.PaidMinor,
 		); err != nil {
 			return nil, err
 		}

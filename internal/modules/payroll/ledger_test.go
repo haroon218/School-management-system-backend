@@ -39,3 +39,10 @@ func TestAccrualAndPaymentLines(t *testing.T) {
 		t.Fatalf("payment: %+v", pay)
 	}
 }
+
+func TestPayLines(t *testing.T) {
+	got := PayLines(7000, 3000)
+	if got[0].DebitMinor != 10000 || got[1].CreditMinor != 7000 || got[2].CreditMinor != 3000 {
+		t.Fatalf("%+v", got)
+	}
+}

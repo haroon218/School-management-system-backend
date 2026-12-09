@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.72.0
+  version: 0.73.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1750,7 +1750,7 @@ paths:
   /api/v1/payroll/runs/{id}/reopen:
     post:
       tags: [payroll]
-      summary: Take an approved run back to computed (payroll.run.approve)
+      summary: Take an approved run back to computed (payroll.run.approve); 409 has_payments once any payslip is paid (D109)
       parameters: [{ $ref: "#/components/parameters/ID" }]
       responses:
         "200": { description: Run, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollRun" } } } } } }
@@ -1758,6 +1758,7 @@ paths:
     post:
       tags: [payroll]
       summary: Mark an approved run paid and notify staff (payroll.run.manage)
+      description: Pays what each payslip still owes, in its own pay mode, except held payslips (D109). Held staff are not notified.
       parameters: [{ $ref: "#/components/parameters/ID" }]
       requestBody:
         required: true
@@ -1774,14 +1775,14 @@ paths:
   /api/v1/payroll/runs/{id}/lock:
     post:
       tags: [payroll]
-      summary: Lock a paid run (payroll.run.approve)
+      summary: Lock a paid run (payroll.run.approve); 409 pay_outstanding while a payslip is held or part-paid (D109)
       parameters: [{ $ref: "#/components/parameters/ID" }]
       responses:
         "200": { description: Run, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollRun" } } } } } }
   /api/v1/payroll/runs/{id}/bank-file.csv:
     get:
       tags: [payroll]
-      summary: CSV of bank transfers for an approved, paid or locked run (payroll.run.manage); 409 not_approved
+      summary: CSV of bank transfers for an approved, paid or locked run (payroll.run.manage); held and settled payslips are left out, others show what is still owed (D109); 409 not_approved
       parameters: [{ $ref: "#/components/parameters/ID" }]
       responses:
         "200": { description: CSV, content: { text/csv: { schema: { type: string } } } }
@@ -1810,6 +1811,65 @@ paths:
         - { name: payslipId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+  /api/v1/payroll/runs/{id}/payslips/{payslipId}/hold:
+    post:
+      tags: [payroll]
+      summary: Hold a payslip so bulk payment and the bank file skip it (payroll.run.manage, D109)
+      description: The run must be computed, approved or paid (409 invalid_status). A fully paid payslip cannot be held (409 payslip_paid).
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: payslipId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { reason: { type: string, maxLength: 300 } } }
+      responses:
+        "200": { description: Payslip, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Payslip" } } } } } }
+  /api/v1/payroll/runs/{id}/payslips/{payslipId}/release:
+    post:
+      tags: [payroll]
+      summary: Release a held payslip (payroll.run.manage, D109)
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: payslipId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Payslip, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Payslip" } } } } } }
+  /api/v1/payroll/runs/{id}/payslips/{payslipId}/pay-mode:
+    put:
+      tags: [payroll]
+      summary: Change how one payslip is paid (payroll.run.manage, D109); bank needs a bank account (422 no_bank_account)
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: payslipId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [pay_mode], properties: { pay_mode: { type: string, enum: [bank, cash, cheque] } } }
+      responses:
+        "200": { description: Payslip, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Payslip" } } } } } }
+  /api/v1/payroll/runs/{id}/payslips/{payslipId}/payments:
+    post:
+      tags: [payroll]
+      summary: Record a full or part payment of one payslip and post it to the ledger (payroll.run.manage, D109)
+      description: The run must be approved or paid (409 invalid_status); the payslip must not be held (409 payslip_held) or settled (409 payslip_paid); the amount cannot exceed what is owed (422).
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: payslipId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paid_on]
+              properties:
+                amount_minor: { type: integer, format: int64, minimum: 1, description: "Defaults to all that is still owed" }
+                paid_on: { type: string, format: date }
+                mode: { type: string, enum: [bank, cash, cheque], description: "Defaults to the payslip's pay mode" }
+                reference: { type: string, maxLength: 120 }
+      responses:
+        "201": { description: Payslip, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Payslip" } } } } } }
   /api/v1/payroll/runs/{id}/adjustments:
     get:
       tags: [payroll]
@@ -9538,6 +9598,10 @@ components:
         deductions_minor: { type: integer, format: int64 }
         net_minor: { type: integer, format: int64 }
         pay_mode: { type: string, enum: [bank, cash, cheque] }
+        held: { type: boolean, description: "Held back from bulk payment (D109)" }
+        hold_reason: { type: string, nullable: true }
+        paid_minor: { type: integer, format: int64 }
+        outstanding_minor: { type: integer, format: int64 }
     PayrollRun:
       allOf:
         - $ref: "#/components/schemas/PayrollRunSummary"
@@ -9560,6 +9624,9 @@ components:
             payment_ref: { type: string, nullable: true }
             paid_by_name: { type: string }
             locked_at: { type: string, format: date-time, nullable: true }
+            held_count: { type: integer }
+            paid_minor: { type: integer, format: int64 }
+            outstanding_minor: { type: integer, format: int64, description: "Net pay not yet paid (D109)" }
             payslips: { type: array, items: { $ref: "#/components/schemas/PayslipRow" } }
     Payslip:
       allOf:
@@ -9582,6 +9649,19 @@ components:
               type: array
               description: "Earlier months settled on this payslip (D108); negative = recovered. The total is the ARREARS or ARREARS_REC line."
               items: { type: object, properties: { period: { type: string }, amount_minor: { type: integer, format: int64 }, taxable_minor: { type: integer, format: int64 } } }
+            payments:
+              type: array
+              description: "Payments made against this payslip (D109)"
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  amount_minor: { type: integer, format: int64 }
+                  paid_on: { type: string, format: date }
+                  mode: { type: string, enum: [bank, cash, cheque] }
+                  reference: { type: string, nullable: true }
+                  created_by_name: { type: string }
+                  created_at: { type: string, format: date-time }
     PayrollAdjustmentInput:
       type: object
       required: [employee_id, kind, category, amount_minor]

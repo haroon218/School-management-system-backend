@@ -14,7 +14,7 @@ first: exams, payroll, HR).
 
 ## Resume here (read first after "continue")
 
-- **Current item:** P5 Holds and payment modes. **Step:** backend (P4: D108, migration 00079).
+- **Current item:** P6 Payslips out. **Step:** backend (P5: D109, migration 00080).
 - Steps for every item: backend (migration → queries → service → routes → unit/integration tests → OpenAPI) →
   frontend (models → api + demo → screens → specs) → local E2E (`scratchpad/e2e`) → DECISIONS entry → status here →
   PROGRESS in both repos → commit + push both → check Render deploy and the live page.
@@ -50,7 +50,7 @@ first: exams, payroll, HR).
 | P2 | **Attendance rules into pay**: late marks (e.g. 3 lates = ½ day), unapproved absence = loss of pay, half days, early leaving; overtime hours × rate (by component or hourly rate × multiplier) | ✅ D106 |
 | P3 | **Statutory and voluntary schemes**: provident fund, EOBI, social security, pension, health insurance — employee and employer share (% of a base or fixed), caps and ceilings; employer cost in the accrual; contribution reports; gratuity accrual | ✅ D107 |
 | P4 | **Increments and arrears**: bulk increment (% or fixed, by department/designation/grade) with an effective date; backdated revisions create arrears in the next run automatically | ✅ D108 |
-| P5 | **Holds and payment modes**: hold/release an employee in a run, pay by bank, cash or cheque per employee, partial pay | |
+| P5 | **Holds and payment modes**: hold/release an employee in a run, pay by bank, cash or cheque per employee, partial pay | ✅ D109 |
 | P6 | **Payslips out**: email payslips when a run is locked; payslip shows YTD, leave balance and attendance (school chooses) | |
 | P7 | **Reimbursement claims**: staff claim with receipts, approval, paid through payroll or Accounts | |
 | P8 | **Payroll reports**: salary register, bank advice, component summary, department cost, YTD, scheme challans, change vs last month | |

@@ -121,6 +121,11 @@ func PaymentLines(slips []sqlc.PrPayslipsRow) []GLLine {
 			bank += sl.NetMinor
 		}
 	}
+	return PayLines(bank, cash)
+}
+
+// PayLines settles amounts paid out of salaries payable (D109: cheques clear through the bank).
+func PayLines(bank, cash int64) []GLLine {
 	return []GLLine{{Key: acctSalPayable, DebitMinor: bank + cash}, {Key: acctBank, CreditMinor: bank},
 		{Key: acctCash, CreditMinor: cash}}
 }
