@@ -28,6 +28,7 @@ const (
 	EventAdmWaitlisted    = "admissions.waitlisted"
 	EventAdmRejected      = "admissions.rejected"
 	EventPayslip          = "payroll.payslip"
+	EventPayslipEmail     = "payroll.payslip_email"
 	EventIncident         = "welfare.incident"
 	EventConsent          = "activities.consent"
 	EventOutpass          = "hostel.outpass"
@@ -91,6 +92,8 @@ var Events = []EventDef{
 		[]string{"school.name", "recipient.name", "exam.name", "marks.due_on", "marks.sheets", "marks.count"}},
 	{EventPayslip, "Payslip ready", "Sent to staff with a login when their month's payroll is marked paid.",
 		[]string{"school.name", "recipient.name", "payslip.period", "payslip.net", "payslip.paid_on"}},
+	{EventPayslipEmail, "Payslip by email", "The payslip itself, emailed to staff when a run is locked (if the school turns it on) or from the run page.",
+		[]string{"school.name", "recipient.name", "payslip.period", "payslip.net", "payslip.paid_on", "payslip.text"}},
 	{EventIncident, "Behaviour incident", "Sent to guardians when staff choose to tell them about a discipline incident.",
 		[]string{"school.name", "guardian.name", "student.name", "incident.date", "incident.category", "incident.severity",
 			"incident.summary"}},
@@ -185,6 +188,9 @@ var defaults = []Template{
 	{EventKey: EventPayslip, Channel: ChannelEmail, Subject: "{{school.name}}: payslip for {{payslip.period}}",
 		Body: "Dear {{recipient.name}},\n\nYour salary for {{payslip.period}} ({{payslip.net}} net) was paid on {{payslip.paid_on}}. " +
 			"Sign in to the school portal to see and download your payslip.\n\n— {{school.name}}"},
+	{EventKey: EventPayslipEmail, Channel: ChannelEmail, Subject: "{{school.name}}: your payslip for {{payslip.period}}",
+		Body: "Dear {{recipient.name}},\n\nHere is your payslip for {{payslip.period}}.\n\n{{payslip.text}}\n\n" +
+			"This payslip was sent by {{school.name}}. If anything looks wrong, please contact the accounts office.\n\n— {{school.name}}"},
 
 	{EventKey: EventIncident, Channel: ChannelInApp, Subject: "Behaviour: {{student.name}}",
 		Body: "{{incident.category}} on {{incident.date}}: {{incident.summary}}"},

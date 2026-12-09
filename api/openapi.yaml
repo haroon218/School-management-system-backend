@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.73.0
+  version: 0.74.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1775,10 +1775,36 @@ paths:
   /api/v1/payroll/runs/{id}/lock:
     post:
       tags: [payroll]
-      summary: Lock a paid run (payroll.run.approve); 409 pay_outstanding while a payslip is held or part-paid (D109)
+      summary: Lock a paid run (payroll.run.approve); 409 pay_outstanding while a payslip is held or part-paid (D109); emails payslips when payslip options say so (D110)
       parameters: [{ $ref: "#/components/parameters/ID" }]
       responses:
         "200": { description: Run, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollRun" } } } } } }
+  /api/v1/payroll/runs/{id}/email:
+    post:
+      tags: [payroll]
+      summary: Email a paid or locked run's payslips in full (payroll.run.manage, D110)
+      description: All payslips, or the ones listed. Each goes to the staff record's email, else the login's. Held payslips and staff without an address are skipped and reported. 409 email_not_ready before the run is paid; 404 when a listed payslip isn't on the run.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { payslip_ids: { type: array, maxItems: 2000, items: { type: string, format: uuid } } } }
+      responses:
+        "200":
+          description: What was sent
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      sent: { type: integer }
+                      held: { type: integer }
+                      no_email:
+                        type: array
+                        items: { type: object, properties: { payslip_id: { type: string, format: uuid }, employee_name: { type: string }, employee_code: { type: string } } }
   /api/v1/payroll/runs/{id}/bank-file.csv:
     get:
       tags: [payroll]
@@ -2115,6 +2141,20 @@ paths:
       summary: The contribution report as CSV, with a total row
       responses:
         "200": { description: CSV, content: { text/csv: { schema: { type: string } } } }
+  /api/v1/payroll/payslip-options:
+    get:
+      tags: [payroll]
+      summary: What payslips show and whether locking a run emails them (D110)
+      responses:
+        "200": { description: Options, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayslipOptions" } } } } } }
+    put:
+      tags: [payroll]
+      summary: Save payslip options (payroll setup)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PayslipOptions" } } }
+      responses:
+        "200": { description: Options, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayslipOptions" } } } } } }
   /api/v1/payroll/attendance-rules:
     get:
       tags: [payroll]
@@ -9479,6 +9519,14 @@ components:
         gross_after_minor: { type: integer, format: int64 }
         created_by_name: { type: string }
         created_at: { type: string, format: date-time }
+    PayslipOptions:
+      type: object
+      required: [email_on_lock, show_ytd, show_leave, show_attendance]
+      properties:
+        email_on_lock: { type: boolean, description: "Locking a run emails every payslip (default off)" }
+        show_ytd: { type: boolean, description: "Tax-year-to-date totals on payslips (default on)" }
+        show_leave: { type: boolean, description: "Leave balances for the payslip's calendar year, as they stand now" }
+        show_attendance: { type: boolean, description: "The month's attendance marks" }
     PayrollAttendanceRules:
       type: object
       required: [late_count, late_halves, early_count, early_halves, overtime_basis, overtime_multiplier_bp, work_minutes]
@@ -9602,6 +9650,7 @@ components:
         hold_reason: { type: string, nullable: true }
         paid_minor: { type: integer, format: int64 }
         outstanding_minor: { type: integer, format: int64 }
+        emailed_at: { type: string, format: date-time, nullable: true, description: "Last emailed (D110)" }
     PayrollRun:
       allOf:
         - $ref: "#/components/schemas/PayrollRunSummary"
@@ -9627,6 +9676,7 @@ components:
             held_count: { type: integer }
             paid_minor: { type: integer, format: int64 }
             outstanding_minor: { type: integer, format: int64, description: "Net pay not yet paid (D109)" }
+            emailed_count: { type: integer, description: "Payslips emailed at least once (D110)" }
             payslips: { type: array, items: { $ref: "#/components/schemas/PayslipRow" } }
     Payslip:
       allOf:
@@ -9662,6 +9712,46 @@ components:
                   reference: { type: string, nullable: true }
                   created_by_name: { type: string }
                   created_at: { type: string, format: date-time }
+            email_count: { type: integer, description: "Times emailed (D110)" }
+            ytd:
+              type: object
+              nullable: true
+              description: "Tax year to date, when the school shows it (D110): approved, paid or locked months plus this one"
+              properties:
+                fiscal_year: { type: string }
+                from_period: { type: string }
+                months: { type: integer }
+                gross_minor: { type: integer, format: int64 }
+                tax_minor: { type: integer, format: int64 }
+                deductions_minor: { type: integer, format: int64 }
+                net_minor: { type: integer, format: int64 }
+                employer_minor: { type: integer, format: int64 }
+            leave:
+              type: array
+              nullable: true
+              description: "Leave balances for the calendar year as they stand now, when shown (D110)"
+              items:
+                type: object
+                properties:
+                  name: { type: string }
+                  code: { type: string }
+                  is_paid: { type: boolean }
+                  allowed: { type: number, multipleOf: 0.5 }
+                  used: { type: number, multipleOf: 0.5 }
+                  remaining: { type: number, multipleOf: 0.5 }
+            attendance:
+              type: object
+              nullable: true
+              description: "The month's attendance marks, when shown (D110)"
+              properties:
+                marked: { type: integer }
+                present: { type: integer }
+                late: { type: integer }
+                half_day: { type: integer }
+                absent: { type: integer }
+                on_leave: { type: integer }
+                left_early: { type: integer }
+                overtime_minutes: { type: integer }
     PayrollAdjustmentInput:
       type: object
       required: [employee_id, kind, category, amount_minor]

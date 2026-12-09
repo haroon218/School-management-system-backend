@@ -40,6 +40,8 @@ type PayslipNotice struct {
 // Notifier sends payslip notices through Communication.
 type Notifier interface {
 	PayslipsReady(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, notices []PayslipNotice) error
+	// PayslipsEmailed emails each payslip in full to its address (P6, D110).
+	PayslipsEmailed(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, notices []PayslipNotice) error
 }
 
 var (
@@ -98,6 +100,8 @@ type PayslipRow struct {
 	HoldReason       *string `json:"hold_reason"`
 	PaidMinor        int64   `json:"paid_minor"`
 	OutstandingMinor int64   `json:"outstanding_minor"`
+	// P6 (D110): when the payslip was last emailed.
+	EmailedAt *time.Time `json:"emailed_at"`
 }
 
 // Run is a payroll run with its payslips.
@@ -117,6 +121,8 @@ type Run struct {
 	HeldCount        int   `json:"held_count"`
 	PaidMinor        int64 `json:"paid_minor"`
 	OutstandingMinor int64 `json:"outstanding_minor"`
+	// P6 (D110): payslips emailed at least once.
+	EmailedCount int `json:"emailed_count"`
 }
 
 // Payslip is one payslip in full.
@@ -139,6 +145,11 @@ type Payslip struct {
 	Arrears []ArrearMonth `json:"arrears"`
 	// Payments made against this payslip (P5, D109).
 	Payments []SlipPayment `json:"payments"`
+	// What the school chose to show on payslips (P6, D110); nil when not shown.
+	YTD        *SlipYTD        `json:"ytd"`
+	Leave      []SlipLeave     `json:"leave"`
+	Attendance *SlipAttendance `json:"attendance"`
+	EmailCount int16           `json:"email_count"`
 }
 
 // ArrearMonth is one earlier month settled on a payslip.
@@ -213,9 +224,13 @@ func (s *Service) run(ctx context.Context, q *sqlc.Queries, p *auth.Principal, i
 			EmployeeCode: sl.EmployeeCode, DesignationName: sl.DesignationName, PayableDays: Days(sl.PayableHalves),
 			UnpaidLeaveDays: Days(sl.UnpaidHalves), AbsentDays: Days(sl.AbsentHalves), GrossMinor: sl.GrossMinor,
 			DeductionsMinor: sl.DeductionsMinor, NetMinor: sl.NetMinor, PayMode: sl.PayMode, Held: sl.Held,
-			HoldReason: sl.HoldReason, PaidMinor: sl.PaidMinor, OutstandingMinor: sl.NetMinor - sl.PaidMinor})
+			HoldReason: sl.HoldReason, PaidMinor: sl.PaidMinor, OutstandingMinor: sl.NetMinor - sl.PaidMinor,
+			EmailedAt: sl.EmailedAt})
 		if sl.Held {
 			out.HeldCount++
+		}
+		if sl.EmailedAt != nil {
+			out.EmailedCount++
 		}
 		out.PaidMinor += sl.PaidMinor
 		out.OutstandingMinor += sl.NetMinor - sl.PaidMinor
@@ -597,7 +612,9 @@ func (s *Service) Transition(ctx context.Context, p *auth.Principal, id uuid.UUI
 			if err := s.checkSettled(ctx, q, p, id); err != nil {
 				return err
 			}
-			err = q.PrSetLocked(ctx, sqlc.PrSetLockedParams(key))
+			if err = q.PrSetLocked(ctx, sqlc.PrSetLockedParams(key)); err == nil {
+				err = s.emailOnLock(ctx, tx, q, p, r)
+			}
 		}
 		if err != nil {
 			return err
@@ -751,7 +768,8 @@ func (s *Service) payslip(ctx context.Context, q *sqlc.Queries, p *auth.Principa
 		EmployeeCode: sl.EmployeeCode, DesignationName: sl.DesignationName, PayableDays: Days(sl.PayableHalves),
 		UnpaidLeaveDays: Days(sl.UnpaidHalves), AbsentDays: Days(sl.AbsentHalves), GrossMinor: sl.GrossMinor,
 		DeductionsMinor: sl.DeductionsMinor, NetMinor: sl.NetMinor, PayMode: sl.PayMode, Held: sl.Held,
-		HoldReason: sl.HoldReason, PaidMinor: sl.PaidMinor, OutstandingMinor: sl.NetMinor - sl.PaidMinor},
+		HoldReason: sl.HoldReason, PaidMinor: sl.PaidMinor, OutstandingMinor: sl.NetMinor - sl.PaidMinor,
+		EmailedAt: sl.EmailedAt},
 		RunID: r.ID, Period: periodKey(r.Period.Time), RunStatus: r.Status, BranchName: r.BranchName,
 		DaysInMonth: sl.DaysInMonth, BankName: sl.BankName, AccountTitle: sl.AccountTitle,
 		AccountNumber: sl.AccountNumber, PaidOn: fromPG(r.PaidOn), Lines: []Line{}}
@@ -769,6 +787,9 @@ func (s *Service) payslip(ctx context.Context, q *sqlc.Queries, p *auth.Principa
 		out.Arrears[i] = ArrearMonth{Period: periodKey(a.Period.Time), AmountMinor: a.AmountMinor, TaxableMinor: a.TaxableMinor}
 	}
 	if out.Payments, err = slipPayments(ctx, q, p.TenantID, sl.ID); err != nil {
+		return out, r, err
+	}
+	if err := s.slipExtras(ctx, q, p.TenantID, &out, r.Period.Time); err != nil {
 		return out, r, err
 	}
 	return out, r, nil

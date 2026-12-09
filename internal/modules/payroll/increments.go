@@ -371,4 +371,3 @@ func (h *handler) applyIncrement(w http.ResponseWriter, r *http.Request) {
 	out, err := h.svc.ApplyIncrement(r.Context(), auth.MustPrincipal(r.Context()), in, audit.MetaFrom(r))
 	reply(w, r, http.StatusCreated, out, err)
 }
-

@@ -107,7 +107,7 @@ VALUES (@id, @tenant_id, @payroll_run_id, @employee_id, @employee_name, @employe
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,
        (payable_days * 2)::int AS payable_halves, (unpaid_leave_days * 2)::int AS unpaid_halves,
        (absent_days * 2)::int AS absent_halves, lines, gross_minor, deductions_minor, net_minor, pay_mode, bank_name,
-       account_title, account_number, notified_at, employer_minor, held, hold_reason, paid_minor
+       account_title, account_number, notified_at, employer_minor, held, hold_reason, paid_minor, emailed_at
 FROM payslips WHERE tenant_id = @tenant_id AND payroll_run_id = @payroll_run_id
 ORDER BY employee_name, employee_id;
 
@@ -115,7 +115,7 @@ ORDER BY employee_name, employee_id;
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,
        (payable_days * 2)::int AS payable_halves, (unpaid_leave_days * 2)::int AS unpaid_halves,
        (absent_days * 2)::int AS absent_halves, lines, gross_minor, deductions_minor, net_minor, pay_mode, bank_name,
-       account_title, account_number, notified_at, employer_minor, held, hold_reason, paid_minor
+       account_title, account_number, notified_at, employer_minor, held, hold_reason, paid_minor, emailed_at
 FROM payslips WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: PrMyPayslips :many

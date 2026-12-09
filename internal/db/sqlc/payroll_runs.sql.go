@@ -759,7 +759,7 @@ const prPayslip = `-- name: PrPayslip :one
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,
        (payable_days * 2)::int AS payable_halves, (unpaid_leave_days * 2)::int AS unpaid_halves,
        (absent_days * 2)::int AS absent_halves, lines, gross_minor, deductions_minor, net_minor, pay_mode, bank_name,
-       account_title, account_number, notified_at, employer_minor, held, hold_reason, paid_minor
+       account_title, account_number, notified_at, employer_minor, held, hold_reason, paid_minor, emailed_at
 FROM payslips WHERE tenant_id = $1 AND id = $2
 `
 
@@ -792,6 +792,7 @@ type PrPayslipRow struct {
 	Held            bool       `json:"held"`
 	HoldReason      *string    `json:"hold_reason"`
 	PaidMinor       int64      `json:"paid_minor"`
+	EmailedAt       *time.Time `json:"emailed_at"`
 }
 
 func (q *Queries) PrPayslip(ctx context.Context, arg PrPayslipParams) (PrPayslipRow, error) {
@@ -821,6 +822,7 @@ func (q *Queries) PrPayslip(ctx context.Context, arg PrPayslipParams) (PrPayslip
 		&i.Held,
 		&i.HoldReason,
 		&i.PaidMinor,
+		&i.EmailedAt,
 	)
 	return i, err
 }
@@ -829,7 +831,7 @@ const prPayslips = `-- name: PrPayslips :many
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,
        (payable_days * 2)::int AS payable_halves, (unpaid_leave_days * 2)::int AS unpaid_halves,
        (absent_days * 2)::int AS absent_halves, lines, gross_minor, deductions_minor, net_minor, pay_mode, bank_name,
-       account_title, account_number, notified_at, employer_minor, held, hold_reason, paid_minor
+       account_title, account_number, notified_at, employer_minor, held, hold_reason, paid_minor, emailed_at
 FROM payslips WHERE tenant_id = $1 AND payroll_run_id = $2
 ORDER BY employee_name, employee_id
 `
@@ -863,6 +865,7 @@ type PrPayslipsRow struct {
 	Held            bool       `json:"held"`
 	HoldReason      *string    `json:"hold_reason"`
 	PaidMinor       int64      `json:"paid_minor"`
+	EmailedAt       *time.Time `json:"emailed_at"`
 }
 
 func (q *Queries) PrPayslips(ctx context.Context, arg PrPayslipsParams) ([]PrPayslipsRow, error) {
@@ -898,6 +901,7 @@ func (q *Queries) PrPayslips(ctx context.Context, arg PrPayslipsParams) ([]PrPay
 			&i.Held,
 			&i.HoldReason,
 			&i.PaidMinor,
+			&i.EmailedAt,
 		); err != nil {
 			return nil, err
 		}

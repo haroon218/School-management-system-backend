@@ -29,6 +29,8 @@
   .net b { font-size: 15pt; font-variant-numeric: tabular-nums; }
   .foot { margin-top: 16px; color: #52606d; font-size: 8.5pt; }
 .contrib{margin-top:12px;width:100%}
+.extra{margin-top:12px;width:100%}
+.att{margin-top:10px;font-size:9.5pt}
 </style>
 </head>
 <body>
@@ -71,6 +73,15 @@
     <thead><tr><th>Schemes</th><th class="n">Your share</th><th class="n">School's share</th></tr></thead>
     <tbody>{{range .Contributions}}<tr><td>{{.Name}}</td><td class="n">{{money $d.Currency .EmployeeMinor}}</td><td class="n">{{money $d.Currency .EmployerMinor}}</td></tr>{{end}}</tbody>
   </table>{{end}}
+  {{with .YTD}}<table class="extra">
+    <thead><tr><th>Year to date · tax year {{.FiscalYear}} ({{.Months}} {{if eq .Months 1}}month{{else}}months{{end}})</th><th class="n">Gross</th><th class="n">Income tax</th><th class="n">Deductions</th><th class="n">Net</th></tr></thead>
+    <tbody><tr><td>Up to this month</td><td class="n">{{money $d.Currency .GrossMinor}}</td><td class="n">{{money $d.Currency .TaxMinor}}</td><td class="n">{{money $d.Currency .DeductionsMinor}}</td><td class="n">{{money $d.Currency .NetMinor}}</td></tr></tbody>
+  </table>{{end}}
+  {{if .Leave}}<table class="extra">
+    <thead><tr><th>Leave balance</th><th class="n">Allowed</th><th class="n">Used</th><th class="n">Left</th></tr></thead>
+    <tbody>{{range .Leave}}<tr><td>{{.Name}}</td><td class="n">{{days .Allowed}}</td><td class="n">{{days .Used}}</td><td class="n">{{days .Remaining}}</td></tr>{{end}}</tbody>
+  </table>{{end}}
+  {{with .Attendance}}<p class="att"><b>Attendance this month:</b> {{attendance .}}</p>{{end}}
   <p class="foot">This is a computer-generated payslip and needs no signature.</p>
 </section>
 {{end}}</body>

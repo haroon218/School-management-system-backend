@@ -149,6 +149,15 @@ func (a notifyAdapter) PayslipsReady(ctx context.Context, tx pgx.Tx, tenantID uu
 	return a.Service.NotifyUsers(ctx, tx, tenantID, comms.EventPayslip, alerts)
 }
 
+// PayslipsEmailed emails payslips in full to each staff address (D110); email only, logins or not.
+func (a notifyAdapter) PayslipsEmailed(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, notices []payroll.PayslipNotice) error {
+	alerts := make([]comms.UserAlert, len(notices))
+	for i, n := range notices {
+		alerts[i] = comms.UserAlert{Name: n.Name, Email: n.Email, Ref: n.Ref, Vars: n.Vars}
+	}
+	return a.Service.NotifyUsers(ctx, tx, tenantID, comms.EventPayslipEmail, alerts)
+}
+
 // notifyAdapter lets Attendance and Exams raise guardian notifications through Communication.
 type notifyAdapter struct{ *comms.Service }
 

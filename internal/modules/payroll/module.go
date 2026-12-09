@@ -83,6 +83,7 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(runManage).Post("/runs/{id}/payslips/{payslipId}/release", m.h.holdPayslip(false))
 		r.With(runManage).Put("/runs/{id}/payslips/{payslipId}/pay-mode", m.h.setPayMode)
 		r.With(runManage).Post("/runs/{id}/payslips/{payslipId}/payments", m.h.paySlip)
+		r.With(runManage).Post("/runs/{id}/email", m.h.emailPayslips)
 
 		loanView := auth.Require(httpx.Error, permLoanManage, permSalaryView, permSalaryManage)
 		loanManage := auth.Require(httpx.Error, permLoanManage)
@@ -103,6 +104,8 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(reports).Get("/schemes/{id}/contributions.csv", m.h.contributions(true))
 		r.With(anyPay).Get("/attendance-rules", m.h.attendanceRules)
 		r.With(setup).Put("/attendance-rules", m.h.setAttendanceRules)
+		r.With(anyPay).Get("/payslip-options", m.h.payslipOptions)
+		r.With(setup).Put("/payslip-options", m.h.setPayslipOptions)
 		incView := auth.Require(httpx.Error, permSalaryView, permSalaryManage)
 		incManage := auth.Require(httpx.Error, permSalaryManage)
 		r.With(incView).Get("/increments", m.h.increments)

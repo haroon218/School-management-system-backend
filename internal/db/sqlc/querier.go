@@ -1378,20 +1378,32 @@ type Querier interface {
 	PlatformTenantStatus(ctx context.Context, id uuid.UUID) (string, error)
 	PlatformTenants(ctx context.Context) ([]PlatformTenantsRow, error)
 	PoAddReceived(ctx context.Context, arg PoAddReceivedParams) error
+	// One employee's attendance marks in a month.
+	PoAttendance(ctx context.Context, arg PoAttendanceParams) (PoAttendanceRow, error)
 	PoDelete(ctx context.Context, arg PoDeleteParams) error
 	PoDeleteLines(ctx context.Context, arg PoDeleteLinesParams) error
+	PoEmailed(ctx context.Context, arg PoEmailedParams) (PoEmailedRow, error)
 	PoInsert(ctx context.Context, arg PoInsertParams) error
 	PoInsertLine(ctx context.Context, arg PoInsertLineParams) error
+	// Staff leave types with this year's balance (types with no balance row yet show their quota).
+	PoLeave(ctx context.Context, arg PoLeaveParams) ([]PoLeaveRow, error)
 	PoLines(ctx context.Context, arg PoLinesParams) ([]PoLinesRow, error)
 	PoLinkEntry(ctx context.Context, arg PoLinkEntryParams) error
 	PoList(ctx context.Context, arg PoListParams) ([]PoListRow, error)
 	PoLock(ctx context.Context, arg PoLockParams) (PoLockRow, error)
+	PoMarkEmailed(ctx context.Context, arg PoMarkEmailedParams) error
 	PoReceipts(ctx context.Context, arg PoReceiptsParams) ([]PoReceiptsRow, error)
+	// A run's payslips with the address each would be emailed to: the staff record's email, else the login's.
+	PoRecipients(ctx context.Context, arg PoRecipientsParams) ([]PoRecipientsRow, error)
+	// P6 Payslips out (D110): email, YTD, leave balance and attendance on payslips.
+	PoSaveSetting(ctx context.Context, arg PoSaveSettingParams) error
 	PoSetStatus(ctx context.Context, arg PoSetStatusParams) error
 	PoUpdate(ctx context.Context, arg PoUpdateParams) error
 	PoVendor(ctx context.Context, arg PoVendorParams) (PoVendorRow, error)
 	// Purchase orders and goods receipts (M19, 4.12b, D073).
 	PoVendors(ctx context.Context, arg PoVendorsParams) ([]PoVendorsRow, error)
+	// An employee's pay from the start of the tax year to this month: approved, paid or locked payslips plus this one.
+	PoYtd(ctx context.Context, arg PoYtdParams) (PoYtdRow, error)
 	PpAccount(ctx context.Context, arg PpAccountParams) (PpAccountRow, error)
 	PpAddPaid(ctx context.Context, arg PpAddPaidParams) error
 	PpBySlip(ctx context.Context, arg PpBySlipParams) ([]PpBySlipRow, error)

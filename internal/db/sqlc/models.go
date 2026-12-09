@@ -2287,6 +2287,8 @@ type Payslip struct {
 	HeldAt          *time.Time     `json:"held_at"`
 	HeldBy          *uuid.UUID     `json:"held_by"`
 	PaidMinor       int64          `json:"paid_minor"`
+	EmailedAt       *time.Time     `json:"emailed_at"`
+	EmailCount      int16          `json:"email_count"`
 }
 
 type PayslipContribution struct {

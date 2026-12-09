@@ -29,8 +29,9 @@ type SlipDoc struct {
 var payslipHTML string
 
 var payslipTmpl = template.Must(template.New("slip").Funcs(template.FuncMap{
-	"money": func(cur string, v int64) string { return formatMinor(v, cur) },
-	"days":  func(d Days) string { return HalvesLabel(int(d)) },
+	"money":      func(cur string, v int64) string { return formatMinor(v, cur) },
+	"days":       func(d Days) string { return HalvesLabel(int(d)) },
+	"attendance": func(a *SlipAttendance) string { return AttendanceText(*a) },
 	"earnings": func(ls []Line) []Line {
 		var out []Line
 		for _, l := range ls {
