@@ -1,6 +1,7 @@
 package payroll
 
 import (
+	"io"
 	"mime"
 	"net/http"
 	"strconv"
@@ -203,5 +204,110 @@ func (h *handler) setAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out, err := h.svc.SetAccount(r.Context(), auth.MustPrincipal(r.Context()), *id, in, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+// --- one-time pay (P1, D105) ---
+
+func (h *handler) adjustments(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", errRun)
+	var out Adjustments
+	if err == nil {
+		out, err = h.svc.Adjustments(r.Context(), auth.MustPrincipal(r.Context()), *id)
+	}
+	reply(w, r, http.StatusOK, out, err)
+}
+
+// addAdjustments saves {"items": [...]} (one or many, e.g. after an import), all or none.
+func (h *handler) addAdjustments(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", errRun)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var in bulkAdjustments
+	if !httpx.DecodeAndValidate(w, r, &in) {
+		return
+	}
+	out, err := h.svc.AddAdjustments(r.Context(), auth.MustPrincipal(r.Context()), *id, in.Items, audit.MetaFrom(r))
+	reply(w, r, http.StatusCreated, out, err)
+}
+
+func (h *handler) updateAdjustment(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", errRun)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	aid, err := urlID(r, "adjustmentId", errAdjustment)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var in AdjustmentInput
+	if !httpx.DecodeAndValidate(w, r, &in) {
+		return
+	}
+	out, err := h.svc.UpdateAdjustment(r.Context(), auth.MustPrincipal(r.Context()), *id, *aid, in, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) deleteAdjustment(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", errRun)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	aid, err := urlID(r, "adjustmentId", errAdjustment)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	out, err := h.svc.DeleteAdjustment(r.Context(), auth.MustPrincipal(r.Context()), *id, *aid, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+// importAdjustments reads a CSV or .xlsx body (≤ 2 MB) and returns the items; nothing is saved.
+func (h *handler) importAdjustments(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", errRun)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(r.Body, maxImportBytes+1))
+	if err != nil {
+		httpx.Error(w, r, errImportFile)
+		return
+	}
+	out, err := h.svc.ImportAdjustments(r.Context(), auth.MustPrincipal(r.Context()), *id, data)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) adjustmentTemplate(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", errRun)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	b, name, err := h.svc.AdjustmentTemplate(r.Context(), auth.MustPrincipal(r.Context()), *id)
+	sendFile(w, r, b, name, "text/csv; charset=utf-8", err)
+}
+
+func (h *handler) setRecovery(w http.ResponseWriter, r *http.Request) {
+	id, err := urlID(r, "id", errRun)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	lid, err := urlID(r, "loanId", errLoan)
+	if err != nil {
+		httpx.Error(w, r, err)
+		return
+	}
+	var in recoveryInput
+	if !httpx.DecodeAndValidate(w, r, &in) {
+		return
+	}
+	out, err := h.svc.SetRecovery(r.Context(), auth.MustPrincipal(r.Context()), *id, *lid, in, audit.MetaFrom(r))
 	reply(w, r, http.StatusOK, out, err)
 }

@@ -56,8 +56,8 @@ func (s *Service) post(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *u
 	return s.ledger.PostPayroll(ctx, tx, tenantID, by, e)
 }
 
-// AccrualLines turns a run's payslips into the salary accrual: pay earned is an expense (less unpaid leave and
-// absence), owed to staff at net, to the tax office for withholding and to others for other deductions; loan and
+// AccrualLines turns a run's payslips into the salary accrual: pay earned is an expense (less unpaid leave,
+// absence and one-time deductions), owed to staff at net, to the tax office for withholding and to others for other deductions; loan and
 // advance recoveries pay down staff loans.
 func AccrualLines(slips []sqlc.PrPayslipsRow) ([]GLLine, error) {
 	var expense, net, tax, loans, other int64
@@ -69,6 +69,10 @@ func AccrualLines(slips []sqlc.PrPayslipsRow) ([]GLLine, error) {
 		for _, l := range lines {
 			if l.Kind == "earning" {
 				expense += l.AmountMinor
+				continue
+			}
+			if IsOneTime(l) { // fines and one-time recoveries stay with the school: less salary expense (D105)
+				expense -= l.AmountMinor
 				continue
 			}
 			switch l.Code {

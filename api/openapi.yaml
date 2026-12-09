@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.68.0
+  version: 0.69.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1810,6 +1810,90 @@ paths:
         - { name: payslipId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "200": { description: PDF, content: { application/pdf: { schema: { type: string, format: binary } } } }
+  /api/v1/payroll/runs/{id}/adjustments:
+    get:
+      tags: [payroll]
+      summary: A run's one-time earnings and deductions, and the loans and advances it recovers (D105)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: One-time pay, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollAdjustments" } } } } } }
+    post:
+      tags: [payroll]
+      summary: Add one or more one-time items (all or none); a computed run is recomputed (payroll.run.manage)
+      description: The run must be draft or computed (409 run_not_editable). Each employee must be on the run's staff for the month (422 not_in_run); the category must fit the kind (422 kind). Up to 2000 items per run (409 too_many_adjustments).
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [items], properties: { items: { type: array, minItems: 1, maxItems: 2000, items: { $ref: "#/components/schemas/PayrollAdjustmentInput" } } } }
+      responses:
+        "201": { description: One-time pay, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollAdjustments" } } } } } }
+  /api/v1/payroll/runs/{id}/adjustments/template.csv:
+    get:
+      tags: [payroll]
+      summary: CSV template listing the run's staff (employee_code, employee_name, type, category, label, amount, taxable, note)
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      responses:
+        "200": { description: CSV, content: { text/csv: { schema: { type: string } } } }
+  /api/v1/payroll/runs/{id}/adjustments/import:
+    post:
+      tags: [payroll]
+      summary: Read a CSV or .xlsx of one-time items (≤ 2 MB); nothing is saved
+      description: Columns are matched by header (employee code, type, category, label, amount in major units, taxable yes/no, note). Type may be left out when the category decides it (bonus, arrears, allowance, overtime = earning; fine, recovery = deduction). Save the returned records with POST …/adjustments.
+      parameters: [{ $ref: "#/components/parameters/ID" }]
+      requestBody:
+        required: true
+        content:
+          text/csv: { schema: { type: string } }
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
+      responses:
+        "200":
+          description: Preview
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      records: { type: array, items: { allOf: [{ $ref: "#/components/schemas/PayrollAdjustmentInput" }, { type: object, properties: { employee_name: { type: string }, employee_code: { type: string }, row: { type: integer } } }] } }
+                      problems: { type: array, items: { type: object, properties: { row: { type: integer }, message: { type: string } } } }
+                      columns: { type: array, items: { type: string } }
+  /api/v1/payroll/runs/{id}/adjustments/{adjustmentId}:
+    put:
+      tags: [payroll]
+      summary: Change a one-time item
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: adjustmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PayrollAdjustmentInput" } } } }
+      responses:
+        "200": { description: One-time pay, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollAdjustments" } } } } } }
+    delete:
+      tags: [payroll]
+      summary: Remove a one-time item
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: adjustmentId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: One-time pay, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollAdjustments" } } } } } }
+  /api/v1/payroll/runs/{id}/recoveries/{loanId}:
+    put:
+      tags: [payroll]
+      summary: Override a loan or advance recovery for this run (null amount clears; 0 skips this month)
+      description: The amount can't exceed the balance still owed (422 max).
+      parameters:
+        - { $ref: "#/components/parameters/ID" }
+        - { name: loanId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { amount_minor: { type: integer, format: int64, nullable: true, minimum: 0 }, note: { type: string, maxLength: 200 } } }
+      responses:
+        "200": { description: One-time pay, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollAdjustments" } } } } } }
   /api/v1/my/payslips:
     get:
       tags: [payroll]
@@ -9059,6 +9143,7 @@ components:
         is_taxable: { type: boolean }
         rate_bp: { type: integer, nullable: true }
         amount_minor: { type: integer, format: int64 }
+        ref_id: { type: string, format: uuid, description: "Set on one-time lines (codes OT_E_* / OT_D_*): the payroll adjustment they come from (D105)" }
     SalaryBreakdown:
       type: object
       properties:
@@ -9241,6 +9326,52 @@ components:
             account_title: { type: string, nullable: true }
             account_number: { type: string, nullable: true }
             paid_on: { type: string, format: date, nullable: true }
+    PayrollAdjustmentInput:
+      type: object
+      required: [employee_id, kind, category, amount_minor]
+      properties:
+        employee_id: { type: string, format: uuid }
+        kind: { type: string, enum: [earning, deduction] }
+        category: { type: string, enum: [bonus, arrears, allowance, overtime, fine, recovery, other], description: "Earnings: bonus, arrears, allowance, overtime, other. Deductions: fine, recovery, other." }
+        label: { type: string, maxLength: 60, description: "Shown on the payslip; defaults to the category name" }
+        amount_minor: { type: integer, format: int64, minimum: 1 }
+        is_taxable: { type: boolean, description: Earnings only }
+        note: { type: string, maxLength: 200 }
+    PayrollAdjustments:
+      type: object
+      properties:
+        editable: { type: boolean }
+        computed: { type: boolean }
+        earnings_minor: { type: integer, format: int64 }
+        deductions_minor: { type: integer, format: int64 }
+        items:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/PayrollAdjustmentInput"
+              - type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  employee_name: { type: string }
+                  employee_code: { type: string }
+                  applied_minor: { type: integer, format: int64, nullable: true, description: "What the payslip carries (deductions are capped at net pay); null before compute" }
+                  created_at: { type: string, format: date-time }
+        recoveries:
+          type: array
+          items:
+            type: object
+            properties:
+              loan_id: { type: string, format: uuid }
+              employee_id: { type: string, format: uuid }
+              employee_name: { type: string }
+              employee_code: { type: string }
+              kind: { type: string, enum: [loan, advance] }
+              installment_minor: { type: integer, format: int64 }
+              outstanding_minor: { type: integer, format: int64 }
+              override_minor: { type: integer, format: int64, nullable: true }
+              note: { type: string }
+              planned_minor: { type: integer, format: int64 }
+              recovered_minor: { type: integer, format: int64, nullable: true }
     MyPayslip:
       type: object
       properties:

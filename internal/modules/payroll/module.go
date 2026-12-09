@@ -72,6 +72,13 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(runView).Get("/runs/{id}/payslips.pdf", m.h.runPayslipsPDF)
 		r.With(runView).Get("/runs/{id}/payslips/{payslipId}", m.h.runPayslip)
 		r.With(runView).Get("/runs/{id}/payslips/{payslipId}/pdf", m.h.runPayslipPDF)
+		r.With(runView).Get("/runs/{id}/adjustments", m.h.adjustments)
+		r.With(runManage).Post("/runs/{id}/adjustments", m.h.addAdjustments)
+		r.With(runManage).Get("/runs/{id}/adjustments/template.csv", m.h.adjustmentTemplate)
+		r.With(runManage).Post("/runs/{id}/adjustments/import", m.h.importAdjustments)
+		r.With(runManage).Put("/runs/{id}/adjustments/{adjustmentId}", m.h.updateAdjustment)
+		r.With(runManage).Delete("/runs/{id}/adjustments/{adjustmentId}", m.h.deleteAdjustment)
+		r.With(runManage).Put("/runs/{id}/recoveries/{loanId}", m.h.setRecovery)
 
 		loanView := auth.Require(httpx.Error, permLoanManage, permSalaryView, permSalaryManage)
 		loanManage := auth.Require(httpx.Error, permLoanManage)

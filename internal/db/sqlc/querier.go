@@ -1274,6 +1274,20 @@ type Querier interface {
 	OverdueByStudent(ctx context.Context, arg OverdueByStudentParams) ([]OverdueByStudentRow, error)
 	// ── Fines ────────────────────────────────────────────────────────────────
 	OverdueInvoicesForUpdate(ctx context.Context, arg OverdueInvoicesForUpdateParams) ([]OverdueInvoicesForUpdateRow, error)
+	PaClearOverride(ctx context.Context, arg PaClearOverrideParams) error
+	PaCount(ctx context.Context, arg PaCountParams) (int32, error)
+	PaDelete(ctx context.Context, arg PaDeleteParams) error
+	PaGet(ctx context.Context, arg PaGetParams) (PayrollAdjustment, error)
+	PaInsert(ctx context.Context, arg PaInsertParams) error
+	// P1 (D105): one-time earnings and deductions per run, and loan/advance recovery overrides.
+	PaList(ctx context.Context, arg PaListParams) ([]PaListRow, error)
+	PaOverrides(ctx context.Context, arg PaOverridesParams) ([]PayrollRecoveryOverride, error)
+	// A run's loans and advances that can be recovered this period, with the outstanding balance before this run.
+	PaRunLoans(ctx context.Context, arg PaRunLoansParams) ([]PaRunLoansRow, error)
+	PaRunRecoveries(ctx context.Context, arg PaRunRecoveriesParams) ([]PaRunRecoveriesRow, error)
+	PaRunSlipLines(ctx context.Context, arg PaRunSlipLinesParams) ([]PaRunSlipLinesRow, error)
+	PaSetOverride(ctx context.Context, arg PaSetOverrideParams) error
+	PaUpdate(ctx context.Context, arg PaUpdateParams) error
 	PayCloseSalary(ctx context.Context, arg PayCloseSalaryParams) error
 	PayComponentInUse(ctx context.Context, arg PayComponentInUseParams) (bool, error)
 	PayCountComponents(ctx context.Context, tenantID uuid.UUID) (int64, error)

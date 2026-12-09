@@ -2119,6 +2119,34 @@ type PaymentAllocation struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type PayrollAdjustment struct {
+	ID           uuid.UUID  `json:"id"`
+	TenantID     uuid.UUID  `json:"tenant_id"`
+	PayrollRunID uuid.UUID  `json:"payroll_run_id"`
+	EmployeeID   uuid.UUID  `json:"employee_id"`
+	Kind         string     `json:"kind"`
+	Category     string     `json:"category"`
+	Label        string     `json:"label"`
+	AmountMinor  int64      `json:"amount_minor"`
+	IsTaxable    bool       `json:"is_taxable"`
+	Note         string     `json:"note"`
+	CreatedBy    *uuid.UUID `json:"created_by"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
+type PayrollRecoveryOverride struct {
+	ID           uuid.UUID  `json:"id"`
+	TenantID     uuid.UUID  `json:"tenant_id"`
+	PayrollRunID uuid.UUID  `json:"payroll_run_id"`
+	LoanID       uuid.UUID  `json:"loan_id"`
+	AmountMinor  int64      `json:"amount_minor"`
+	Note         string     `json:"note"`
+	CreatedBy    *uuid.UUID `json:"created_by"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
 type PayrollRun struct {
 	ID              uuid.UUID   `json:"id"`
 	TenantID        uuid.UUID   `json:"tenant_id"`

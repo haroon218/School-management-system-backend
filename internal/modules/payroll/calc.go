@@ -37,6 +37,8 @@ type Line struct {
 	AmountMinor int64     `json:"amount_minor"`
 	// RateBp is set for percent-of-basic lines.
 	RateBp *int32 `json:"rate_bp,omitempty"`
+	// RefID links a one-time line to its payroll adjustment (P1, D105).
+	RefID *uuid.UUID `json:"ref_id,omitempty"`
 }
 
 // Breakdown is a computed monthly salary.

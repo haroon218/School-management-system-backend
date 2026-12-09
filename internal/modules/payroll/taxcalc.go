@@ -70,21 +70,28 @@ func ValidateSlabs(slabs []Slab) (int, string) {
 }
 
 // TaxableMinor is the taxable share of a slip's pay: taxable earnings, less unpaid-leave and absence deductions in
-// proportion to taxable ÷ gross earnings.
+// proportion to taxable ÷ gross earnings, plus taxable one-time earnings in full (D105; leave docks regular pay only).
 func TaxableMinor(sl Slip) int64 {
-	var taxable, docked int64
+	var taxable, docked, oneTime, gross int64
 	for _, l := range sl.Lines {
 		switch {
-		case l.Kind != "deduction" && l.Taxable:
-			taxable += l.AmountMinor
+		case l.Kind != "deduction" && IsOneTime(l):
+			if l.Taxable {
+				oneTime += l.AmountMinor
+			}
+		case l.Kind != "deduction":
+			gross += l.AmountMinor
+			if l.Taxable {
+				taxable += l.AmountMinor
+			}
 		case l.Code == CodeUnpaidLeave || l.Code == CodeAbsence:
 			docked += l.AmountMinor
 		}
 	}
-	if sl.GrossMinor == 0 || taxable == 0 {
-		return 0
+	if gross == 0 || taxable == 0 {
+		return oneTime
 	}
-	return max(0, taxable-(docked*taxable+sl.GrossMinor/2)/sl.GrossMinor)
+	return max(0, taxable-(docked*taxable+gross/2)/gross) + oneTime
 }
 
 // FiscalYear is the calendar year the tax year containing period starts in.

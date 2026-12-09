@@ -343,6 +343,14 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 	if err != nil {
 		return err
 	}
+	oneTime, err := runOneTime(ctx, q, p.TenantID, r.ID)
+	if err != nil {
+		return err
+	}
+	overrides, err := runOverrides(ctx, q, p.TenantID, r.ID)
+	if err != nil {
+		return err
+	}
 	skipped := []Skipped{}
 	var n int32
 	var gross, ded, net int64
@@ -358,10 +366,12 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 			skipped = append(skipped, Skipped{EmployeeID: e.ID, EmployeeName: e.FullName, EmployeeCode: e.EmployeeCode, Reason: "no_salary"})
 			continue
 		}
+		slip.Earn(oneTime[e.ID]) // before tax, so taxable one-time earnings are taxed (D105)
 		taxable := TaxableMinor(slip)
 		if len(slabs) > 0 {
 			slip.Deduct(CodeTax, "Income tax", MonthlyTax(slabs, taxable))
 		}
+		slip.DeductOneTime(oneTime[e.ID])
 		type rec struct {
 			loan uuid.UUID
 			amt  int64
@@ -372,7 +382,11 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 			if l.Kind == "advance" {
 				code, name = CodeAdvance, "Salary advance recovery"
 			}
-			if amt := slip.Deduct(code, name, min(l.InstallmentMinor, l.OutstandingMinor)); amt > 0 {
+			var ov *int64
+			if o, ok := overrides[l.ID]; ok {
+				ov = &o.AmountMinor
+			}
+			if amt := slip.Deduct(code, name, RecoveryWant(l.InstallmentMinor, l.OutstandingMinor, ov)); amt > 0 {
 				recs = append(recs, rec{l.ID, amt})
 			}
 		}
