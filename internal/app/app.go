@@ -173,6 +173,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 	hrMod.Service.SetApprovals(gate)
 	feesMod.Service.SetApprovals(gate)
 	payrollMod.Service.SetApprovals(gate)
+	payrollMod.Service.SetFiles(payrollFiles{filesMod.Service})
 	inventoryMod.Service.SetApprovals(gate)
 	accountsMod.Service.SetApprovals(gate)
 	approvalsMod.Service.Register(approval.TypeLeave, hrMod.Service)
@@ -181,6 +182,7 @@ func modules(ctx context.Context, d deps.Deps) ([]Module, error) {
 	approvalsMod.Service.Register(approval.TypePurchaseOrder, inventoryMod.Service)
 	approvalsMod.Service.Register(approval.TypeBill, accountsMod.Service)
 	approvalsMod.Service.Register(approval.TypeJournal, accountsMod.Service)
+	approvalsMod.Service.Register(approval.TypeClaim, payrollMod.Service)
 	mods := []Module{
 		iamMod,
 		schoolMod,

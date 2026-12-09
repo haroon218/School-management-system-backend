@@ -62,10 +62,11 @@ func (s *Service) post(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *u
 // AccrualLines turns a run's payslips into the salary accrual: pay earned is an expense (less unpaid leave,
 // absence and one-time deductions), owed to staff at net, to the tax office for withholding and to others for other deductions; loan and
 // advance recoveries pay down staff loans.
+// Expense claims on the slips (D111) are a staff reimbursement expense, not salary.
 // Scheme shares (D107): employee shares go to schemes payable; the school's shares are an expense owed to the schemes,
 // except gratuity, which builds a provision.
 func AccrualLines(slips []sqlc.PrPayslipsRow, schemes []sqlc.PcByRunRow) ([]GLLine, error) {
-	var expense, net, tax, loans, other, payable, employer, gratuity int64
+	var expense, net, tax, loans, other, payable, employer, gratuity, claims int64
 	for _, c := range schemes {
 		employer += c.EmployerMinor
 		if c.Category == categoryGratuity {
@@ -80,6 +81,10 @@ func AccrualLines(slips []sqlc.PrPayslipsRow, schemes []sqlc.PcByRunRow) ([]GLLi
 			return nil, err
 		}
 		for _, l := range lines {
+			if l.Kind == "earning" && l.Code == CodeClaim { // expense claims paid with salary (D111)
+				claims += l.AmountMinor
+				continue
+			}
 			if l.Kind == "earning" {
 				expense += l.AmountMinor
 				continue
@@ -108,7 +113,8 @@ func AccrualLines(slips []sqlc.PrPayslipsRow, schemes []sqlc.PcByRunRow) ([]GLLi
 	return []GLLine{{Key: acctSalExpense, DebitMinor: expense}, {Key: acctSalPayable, CreditMinor: net},
 		{Key: acctTaxPayable, CreditMinor: tax}, {Key: acctStaffLoans, CreditMinor: loans},
 		{Key: acctDeductions, CreditMinor: other}, {Key: acctEmployer, DebitMinor: employer},
-		{Key: acctSchemes, CreditMinor: payable}, {Key: acctGratuity, CreditMinor: gratuity}}, nil
+		{Key: acctSchemes, CreditMinor: payable}, {Key: acctGratuity, CreditMinor: gratuity},
+		{Key: acctReimburse, DebitMinor: claims}}, nil
 }
 
 // PaymentLines settles net pay: bank transfers and cheques from the bank, cash from the till.

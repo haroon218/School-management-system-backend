@@ -53,6 +53,7 @@ const (
 	KeySchemesPayable    = "contributions_payable"
 	KeyGratuity          = "gratuity_provision"
 	KeyEmployerContrib   = "employer_contributions"
+	KeyReimbursements    = "staff_reimbursements"
 )
 
 type seedAccount struct {
@@ -92,6 +93,7 @@ var defaultChart = []seedAccount{
 	{"5000", "Expenses", "", TypeExpense, "", true},
 	{"5100", "Salaries and wages", "5000", TypeExpense, KeySalariesExpense, false},
 	{"5150", "Employer contributions", "5000", TypeExpense, KeyEmployerContrib, false},
+	{"5160", "Staff reimbursements", "5000", TypeExpense, KeyReimbursements, false},
 	{"5200", "Utilities", "5000", TypeExpense, "", false},
 	{"5300", "Rent", "5000", TypeExpense, "", false},
 	{"5400", "Repairs and maintenance", "5000", TypeExpense, "", false},

@@ -338,6 +338,21 @@ type Querier interface {
 	CfList(ctx context.Context, arg CfListParams) ([]CustomFieldDef, error)
 	CfSetOrder(ctx context.Context, arg CfSetOrderParams) error
 	CfUpdate(ctx context.Context, arg CfUpdateParams) (CustomFieldDef, error)
+	ClAddReceipt(ctx context.Context, arg ClAddReceiptParams) error
+	ClCancel(ctx context.Context, arg ClCancelParams) error
+	ClDecide(ctx context.Context, arg ClDecideParams) error
+	// Approved payroll claims of a branch's staff that no run carries yet, oldest first.
+	ClDue(ctx context.Context, arg ClDueParams) ([]ClDueRow, error)
+	// P7 (D111): staff reimbursement claims.
+	ClInsert(ctx context.Context, arg ClInsertParams) error
+	ClLink(ctx context.Context, arg ClLinkParams) error
+	// state: submitted | approved (not yet in a run) | in_payroll | paid | rejected | cancelled.
+	ClList(ctx context.Context, arg ClListParams) ([]ClListRow, error)
+	ClLock(ctx context.Context, arg ClLockParams) (ClLockRow, error)
+	ClReceipts(ctx context.Context, arg ClReceiptsParams) ([]ClReceiptsRow, error)
+	// A run being recomputed lets go of the claims it carried.
+	ClRelease(ctx context.Context, arg ClReleaseParams) error
+	ClSetPaid(ctx context.Context, arg ClSetPaidParams) error
 	ClassSubjectExists(ctx context.Context, arg ClassSubjectExistsParams) (bool, error)
 	ClearDefaultInstallmentPlan(ctx context.Context, arg ClearDefaultInstallmentPlanParams) error
 	ClearPrimaryContact(ctx context.Context, arg ClearPrimaryContactParams) error

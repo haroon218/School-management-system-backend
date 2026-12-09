@@ -203,4 +203,8 @@ var Catalog = []Def{
 	// Approval workflows (H1)
 	{Code: "approvals.workflow.manage", Module: "approvals", Description: "Set up approval workflows and see every approval request"},
 	{Code: "approvals.inbox", Module: "approvals", Description: "Act on approvals waiting for you and delegate them while away"},
+	// Reimbursement claims (P7)
+	{Code: "payroll.claim.own", Module: "payroll", Description: "Claim back what you spent for the school and follow your claims"},
+	{Code: "payroll.claim.manage", Module: "payroll", Description: "See staff claims and their receipts, and pay approved claims"},
+	{Code: "payroll.claim.approve", Module: "payroll", Description: "Approve or reject staff expense claims"},
 }

@@ -42,6 +42,8 @@ type Notifier interface {
 	PayslipsReady(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, notices []PayslipNotice) error
 	// PayslipsEmailed emails each payslip in full to its address (P6, D110).
 	PayslipsEmailed(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, notices []PayslipNotice) error
+	// ClaimUpdated tells staff their expense claim was decided or paid (P7, D111).
+	ClaimUpdated(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, n PayslipNotice) error
 }
 
 var (
@@ -420,6 +422,10 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 	if err != nil {
 		return err
 	}
+	claims, err := runClaims(ctx, q, p.TenantID, r.ID, r.BranchID)
+	if err != nil {
+		return err
+	}
 	skipped := []Skipped{}
 	var n int32
 	var gross, ded, net, employer int64
@@ -498,6 +504,8 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 				recs = append(recs, rec{l.ID, amt})
 			}
 		}
+		// Approved expense claims (D111) come last, so nothing taken from pay eats into them.
+		slip.AddClaims(claims[e.ID])
 		slipID := uuid.Must(uuid.NewV7())
 		linesJSON, _ := json.Marshal(slip.Lines)
 		bank, title, number := e.BankName, e.AccountTitle, e.AccountNumber
@@ -524,6 +532,9 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 			}
 		}
 		employer += slipEmployer
+		if err := linkClaims(ctx, q, p.TenantID, r.ID, slipID, claims[e.ID]); err != nil {
+			return err
+		}
 		for _, m := range settle {
 			if m.AmountMinor == 0 {
 				continue

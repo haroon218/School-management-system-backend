@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.74.0
+  version: 0.75.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -2155,6 +2155,149 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/PayslipOptions" } } }
       responses:
         "200": { description: Options, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayslipOptions" } } } } } }
+  /api/v1/payroll/claims:
+    get:
+      tags: [payroll]
+      summary: Staff expense claims of visible branches, newest first (payroll.claim.manage or approve; D111)
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [submitted, approved, in_payroll, paid, rejected, cancelled] } }
+        - { name: employee_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Claims, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Claim" } } } } } } }
+  /api/v1/payroll/claims/{id}:
+    get:
+      tags: [payroll]
+      summary: A claim with its receipts
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Claim, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Claim" } } } } } }
+        "404": { description: Not found or another branch }
+  /api/v1/payroll/claims/{id}/decide:
+    post:
+      tags: [payroll]
+      summary: Approve (in full or part, paid with salary or from Accounts) or reject a submitted claim (payroll.claim.approve)
+      description: Under an approval workflow this is one step; the claim is decided at the last. No one decides their own claim. Rejecting needs a note.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve]
+              properties:
+                approve: { type: boolean }
+                approved_minor: { type: integer, format: int64, minimum: 1, description: "Default: the amount claimed; never more" }
+                pay_via: { type: string, enum: [payroll, accounts], description: "Default payroll" }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "200": { description: Claim, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Claim" } } } } } }
+        "403": { description: "own_claim, or not your workflow step" }
+        "409": { description: invalid_status — already decided }
+        "422": { description: "approved_minor above the claim, or a rejection without a note" }
+  /api/v1/payroll/claims/{id}/pay:
+    post:
+      tags: [payroll]
+      summary: Pay an approved claim from Accounts (payroll.claim.manage); posts Dr staff reimbursements, Cr bank or cash
+      description: Also works for a claim meant for payroll while no run carries it.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [paid_on, mode]
+              properties:
+                paid_on: { type: string, format: date }
+                mode: { type: string, enum: [bank, cash] }
+                reference: { type: string, maxLength: 120 }
+      responses:
+        "200": { description: Claim, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Claim" } } } } } }
+        "409": { description: not_payable — not approved, already paid or on a payroll run }
+        "422": { description: paid_on in the future }
+  /api/v1/payroll/claims/{id}/receipts/{fileId}:
+    get:
+      tags: [payroll]
+      summary: A short-lived download link for a claim's receipt
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: fileId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Download link, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ClaimReceiptLink" } } } } } }
+  /api/v1/my/claims:
+    get:
+      tags: [payroll]
+      summary: Your own expense claims (payroll.claim.own; D111)
+      responses:
+        "200": { description: Claims, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/Claim" } } } } } } }
+    post:
+      tags: [payroll]
+      summary: Claim back an expense, with receipts uploaded first through /my/claims/receipts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, title, expense_date, amount_minor]
+              properties:
+                category: { type: string, enum: [travel, meals, supplies, training, medical, phone, other] }
+                title: { type: string, maxLength: 120 }
+                expense_date: { type: string, format: date, description: "In the last 12 months, not in the future" }
+                amount_minor: { type: integer, format: int64, minimum: 1 }
+                note: { type: string, maxLength: 500 }
+                receipts: { type: array, maxItems: 5, items: { type: string, format: uuid }, description: "File ids from /my/claims/receipts" }
+      responses:
+        "201": { description: Claim, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Claim" } } } } } }
+        "422": { description: "Invalid date, unknown receipt, or no_employee_record" }
+  /api/v1/my/claims/receipts:
+    post:
+      tags: [payroll]
+      summary: A signed upload slot for a receipt (PDF or image, up to 10 MB)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [file_name, mime, size_bytes]
+              properties:
+                file_name: { type: string, maxLength: 255 }
+                mime: { type: string }
+                size_bytes: { type: integer, format: int64, minimum: 1 }
+      responses:
+        "201": { description: Upload slot (file_id, method, url, headers, expires_at) }
+        "503": { description: File storage isn't set up }
+  /api/v1/my/claims/{id}:
+    get:
+      tags: [payroll]
+      summary: One of your claims with its receipts
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Claim, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Claim" } } } } } }
+  /api/v1/my/claims/{id}/withdraw:
+    post:
+      tags: [payroll]
+      summary: Withdraw a claim no one has decided yet
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Claim, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/Claim" } } } } } }
+        "409": { description: invalid_status }
+  /api/v1/my/claims/{id}/receipts/{fileId}:
+    get:
+      tags: [payroll]
+      summary: Download link for a receipt on your claim
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: fileId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Download link, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ClaimReceiptLink" } } } } } }
   /api/v1/payroll/attendance-rules:
     get:
       tags: [payroll]
@@ -6359,7 +6502,7 @@ paths:
   /api/v1/approvals/inbox:
     get: { tags: [approvals], summary: "What waits for the caller (as approver, delegate or escalation) and the caller's own pending requests (approvals.inbox)", responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { waiting: { type: array, items: { $ref: "#/components/schemas/ApprovalRequest" } }, mine: { type: array, items: { $ref: "#/components/schemas/ApprovalRequest" } } } } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
   /api/v1/approvals/requests:
-    get: { tags: [approvals], summary: "Requests (latest 300): every one in the caller's branches for workflow managers, else the caller's own", parameters: [{ name: status, in: query, schema: { type: string, enum: [pending, approved, rejected, withdrawn] } }, { name: type, in: query, schema: { type: string, enum: [leave, discount, payroll_run, purchase_order, bill, journal] } }, { name: mine, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ApprovalRequest" } } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+    get: { tags: [approvals], summary: "Requests (latest 300): every one in the caller's branches for workflow managers, else the caller's own", parameters: [{ name: status, in: query, schema: { type: string, enum: [pending, approved, rejected, withdrawn] } }, { name: type, in: query, schema: { type: string, enum: [leave, discount, payroll_run, purchase_order, bill, journal, claim] } }, { name: mine, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ApprovalRequest" } } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
   /api/v1/approvals/requests/{id}:
     get: { tags: [approvals], summary: "One request with every step's approvers and actions (managers, the requester, anyone who acted or may act, and holders of the module's approve permission)", parameters: [{ $ref: "#/components/parameters/ID" }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ApprovalRequest" } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
   /api/v1/approvals/requests/{id}/approve:
@@ -6367,7 +6510,7 @@ paths:
   /api/v1/approvals/requests/{id}/reject:
     post: { tags: [approvals], summary: "Reject the current step (note required); the item is rejected in its module", parameters: [{ $ref: "#/components/parameters/ID" }], requestBody: { required: true, content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string, maxLength: 500 } } } } } }, responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ApprovalRequest" } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
   /api/v1/approvals/subject:
-    get: { tags: [approvals], summary: "The latest approval of an item ({request: null} when it never went through a workflow or the caller may not see it)", parameters: [{ name: type, in: query, required: true, schema: { type: string, enum: [leave, discount, payroll_run, purchase_order, bill, journal] } }, { name: id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { request: { oneOf: [{ $ref: "#/components/schemas/ApprovalRequest" }, { type: "null" }] } } } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
+    get: { tags: [approvals], summary: "The latest approval of an item ({request: null} when it never went through a workflow or the caller may not see it)", parameters: [{ name: type, in: query, required: true, schema: { type: string, enum: [leave, discount, payroll_run, purchase_order, bill, journal, claim] } }, { name: id, in: query, required: true, schema: { type: string, format: uuid } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: object, properties: { request: { oneOf: [{ $ref: "#/components/schemas/ApprovalRequest" }, { type: "null" }] } } } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
   /api/v1/approvals/delegations:
     get: { tags: [approvals], summary: "Current and future delegations the caller gave or received (all=true: everyone's, for managers)", parameters: [{ name: all, in: query, schema: { type: boolean } }], responses: { "200": { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ApprovalDelegation" } } } } } } }, "403": { $ref: "#/components/responses/Problem" }, "404": { $ref: "#/components/responses/Problem" } } }
     post: { tags: [approvals], summary: "Hand approvals to a colleague for up to 180 days (user_id for someone else: managers only); 409 delegation_overlap", requestBody: { required: true, content: { application/json: { schema: { type: object, required: [delegate_id, starts_on, ends_on], properties: { user_id: { type: string, format: uuid }, delegate_id: { type: string, format: uuid }, starts_on: { type: string, format: date }, ends_on: { type: string, format: date }, note: { type: string, maxLength: 200 } } } } } }, responses: { "201": { description: Created, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/ApprovalDelegation" } } } } } }, "409": { $ref: "#/components/responses/Problem" }, "422": { $ref: "#/components/responses/Problem" } } }
@@ -8295,7 +8438,7 @@ components:
       required: [request_type, name, steps]
       description: "steps[]: {approver: role|manager|person, role_id, user_id}. conditions: min/max_amount_minor (not leave), min/max_days in whole or half days (leave only), branch_ids[], department_ids[] (≤50 each); a condition on a fact the item lacks does not match. escalate_role_id needs escalate_after_days (default: owners)."
       properties:
-        request_type: { type: string, enum: [leave, discount, payroll_run, purchase_order, bill, journal] }
+        request_type: { type: string, enum: [leave, discount, payroll_run, purchase_order, bill, journal, claim] }
         name: { type: string, maxLength: 80 }
         position: { type: integer, minimum: 0, maximum: 1000 }
         is_active: { type: boolean, default: true }
@@ -9519,6 +9662,47 @@ components:
         gross_after_minor: { type: integer, format: int64 }
         created_by_name: { type: string }
         created_at: { type: string, format: date-time }
+    Claim:
+      type: object
+      description: A staff expense claim (D111). state is submitted, approved (waiting to be paid), in_payroll (on a run not yet paid), paid, rejected or cancelled.
+      properties:
+        id: { type: string, format: uuid }
+        employee_id: { type: string, format: uuid }
+        employee_name: { type: string }
+        employee_code: { type: string }
+        category: { type: string, enum: [travel, meals, supplies, training, medical, phone, other] }
+        title: { type: string }
+        expense_date: { type: string, format: date }
+        amount_minor: { type: integer, format: int64 }
+        note: { type: string, nullable: true }
+        state: { type: string, enum: [submitted, approved, in_payroll, paid, rejected, cancelled] }
+        approved_minor: { type: integer, format: int64, nullable: true }
+        pay_via: { type: string, enum: [payroll, accounts], nullable: true }
+        decided_at: { type: string, format: date-time, nullable: true }
+        decision_note: { type: string, nullable: true }
+        payroll_run_id: { type: string, format: uuid, nullable: true }
+        run_period: { type: string, nullable: true, description: "YYYY-MM of the run that pays it" }
+        paid_on: { type: string, format: date, nullable: true }
+        paid_mode: { type: string, enum: [bank, cash], nullable: true }
+        payment_ref: { type: string, nullable: true }
+        receipt_count: { type: integer }
+        receipts:
+          type: array
+          description: On a single claim only
+          items:
+            type: object
+            properties:
+              file_id: { type: string, format: uuid }
+              file_name: { type: string }
+              mime: { type: string }
+              size_bytes: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+    ClaimReceiptLink:
+      type: object
+      properties:
+        file_name: { type: string }
+        url: { type: string }
+        expires_at: { type: string, format: date-time }
     PayslipOptions:
       type: object
       required: [email_on_lock, show_ytd, show_leave, show_attendance]

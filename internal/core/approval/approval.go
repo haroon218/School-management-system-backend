@@ -24,10 +24,11 @@ const (
 	TypePurchaseOrder = "purchase_order"
 	TypeBill          = "bill"
 	TypeJournal       = "journal"
+	TypeClaim         = "claim"
 )
 
 // Types lists the request types in display order.
-var Types = []string{TypeLeave, TypeDiscount, TypePayrollRun, TypePurchaseOrder, TypeBill, TypeJournal}
+var Types = []string{TypeLeave, TypeDiscount, TypePayrollRun, TypePurchaseOrder, TypeBill, TypeJournal, TypeClaim}
 
 // Subject is the thing to approve and the facts workflow conditions look at.
 type Subject struct {

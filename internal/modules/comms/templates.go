@@ -29,6 +29,7 @@ const (
 	EventAdmRejected      = "admissions.rejected"
 	EventPayslip          = "payroll.payslip"
 	EventPayslipEmail     = "payroll.payslip_email"
+	EventClaim            = "payroll.claim"
 	EventIncident         = "welfare.incident"
 	EventConsent          = "activities.consent"
 	EventOutpass          = "hostel.outpass"
@@ -94,6 +95,8 @@ var Events = []EventDef{
 		[]string{"school.name", "recipient.name", "payslip.period", "payslip.net", "payslip.paid_on"}},
 	{EventPayslipEmail, "Payslip by email", "The payslip itself, emailed to staff when a run is locked (if the school turns it on) or from the run page.",
 		[]string{"school.name", "recipient.name", "payslip.period", "payslip.net", "payslip.paid_on", "payslip.text"}},
+	{EventClaim, "Expense claim update", "Sent to staff when their expense claim is approved, rejected or paid from Accounts.",
+		[]string{"school.name", "recipient.name", "claim.title", "claim.amount", "claim.outcome"}},
 	{EventIncident, "Behaviour incident", "Sent to guardians when staff choose to tell them about a discipline incident.",
 		[]string{"school.name", "guardian.name", "student.name", "incident.date", "incident.category", "incident.severity",
 			"incident.summary"}},
@@ -191,6 +194,10 @@ var defaults = []Template{
 	{EventKey: EventPayslipEmail, Channel: ChannelEmail, Subject: "{{school.name}}: your payslip for {{payslip.period}}",
 		Body: "Dear {{recipient.name}},\n\nHere is your payslip for {{payslip.period}}.\n\n{{payslip.text}}\n\n" +
 			"This payslip was sent by {{school.name}}. If anything looks wrong, please contact the accounts office.\n\n— {{school.name}}"},
+	{EventKey: EventClaim, Channel: ChannelInApp, Subject: "Expense claim: {{claim.title}}",
+		Body: "Your claim for {{claim.title}} ({{claim.amount}}) {{claim.outcome}}"},
+	{EventKey: EventClaim, Channel: ChannelEmail, Subject: "{{school.name}}: your expense claim",
+		Body: "Dear {{recipient.name}},\n\nYour claim for {{claim.title}} ({{claim.amount}}) {{claim.outcome}}\n\n— {{school.name}}"},
 
 	{EventKey: EventIncident, Channel: ChannelInApp, Subject: "Behaviour: {{student.name}}",
 		Body: "{{incident.category}} on {{incident.date}}: {{incident.summary}}"},

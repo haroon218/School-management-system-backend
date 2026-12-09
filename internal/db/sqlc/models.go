@@ -657,6 +657,14 @@ type CallLog struct {
 	UpdatedAt       time.Time   `json:"updated_at"`
 }
 
+type ClaimReceipt struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	ClaimID   uuid.UUID `json:"claim_id"`
+	FileID    uuid.UUID `json:"file_id"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 type Class struct {
 	ID           uuid.UUID  `json:"id"`
 	TenantID     uuid.UUID  `json:"tenant_id"`
@@ -2621,6 +2629,32 @@ type RefreshToken struct {
 	RevokedAt  *time.Time  `json:"revoked_at"`
 	ReplacedBy *uuid.UUID  `json:"replaced_by"`
 	CreatedAt  time.Time   `json:"created_at"`
+}
+
+type ReimbursementClaim struct {
+	ID            uuid.UUID   `json:"id"`
+	TenantID      uuid.UUID   `json:"tenant_id"`
+	EmployeeID    uuid.UUID   `json:"employee_id"`
+	Category      string      `json:"category"`
+	Title         string      `json:"title"`
+	ExpenseDate   pgtype.Date `json:"expense_date"`
+	AmountMinor   int64       `json:"amount_minor"`
+	Note          *string     `json:"note"`
+	Status        string      `json:"status"`
+	ApprovedMinor *int64      `json:"approved_minor"`
+	PayVia        *string     `json:"pay_via"`
+	DecidedBy     *uuid.UUID  `json:"decided_by"`
+	DecidedAt     *time.Time  `json:"decided_at"`
+	DecisionNote  *string     `json:"decision_note"`
+	PayrollRunID  *uuid.UUID  `json:"payroll_run_id"`
+	PayslipID     *uuid.UUID  `json:"payslip_id"`
+	PaidOn        pgtype.Date `json:"paid_on"`
+	PaidMode      *string     `json:"paid_mode"`
+	PaymentRef    *string     `json:"payment_ref"`
+	PaidBy        *uuid.UUID  `json:"paid_by"`
+	CreatedBy     *uuid.UUID  `json:"created_by"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
 type RemarkBank struct {

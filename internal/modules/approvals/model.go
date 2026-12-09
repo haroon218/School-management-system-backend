@@ -52,12 +52,13 @@ var TypeLabels = map[string]string{
 	approval.TypePurchaseOrder: "Purchase order",
 	approval.TypeBill:          "Expense bill",
 	approval.TypeJournal:       "Journal voucher",
+	approval.TypeClaim:         "Expense claim",
 }
 
 // amountTypes have an amount fact; daysTypes have a days fact.
 var (
 	amountTypes = []string{approval.TypeDiscount, approval.TypePayrollRun, approval.TypePurchaseOrder, approval.TypeBill,
-		approval.TypeJournal}
+		approval.TypeJournal, approval.TypeClaim}
 	daysTypes = []string{approval.TypeLeave}
 )
 

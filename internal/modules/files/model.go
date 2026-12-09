@@ -44,7 +44,9 @@ var ownerTypes = map[string]ownerType{
 	"study_material": {"learning.content.assign", "learning.content.view", 20 * mb, docTypes},
 	// Event gallery photos; organisers upload through /events/{id}/photos and families see shared ones through
 	// /my/events (D068).
-	"event_photo": {"activities.events.manage", "activities.view", 5 * mb, imageTypes},
+	// Receipts on staff expense claims (P7, D111): staff upload them through /my/claims.
+	"claim_receipt": {"payroll.claim.manage", "payroll.claim.manage", 10 * mb, docTypes},
+	"event_photo":   {"activities.events.manage", "activities.view", 5 * mb, imageTypes},
 }
 
 // uploadPerms / viewPerms are the any-of route guards; the service then checks the owner type's own permission.

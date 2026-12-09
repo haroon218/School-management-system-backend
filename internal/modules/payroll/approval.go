@@ -61,7 +61,10 @@ func (s *Service) approveRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 
 // FinishApproval completes a run decided through its workflow from the approvals inbox. A rejected run stays
 // computed so it can be corrected and recomputed.
-func (s *Service) FinishApproval(ctx context.Context, tx pgx.Tx, p *auth.Principal, _ string, id uuid.UUID, approve bool, _ string) error {
+func (s *Service) FinishApproval(ctx context.Context, tx pgx.Tx, p *auth.Principal, typ string, id uuid.UUID, approve bool, note string) error {
+	if typ == approval.TypeClaim {
+		return s.finishClaimApproval(ctx, tx, p, id, approve, note)
+	}
 	q := sqlc.New(tx)
 	r, err := q.PrLockRun(ctx, sqlc.PrLockRunParams{TenantID: p.TenantID, ID: id})
 	if err != nil {

@@ -158,6 +158,12 @@ func (a notifyAdapter) PayslipsEmailed(ctx context.Context, tx pgx.Tx, tenantID 
 	return a.Service.NotifyUsers(ctx, tx, tenantID, comms.EventPayslipEmail, alerts)
 }
 
+// ClaimUpdated tells staff their expense claim was decided or paid (D111).
+func (a notifyAdapter) ClaimUpdated(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, n payroll.PayslipNotice) error {
+	return a.Service.NotifyUsers(ctx, tx, tenantID, comms.EventClaim, []comms.UserAlert{{UserID: n.UserID, Name: n.Name,
+		Email: n.Email, Ref: n.Ref, Link: "/payroll/my-claims", Vars: n.Vars}})
+}
+
 // notifyAdapter lets Attendance and Exams raise guardian notifications through Communication.
 type notifyAdapter struct{ *comms.Service }
 
@@ -370,6 +376,28 @@ func (a learningFiles) Link(ctx context.Context, tenantID, id uuid.UUID, ownerTy
 }
 
 var _ learning.Files = learningFiles{}
+
+// payrollFiles lets Payroll take receipts on staff expense claims (P7, D111).
+type payrollFiles struct{ *files.Service }
+
+func (a payrollFiles) UploadFor(ctx context.Context, tenantID, uploader uuid.UUID, ownerType, fileName, mime string, size int64, m audit.Meta) (payroll.Upload, error) {
+	up, err := a.CreateUploadFor(ctx, tenantID, uploader, ownerType, fileName, mime, size, m)
+	if err != nil {
+		return payroll.Upload{}, err
+	}
+	return payroll.Upload{FileID: up.File.ID, FileName: up.File.FileName, Method: up.Upload.Method, URL: up.Upload.URL,
+		Headers: up.Upload.Headers, ExpiresAt: up.Upload.ExpiresAt}, nil
+}
+
+func (a payrollFiles) Link(ctx context.Context, tenantID, id uuid.UUID, ownerType string) (payroll.Link, error) {
+	d, err := a.Service.Link(ctx, tenantID, id, ownerType)
+	if err != nil {
+		return payroll.Link{}, err
+	}
+	return payroll.Link{FileName: d.File.FileName, URL: d.Download.URL, ExpiresAt: d.Download.ExpiresAt}, nil
+}
+
+var _ payroll.Files = payrollFiles{}
 
 // eventFiles lets Activities keep event gallery photos (D068).
 type eventFiles struct{ *files.Service }

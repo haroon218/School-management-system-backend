@@ -33,6 +33,8 @@ type Service struct {
 	ledger   GeneralLedger
 	// approvals runs payroll approval workflows (H1); nil = single-step approval.
 	approvals approval.Gate
+	// files keeps claim receipts (P7); nil = receipts can't be uploaded.
+	files Files
 }
 
 var (

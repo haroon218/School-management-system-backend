@@ -35,7 +35,7 @@ func New(d deps.Deps, calendar Calendar, notify Notifier, ledger GeneralLedger) 
 // PublicRoutes: none.
 func (m *Module) PublicRoutes(chi.Router) {}
 
-// Routes mounts /payroll and the /my payslip, loan and tax-certificate routes.
+// Routes mounts /payroll and the /my payslip, loan, tax-certificate and expense-claim routes.
 func (m *Module) Routes(r chi.Router) {
 	anyPay := auth.Require(httpx.Error, permSetup, permSalaryView, permSalaryManage)
 	setup := auth.Require(httpx.Error, permSetup)
@@ -111,6 +111,12 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(incView).Get("/increments", m.h.increments)
 		r.With(incManage).Post("/increments/preview", m.h.previewIncrement)
 		r.With(incManage).Post("/increments", m.h.applyIncrement)
+		claimView := auth.Require(httpx.Error, permClaimManage, permClaimApprove)
+		r.With(claimView).Get("/claims", m.h.claims)
+		r.With(claimView).Get("/claims/{id}", m.h.getClaim(false))
+		r.With(claimView).Get("/claims/{id}/receipts/{fileId}", m.h.receipt(false))
+		r.With(auth.Require(httpx.Error, permClaimApprove)).Post("/claims/{id}/decide", m.h.decideClaim)
+		r.With(auth.Require(httpx.Error, permClaimManage)).Post("/claims/{id}/pay", m.h.payClaim)
 		r.With(view).Get("/employees/{id}/tax-certificate", m.h.taxCertificate(false, false))
 		r.With(view).Get("/employees/{id}/tax-certificate/pdf", m.h.taxCertificate(false, true))
 	})
@@ -121,4 +127,11 @@ func (m *Module) Routes(r chi.Router) {
 	r.With(own).Get("/my/loans", m.h.myLoans)
 	r.With(own).Get("/my/tax-certificate", m.h.taxCertificate(true, false))
 	r.With(own).Get("/my/tax-certificate/pdf", m.h.taxCertificate(true, true))
+	claimOwn := auth.Require(httpx.Error, permClaimOwn)
+	r.With(claimOwn).Get("/my/claims", m.h.myClaims)
+	r.With(claimOwn).Post("/my/claims", m.h.submitClaim)
+	r.With(claimOwn).Post("/my/claims/receipts", m.h.receiptUpload)
+	r.With(claimOwn).Get("/my/claims/{id}", m.h.getClaim(true))
+	r.With(claimOwn).Post("/my/claims/{id}/withdraw", m.h.withdrawClaim)
+	r.With(claimOwn).Get("/my/claims/{id}/receipts/{fileId}", m.h.receipt(true))
 }
