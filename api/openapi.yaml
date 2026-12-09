@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.69.0
+  version: 0.70.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1986,6 +1986,19 @@ paths:
                 slabs: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/TaxSlab" } }
       responses:
         "200": { description: Table, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TaxTable" } } } } } }
+  /api/v1/payroll/attendance-rules:
+    get:
+      tags: [payroll]
+      summary: The school's attendance-into-pay rules (late marks, early leaving, overtime; D106)
+      responses:
+        "200": { description: Rules, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollAttendanceRules" } } } } } }
+    put:
+      tags: [payroll]
+      summary: Save the rules (payroll.setup.manage); runs computed afterwards use them
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PayrollAttendanceRules" } } } }
+      responses:
+        "200": { description: Rules, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollAttendanceRules" } } } } } }
+        "422": { description: "Invalid rule, or overtime_component_id not an active earning component" }
   /api/v1/payroll/employees/{id}/tax-certificate:
     get:
       tags: [payroll]
@@ -3452,6 +3465,8 @@ paths:
                       employee_id: { type: string, format: uuid }
                       status: { type: string, enum: [present, absent, late, half_day, leave] }
                       remarks: { type: string, maxLength: 200 }
+                      early_leave: { type: boolean, description: "Left before the end of the day (D106); not with absent or leave" }
+                      overtime_minutes: { type: integer, minimum: 0, maximum: 960, description: "Overtime worked (D106); not with absent or leave" }
       responses:
         "200": { description: The saved day, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/StaffDay" } } } } } }
   /api/v1/timetable/lookups:
@@ -8496,6 +8511,8 @@ components:
               designation_name: { type: string }
               status: { type: string, nullable: true }
               remarks: { type: string, nullable: true }
+              early_leave: { type: boolean }
+              overtime_minutes: { type: integer }
     File:
       type: object
       properties:
@@ -9184,6 +9201,20 @@ components:
         to_minor: { type: integer, format: int64, nullable: true }
         fixed_minor: { type: integer, format: int64, minimum: 0 }
         rate_bp: { type: integer, minimum: 0, maximum: 10000 }
+    PayrollAttendanceRules:
+      type: object
+      required: [late_count, late_halves, early_count, early_halves, overtime_basis, overtime_multiplier_bp, work_minutes]
+      properties:
+        late_count: { type: integer, minimum: 0, maximum: 31, description: "Every N late marks dock late_halves half days; 0 = off" }
+        late_halves: { type: integer, enum: [1, 2] }
+        early_count: { type: integer, minimum: 0, maximum: 31, description: "Every N early leavings dock early_halves half days; 0 = off" }
+        early_halves: { type: integer, enum: [1, 2] }
+        overtime_basis: { type: string, enum: [off, gross, component, hourly], description: "gross/component: monthly amount ÷ days in month ÷ working hours" }
+        overtime_component_id: { type: string, format: uuid, nullable: true, description: Required for component }
+        overtime_hourly_minor: { type: integer, format: int64, nullable: true, description: Required for hourly }
+        overtime_multiplier_bp: { type: integer, minimum: 10000, maximum: 40000, description: "15000 = 1.5 ×" }
+        work_minutes: { type: integer, minimum: 60, maximum: 960, description: A working day }
+        overtime_taxable: { type: boolean }
     TaxTable:
       type: object
       properties:

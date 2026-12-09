@@ -1288,6 +1288,9 @@ type Querier interface {
 	PaRunSlipLines(ctx context.Context, arg PaRunSlipLinesParams) ([]PaRunSlipLinesRow, error)
 	PaSetOverride(ctx context.Context, arg PaSetOverrideParams) error
 	PaUpdate(ctx context.Context, arg PaUpdateParams) error
+	ParComponent(ctx context.Context, arg ParComponentParams) (ParComponentRow, error)
+	ParGet(ctx context.Context, tenantID uuid.UUID) (PayrollAttendanceRule, error)
+	ParUpsert(ctx context.Context, arg ParUpsertParams) error
 	PayCloseSalary(ctx context.Context, arg PayCloseSalaryParams) error
 	PayComponentInUse(ctx context.Context, arg PayComponentInUseParams) (bool, error)
 	PayCountComponents(ctx context.Context, tenantID uuid.UUID) (int64, error)
@@ -1368,6 +1371,7 @@ type Querier interface {
 	PoVendor(ctx context.Context, arg PoVendorParams) (PoVendorRow, error)
 	// Purchase orders and goods receipts (M19, 4.12b, D073).
 	PoVendors(ctx context.Context, arg PoVendorsParams) ([]PoVendorsRow, error)
+	// Staff marks that affect pay: absences, half days, lates, early leaving and overtime (D050, D106).
 	PrAbsences(ctx context.Context, arg PrAbsencesParams) ([]PrAbsencesRow, error)
 	// Payroll runs and payslips (3.4, D050).
 	PrAccount(ctx context.Context, arg PrAccountParams) (EmployeePayAccount, error)

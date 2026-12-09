@@ -89,9 +89,10 @@ WHERE lr.tenant_id = @tenant_id AND lr.branch_id = @branch_id AND lr.status = 'a
   AND lr.employee_id IS NOT NULL AND lr.from_date <= @period_end::date AND lr.to_date >= @period_start::date;
 
 -- name: PrAbsences :many
-SELECT employee_id, date, status FROM staff_attendance
+-- Staff marks that affect pay: absences, half days, lates, early leaving and overtime (D050, D106).
+SELECT employee_id, date, status, early_leave, overtime_minutes FROM staff_attendance
 WHERE tenant_id = @tenant_id AND branch_id = @branch_id AND date BETWEEN @period_start::date AND @period_end::date
-  AND status IN ('absent','half_day');
+  AND (status IN ('absent','half_day','late') OR early_leave OR overtime_minutes > 0);
 
 -- name: PrInsertPayslip :exec
 INSERT INTO payslips (id, tenant_id, payroll_run_id, employee_id, employee_name, employee_code, designation_name,

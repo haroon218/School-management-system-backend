@@ -117,9 +117,11 @@ func (r editRules) block() string {
 
 // mark is one row to write.
 type mark struct {
-	id      uuid.UUID // person (student or employee)
-	status  string
-	remarks string
+	id       uuid.UUID // person (student or employee)
+	status   string
+	remarks  string
+	early    bool // staff only (D106)
+	overtime int
 }
 
 // fill gives everyone on the roster a status: the explicit one, else def. Unknown or repeated ids are

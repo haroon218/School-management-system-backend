@@ -14,9 +14,9 @@ import (
 )
 
 const prAbsences = `-- name: PrAbsences :many
-SELECT employee_id, date, status FROM staff_attendance
+SELECT employee_id, date, status, early_leave, overtime_minutes FROM staff_attendance
 WHERE tenant_id = $1 AND branch_id = $2 AND date BETWEEN $3::date AND $4::date
-  AND status IN ('absent','half_day')
+  AND (status IN ('absent','half_day','late') OR early_leave OR overtime_minutes > 0)
 `
 
 type PrAbsencesParams struct {
@@ -27,11 +27,14 @@ type PrAbsencesParams struct {
 }
 
 type PrAbsencesRow struct {
-	EmployeeID uuid.UUID   `json:"employee_id"`
-	Date       pgtype.Date `json:"date"`
-	Status     string      `json:"status"`
+	EmployeeID      uuid.UUID   `json:"employee_id"`
+	Date            pgtype.Date `json:"date"`
+	Status          string      `json:"status"`
+	EarlyLeave      bool        `json:"early_leave"`
+	OvertimeMinutes int32       `json:"overtime_minutes"`
 }
 
+// Staff marks that affect pay: absences, half days, lates, early leaving and overtime (D050, D106).
 func (q *Queries) PrAbsences(ctx context.Context, arg PrAbsencesParams) ([]PrAbsencesRow, error) {
 	rows, err := q.db.Query(ctx, prAbsences,
 		arg.TenantID,
@@ -46,7 +49,13 @@ func (q *Queries) PrAbsences(ctx context.Context, arg PrAbsencesParams) ([]PrAbs
 	items := []PrAbsencesRow{}
 	for rows.Next() {
 		var i PrAbsencesRow
-		if err := rows.Scan(&i.EmployeeID, &i.Date, &i.Status); err != nil {
+		if err := rows.Scan(
+			&i.EmployeeID,
+			&i.Date,
+			&i.Status,
+			&i.EarlyLeave,
+			&i.OvertimeMinutes,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -70,12 +70,12 @@ func ValidateSlabs(slabs []Slab) (int, string) {
 }
 
 // TaxableMinor is the taxable share of a slip's pay: taxable earnings, less unpaid-leave and absence deductions in
-// proportion to taxable ÷ gross earnings, plus taxable one-time earnings in full (D105; leave docks regular pay only).
+// proportion to taxable ÷ gross earnings, plus taxable one-time earnings and overtime in full (D105, D106; leave docks regular pay only).
 func TaxableMinor(sl Slip) int64 {
 	var taxable, docked, oneTime, gross int64
 	for _, l := range sl.Lines {
 		switch {
-		case l.Kind != "deduction" && IsOneTime(l):
+		case l.Kind != "deduction" && (IsOneTime(l) || l.Code == CodeOvertime):
 			if l.Taxable {
 				oneTime += l.AmountMinor
 			}
@@ -84,7 +84,7 @@ func TaxableMinor(sl Slip) int64 {
 			if l.Taxable {
 				taxable += l.AmountMinor
 			}
-		case l.Code == CodeUnpaidLeave || l.Code == CodeAbsence:
+		case l.Code == CodeUnpaidLeave || l.Code == CodeAbsence || l.Code == CodeLate || l.Code == CodeEarly:
 			docked += l.AmountMinor
 		}
 	}

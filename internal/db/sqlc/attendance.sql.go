@@ -255,7 +255,8 @@ const attMarkStaffLeave = `-- name: AttMarkStaffLeave :exec
 INSERT INTO staff_attendance (id, tenant_id, branch_id, employee_id, date, status, remarks, marked_by)
 SELECT u.id, $1::uuid, $2::uuid, $3::uuid, u.date, 'leave', NULLIF($4::text, ''), $5::uuid
 FROM (SELECT unnest($6::uuid[]) AS id, unnest($7::date[]) AS date) u
-ON CONFLICT (employee_id, date) DO UPDATE SET status = 'leave', remarks = EXCLUDED.remarks, marked_by = EXCLUDED.marked_by
+ON CONFLICT (employee_id, date) DO UPDATE SET status = 'leave', remarks = EXCLUDED.remarks, marked_by = EXCLUDED.marked_by,
+    early_leave = false, overtime_minutes = 0
 `
 
 type AttMarkStaffLeaveParams struct {
@@ -610,7 +611,8 @@ func (q *Queries) AttSetting(ctx context.Context, arg AttSettingParams) ([]byte,
 
 const attStaffDay = `-- name: AttStaffDay :many
 SELECT e.id, e.employee_code, e.full_name, COALESCE(d.name, '')::text AS designation_name,
-       sa.status, sa.remarks
+       sa.status, sa.remarks, COALESCE(sa.early_leave, false)::bool AS early_leave,
+       COALESCE(sa.overtime_minutes, 0)::int AS overtime_minutes
 FROM employees e
 LEFT JOIN designations d ON d.id = e.designation_id
 LEFT JOIN staff_attendance sa ON sa.employee_id = e.id AND sa.date = $1
@@ -633,6 +635,8 @@ type AttStaffDayRow struct {
 	DesignationName string    `json:"designation_name"`
 	Status          *string   `json:"status"`
 	Remarks         *string   `json:"remarks"`
+	EarlyLeave      bool      `json:"early_leave"`
+	OvertimeMinutes int32     `json:"overtime_minutes"`
 }
 
 // Staff of a branch on a date (employed that day) with their mark, if any.
@@ -652,6 +656,8 @@ func (q *Queries) AttStaffDay(ctx context.Context, arg AttStaffDayParams) ([]Att
 			&i.DesignationName,
 			&i.Status,
 			&i.Remarks,
+			&i.EarlyLeave,
+			&i.OvertimeMinutes,
 		); err != nil {
 			return nil, err
 		}
@@ -926,24 +932,31 @@ func (q *Queries) AttUpsertRecords(ctx context.Context, arg AttUpsertRecordsPara
 }
 
 const attUpsertStaff = `-- name: AttUpsertStaff :exec
-INSERT INTO staff_attendance (id, tenant_id, branch_id, employee_id, date, status, remarks, marked_by)
-SELECT u.id, $1::uuid, $2::uuid, u.employee_id, $3::date, u.status, NULLIF(u.remarks, ''), $4::uuid
+INSERT INTO staff_attendance (id, tenant_id, branch_id, employee_id, date, status, remarks, marked_by, early_leave, overtime_minutes)
+SELECT u.id, $1::uuid, $2::uuid, u.employee_id, $3::date, u.status, NULLIF(u.remarks, ''), $4::uuid,
+       u.early_leave, u.overtime_minutes
 FROM (SELECT unnest($5::uuid[]) AS id, unnest($6::uuid[]) AS employee_id,
-             unnest($7::text[]) AS status, unnest($8::text[]) AS remarks) u
-ON CONFLICT (employee_id, date) DO UPDATE SET status = EXCLUDED.status, remarks = EXCLUDED.remarks, marked_by = EXCLUDED.marked_by
+             unnest($7::text[]) AS status, unnest($8::text[]) AS remarks,
+             unnest($9::bool[]) AS early_leave, unnest($10::int[]) AS overtime_minutes) u
+ON CONFLICT (employee_id, date) DO UPDATE SET status = EXCLUDED.status, remarks = EXCLUDED.remarks, marked_by = EXCLUDED.marked_by,
+    early_leave = EXCLUDED.early_leave, overtime_minutes = EXCLUDED.overtime_minutes
 WHERE staff_attendance.status IS DISTINCT FROM EXCLUDED.status
    OR staff_attendance.remarks IS DISTINCT FROM EXCLUDED.remarks
+   OR staff_attendance.early_leave IS DISTINCT FROM EXCLUDED.early_leave
+   OR staff_attendance.overtime_minutes IS DISTINCT FROM EXCLUDED.overtime_minutes
 `
 
 type AttUpsertStaffParams struct {
-	TenantID    uuid.UUID   `json:"tenant_id"`
-	BranchID    uuid.UUID   `json:"branch_id"`
-	Date        pgtype.Date `json:"date"`
-	MarkedBy    uuid.UUID   `json:"marked_by"`
-	Ids         []uuid.UUID `json:"ids"`
-	EmployeeIds []uuid.UUID `json:"employee_ids"`
-	Statuses    []string    `json:"statuses"`
-	Remarks     []string    `json:"remarks"`
+	TenantID        uuid.UUID   `json:"tenant_id"`
+	BranchID        uuid.UUID   `json:"branch_id"`
+	Date            pgtype.Date `json:"date"`
+	MarkedBy        uuid.UUID   `json:"marked_by"`
+	Ids             []uuid.UUID `json:"ids"`
+	EmployeeIds     []uuid.UUID `json:"employee_ids"`
+	Statuses        []string    `json:"statuses"`
+	Remarks         []string    `json:"remarks"`
+	EarlyLeaves     []bool      `json:"early_leaves"`
+	OvertimeMinutes []int32     `json:"overtime_minutes"`
 }
 
 func (q *Queries) AttUpsertStaff(ctx context.Context, arg AttUpsertStaffParams) error {
@@ -956,6 +969,8 @@ func (q *Queries) AttUpsertStaff(ctx context.Context, arg AttUpsertStaffParams) 
 		arg.EmployeeIds,
 		arg.Statuses,
 		arg.Remarks,
+		arg.EarlyLeaves,
+		arg.OvertimeMinutes,
 	)
 	return err
 }

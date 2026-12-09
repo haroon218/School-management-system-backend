@@ -322,8 +322,19 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 		leaves[l.EmployeeID] = append(leaves[l.EmployeeID], LeaveSpan{From: l.FromDate.Time, To: l.ToDate.Time, Half: l.HalfDay})
 	}
 	abs := map[uuid.UUID][]Absence{}
+	marks := map[uuid.UUID][]Mark{}
 	for _, a := range absences {
-		abs[a.EmployeeID] = append(abs[a.EmployeeID], Absence{Date: a.Date.Time, Half: a.Status == "half_day"})
+		if a.Status == "absent" || a.Status == "half_day" {
+			abs[a.EmployeeID] = append(abs[a.EmployeeID], Absence{Date: a.Date.Time, Half: a.Status == "half_day"})
+		}
+		if a.Status != "absent" && a.Status != "leave" && (a.Status == "late" || a.EarlyLeave || a.OvertimeMinutes > 0) {
+			marks[a.EmployeeID] = append(marks[a.EmployeeID], Mark{Date: a.Date.Time, Late: a.Status == "late",
+				Early: a.EarlyLeave, OvertimeMinutes: int(a.OvertimeMinutes)})
+		}
+	}
+	rules, err := attendanceRules(ctx, q, p.TenantID)
+	if err != nil {
+		return err
 	}
 	if err := q.PrDeletePayslips(ctx, sqlc.PrDeletePayslipsParams{TenantID: p.TenantID, PayrollRunID: r.ID}); err != nil {
 		return err
@@ -356,7 +367,7 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 	var gross, ded, net int64
 	for _, e := range emps {
 		in := SlipInput{PeriodStart: start, Joining: e.JoiningDate.Time, Segments: segs[e.ID], Closed: closed,
-			UnpaidLeave: leaves[e.ID], Absences: abs[e.ID]}
+			UnpaidLeave: leaves[e.ID], Absences: abs[e.ID], Rules: &rules, Marks: marks[e.ID]}
 		if e.ExitDate.Valid {
 			t := e.ExitDate.Time
 			in.Exit = &t

@@ -70,6 +70,9 @@ func records(in []markRecordRequest, staff bool) []MarkRecord {
 		}
 		id, _ := uuid.Parse(raw)
 		out[i] = MarkRecord{ID: id, Status: r.Status}
+		if staff {
+			out[i].EarlyLeave, out[i].OvertimeMinutes = r.EarlyLeave, r.OvertimeMinutes
+		}
 		if r.Remarks != nil {
 			out[i].Remarks = *r.Remarks
 		}
@@ -203,6 +206,10 @@ func (h *handler) markStaff(w http.ResponseWriter, r *http.Request) {
 		}
 		if !slices.Contains(StaffStatuses, rec.Status) {
 			fe = append(fe, apperr.FieldError{Field: "records." + strconv.Itoa(i) + ".status", Code: "oneof", Message: "Not a staff status."})
+		}
+		if (rec.EarlyLeave || rec.OvertimeMinutes > 0) && (rec.Status == "absent" || rec.Status == "leave") {
+			fe = append(fe, apperr.FieldError{Field: "records." + strconv.Itoa(i) + ".status", Code: "not_present",
+				Message: "Early leaving and overtime need someone who came in."})
 		}
 	}
 	if fe != nil {

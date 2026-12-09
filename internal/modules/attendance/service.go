@@ -345,15 +345,17 @@ type MarkInput struct {
 
 // MarkRecord is one explicit mark.
 type MarkRecord struct {
-	ID      uuid.UUID
-	Status  string
-	Remarks string
+	ID              uuid.UUID
+	Status          string
+	Remarks         string
+	EarlyLeave      bool // staff only (D106)
+	OvertimeMinutes int
 }
 
 func toMarks(in []MarkRecord) []mark {
 	out := make([]mark, len(in))
 	for i, r := range in {
-		out[i] = mark{id: r.ID, status: r.Status, remarks: r.Remarks}
+		out[i] = mark{id: r.ID, status: r.Status, remarks: r.Remarks, early: r.EarlyLeave, overtime: r.OvertimeMinutes}
 	}
 	return out
 }
@@ -770,6 +772,8 @@ type StaffRow struct {
 	DesignationName string    `json:"designation_name"`
 	Status          *string   `json:"status"`
 	Remarks         *string   `json:"remarks"`
+	EarlyLeave      bool      `json:"early_leave"`
+	OvertimeMinutes int       `json:"overtime_minutes"`
 }
 
 // StaffDay is a branch's staff attendance for one date.
@@ -803,7 +807,8 @@ func (s *Service) staffView(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p *
 	}
 	for _, r := range rows {
 		out.Employees = append(out.Employees, StaffRow{EmployeeID: r.ID, EmployeeCode: r.EmployeeCode, FullName: r.FullName,
-			DesignationName: r.DesignationName, Status: r.Status, Remarks: r.Remarks})
+			DesignationName: r.DesignationName, Status: r.Status, Remarks: r.Remarks, EarlyLeave: r.EarlyLeave,
+			OvertimeMinutes: int(r.OvertimeMinutes)})
 		if r.Status != nil {
 			out.Marked = true
 			out.Counts.add(*r.Status, 1)
@@ -863,6 +868,8 @@ func (s *Service) MarkStaff(ctx context.Context, p *auth.Principal, branchID uui
 			arg.EmployeeIds = append(arg.EmployeeIds, mk.id)
 			arg.Statuses = append(arg.Statuses, mk.status)
 			arg.Remarks = append(arg.Remarks, mk.remarks)
+			arg.EarlyLeaves = append(arg.EarlyLeaves, mk.early)
+			arg.OvertimeMinutes = append(arg.OvertimeMinutes, int32(mk.overtime)) //nolint:gosec // validated ≤ 960
 		}
 		if err := q.AttUpsertStaff(ctx, arg); err != nil {
 			return err

@@ -39,6 +39,8 @@ type SlipInput struct {
 	Closed      map[time.Time]bool
 	UnpaidLeave []LeaveSpan
 	Absences    []Absence
+	Rules       *AttendanceRules // nil = no late, early or overtime rules (D106)
+	Marks       []Mark
 }
 
 // Slip is a computed payslip. Day counts are in half days.
@@ -47,6 +49,11 @@ type Slip struct {
 	PayableHalves   int
 	UnpaidHalves    int
 	AbsentHalves    int
+	LateMarks       int // P2 (D106): counted marks and the half days they docked
+	EarlyLeaves     int
+	LateHalves      int
+	EarlyHalves     int
+	OvertimeMinutes int
 	Lines           []Line
 	GrossMinor      int64
 	DeductionsMinor int64
@@ -217,6 +224,11 @@ func ComputeSlip(in SlipInput) (Slip, bool) {
 	out.NetMinor = out.GrossMinor - other
 	if out.NetMinor < 0 { // structure deductions alone exceed a part month's pay
 		out.NetMinor = 0
+	}
+	if in.Rules != nil {
+		left := avail
+		out.applyAttendance(*in.Rules, in.Marks, func(t time.Time) bool { return covered[t] && !leaveDay[t] },
+			lastGross, overtimeBasis(*in.Rules, in.Segments), &left)
 	}
 	return out, true
 }

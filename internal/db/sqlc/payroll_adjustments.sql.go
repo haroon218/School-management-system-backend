@@ -426,3 +426,106 @@ func (q *Queries) PaUpdate(ctx context.Context, arg PaUpdateParams) error {
 	)
 	return err
 }
+
+const parComponent = `-- name: ParComponent :one
+SELECT id, name, kind, is_active FROM salary_components WHERE tenant_id = $1 AND id = $2
+`
+
+type ParComponentParams struct {
+	TenantID uuid.UUID `json:"tenant_id"`
+	ID       uuid.UUID `json:"id"`
+}
+
+type ParComponentRow struct {
+	ID       uuid.UUID `json:"id"`
+	Name     string    `json:"name"`
+	Kind     string    `json:"kind"`
+	IsActive bool      `json:"is_active"`
+}
+
+func (q *Queries) ParComponent(ctx context.Context, arg ParComponentParams) (ParComponentRow, error) {
+	row := q.db.QueryRow(ctx, parComponent, arg.TenantID, arg.ID)
+	var i ParComponentRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Kind,
+		&i.IsActive,
+	)
+	return i, err
+}
+
+const parGet = `-- name: ParGet :one
+SELECT id, tenant_id, late_count, late_halves, early_count, early_halves, overtime_basis, overtime_component_id, overtime_hourly_minor, overtime_multiplier_bp, work_minutes, overtime_taxable, updated_by, created_at, updated_at FROM payroll_attendance_rules WHERE tenant_id = $1
+`
+
+func (q *Queries) ParGet(ctx context.Context, tenantID uuid.UUID) (PayrollAttendanceRule, error) {
+	row := q.db.QueryRow(ctx, parGet, tenantID)
+	var i PayrollAttendanceRule
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.LateCount,
+		&i.LateHalves,
+		&i.EarlyCount,
+		&i.EarlyHalves,
+		&i.OvertimeBasis,
+		&i.OvertimeComponentID,
+		&i.OvertimeHourlyMinor,
+		&i.OvertimeMultiplierBp,
+		&i.WorkMinutes,
+		&i.OvertimeTaxable,
+		&i.UpdatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const parUpsert = `-- name: ParUpsert :exec
+INSERT INTO payroll_attendance_rules (id, tenant_id, late_count, late_halves, early_count, early_halves, overtime_basis,
+    overtime_component_id, overtime_hourly_minor, overtime_multiplier_bp, work_minutes, overtime_taxable, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+    $8, $9, $10, $11,
+    $12, $13)
+ON CONFLICT (tenant_id) DO UPDATE SET late_count = EXCLUDED.late_count, late_halves = EXCLUDED.late_halves,
+    early_count = EXCLUDED.early_count, early_halves = EXCLUDED.early_halves, overtime_basis = EXCLUDED.overtime_basis,
+    overtime_component_id = EXCLUDED.overtime_component_id, overtime_hourly_minor = EXCLUDED.overtime_hourly_minor,
+    overtime_multiplier_bp = EXCLUDED.overtime_multiplier_bp, work_minutes = EXCLUDED.work_minutes,
+    overtime_taxable = EXCLUDED.overtime_taxable, updated_by = EXCLUDED.updated_by
+`
+
+type ParUpsertParams struct {
+	ID                   uuid.UUID  `json:"id"`
+	TenantID             uuid.UUID  `json:"tenant_id"`
+	LateCount            int16      `json:"late_count"`
+	LateHalves           int16      `json:"late_halves"`
+	EarlyCount           int16      `json:"early_count"`
+	EarlyHalves          int16      `json:"early_halves"`
+	OvertimeBasis        string     `json:"overtime_basis"`
+	OvertimeComponentID  *uuid.UUID `json:"overtime_component_id"`
+	OvertimeHourlyMinor  *int64     `json:"overtime_hourly_minor"`
+	OvertimeMultiplierBp int32      `json:"overtime_multiplier_bp"`
+	WorkMinutes          int32      `json:"work_minutes"`
+	OvertimeTaxable      bool       `json:"overtime_taxable"`
+	UpdatedBy            *uuid.UUID `json:"updated_by"`
+}
+
+func (q *Queries) ParUpsert(ctx context.Context, arg ParUpsertParams) error {
+	_, err := q.db.Exec(ctx, parUpsert,
+		arg.ID,
+		arg.TenantID,
+		arg.LateCount,
+		arg.LateHalves,
+		arg.EarlyCount,
+		arg.EarlyHalves,
+		arg.OvertimeBasis,
+		arg.OvertimeComponentID,
+		arg.OvertimeHourlyMinor,
+		arg.OvertimeMultiplierBp,
+		arg.WorkMinutes,
+		arg.OvertimeTaxable,
+		arg.UpdatedBy,
+	)
+	return err
+}

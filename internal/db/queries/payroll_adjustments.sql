@@ -54,3 +54,21 @@ WHERE r.tenant_id = @tenant_id AND ps.payroll_run_id = @payroll_run_id;
 
 -- name: PaRunSlipLines :many
 SELECT employee_id, lines FROM payslips WHERE tenant_id = @tenant_id AND payroll_run_id = @payroll_run_id;
+
+-- name: ParGet :one
+SELECT * FROM payroll_attendance_rules WHERE tenant_id = @tenant_id;
+
+-- name: ParUpsert :exec
+INSERT INTO payroll_attendance_rules (id, tenant_id, late_count, late_halves, early_count, early_halves, overtime_basis,
+    overtime_component_id, overtime_hourly_minor, overtime_multiplier_bp, work_minutes, overtime_taxable, updated_by)
+VALUES (@id, @tenant_id, @late_count, @late_halves, @early_count, @early_halves, @overtime_basis,
+    sqlc.narg(overtime_component_id), sqlc.narg(overtime_hourly_minor), @overtime_multiplier_bp, @work_minutes,
+    @overtime_taxable, @updated_by)
+ON CONFLICT (tenant_id) DO UPDATE SET late_count = EXCLUDED.late_count, late_halves = EXCLUDED.late_halves,
+    early_count = EXCLUDED.early_count, early_halves = EXCLUDED.early_halves, overtime_basis = EXCLUDED.overtime_basis,
+    overtime_component_id = EXCLUDED.overtime_component_id, overtime_hourly_minor = EXCLUDED.overtime_hourly_minor,
+    overtime_multiplier_bp = EXCLUDED.overtime_multiplier_bp, work_minutes = EXCLUDED.work_minutes,
+    overtime_taxable = EXCLUDED.overtime_taxable, updated_by = EXCLUDED.updated_by;
+
+-- name: ParComponent :one
+SELECT id, name, kind, is_active FROM salary_components WHERE tenant_id = @tenant_id AND id = @id;

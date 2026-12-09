@@ -88,6 +88,8 @@ func (m *Module) Routes(r chi.Router) {
 		r.With(loanManage).Post("/loans/{id}/cancel", m.h.cancelLoan)
 		r.With(anyPay).Get("/tax-slabs", m.h.taxSlabs)
 		r.With(setup).Put("/tax-slabs", m.h.setTaxSlabs)
+		r.With(anyPay).Get("/attendance-rules", m.h.attendanceRules)
+		r.With(setup).Put("/attendance-rules", m.h.setAttendanceRules)
 		r.With(view).Get("/employees/{id}/tax-certificate", m.h.taxCertificate(false, false))
 		r.With(view).Get("/employees/{id}/tax-certificate/pdf", m.h.taxCertificate(false, true))
 	})

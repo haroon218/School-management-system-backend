@@ -120,3 +120,17 @@ func (h *handler) taxCertificate(own, asPDF bool) http.HandlerFunc {
 		reply(w, r, http.StatusOK, out, err)
 	}
 }
+
+func (h *handler) attendanceRules(w http.ResponseWriter, r *http.Request) {
+	out, err := h.svc.AttendanceRules(r.Context(), auth.MustPrincipal(r.Context()))
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) setAttendanceRules(w http.ResponseWriter, r *http.Request) {
+	var in attendanceRulesRequest
+	if !httpx.DecodeAndValidate(w, r, &in) {
+		return
+	}
+	out, err := h.svc.SetAttendanceRules(r.Context(), auth.MustPrincipal(r.Context()), in, audit.MetaFrom(r))
+	reply(w, r, http.StatusOK, out, err)
+}

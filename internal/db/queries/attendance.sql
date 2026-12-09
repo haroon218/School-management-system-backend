@@ -124,7 +124,8 @@ GROUP BY 1, 2;
 -- name: AttStaffDay :many
 -- Staff of a branch on a date (employed that day) with their mark, if any.
 SELECT e.id, e.employee_code, e.full_name, COALESCE(d.name, '')::text AS designation_name,
-       sa.status, sa.remarks
+       sa.status, sa.remarks, COALESCE(sa.early_leave, false)::bool AS early_leave,
+       COALESCE(sa.overtime_minutes, 0)::int AS overtime_minutes
 FROM employees e
 LEFT JOIN designations d ON d.id = e.designation_id
 LEFT JOIN staff_attendance sa ON sa.employee_id = e.id AND sa.date = @date
@@ -134,13 +135,18 @@ WHERE e.tenant_id = @tenant_id AND e.branch_id = @branch_id AND e.deleted_at IS 
 ORDER BY e.full_name, e.id;
 
 -- name: AttUpsertStaff :exec
-INSERT INTO staff_attendance (id, tenant_id, branch_id, employee_id, date, status, remarks, marked_by)
-SELECT u.id, @tenant_id::uuid, @branch_id::uuid, u.employee_id, @date::date, u.status, NULLIF(u.remarks, ''), @marked_by::uuid
+INSERT INTO staff_attendance (id, tenant_id, branch_id, employee_id, date, status, remarks, marked_by, early_leave, overtime_minutes)
+SELECT u.id, @tenant_id::uuid, @branch_id::uuid, u.employee_id, @date::date, u.status, NULLIF(u.remarks, ''), @marked_by::uuid,
+       u.early_leave, u.overtime_minutes
 FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@employee_ids::uuid[]) AS employee_id,
-             unnest(@statuses::text[]) AS status, unnest(@remarks::text[]) AS remarks) u
-ON CONFLICT (employee_id, date) DO UPDATE SET status = EXCLUDED.status, remarks = EXCLUDED.remarks, marked_by = EXCLUDED.marked_by
+             unnest(@statuses::text[]) AS status, unnest(@remarks::text[]) AS remarks,
+             unnest(@early_leaves::bool[]) AS early_leave, unnest(@overtime_minutes::int[]) AS overtime_minutes) u
+ON CONFLICT (employee_id, date) DO UPDATE SET status = EXCLUDED.status, remarks = EXCLUDED.remarks, marked_by = EXCLUDED.marked_by,
+    early_leave = EXCLUDED.early_leave, overtime_minutes = EXCLUDED.overtime_minutes
 WHERE staff_attendance.status IS DISTINCT FROM EXCLUDED.status
-   OR staff_attendance.remarks IS DISTINCT FROM EXCLUDED.remarks;
+   OR staff_attendance.remarks IS DISTINCT FROM EXCLUDED.remarks
+   OR staff_attendance.early_leave IS DISTINCT FROM EXCLUDED.early_leave
+   OR staff_attendance.overtime_minutes IS DISTINCT FROM EXCLUDED.overtime_minutes;
 
 -- name: AttSectionLessons :many
 -- The section's lessons on a date from the timetable in effect, with the teacher taking them (the substitute if
@@ -175,7 +181,8 @@ ORDER BY p.start_time;
 INSERT INTO staff_attendance (id, tenant_id, branch_id, employee_id, date, status, remarks, marked_by)
 SELECT u.id, @tenant_id::uuid, @branch_id::uuid, @employee_id::uuid, u.date, 'leave', NULLIF(@remarks::text, ''), @marked_by::uuid
 FROM (SELECT unnest(@ids::uuid[]) AS id, unnest(@dates::date[]) AS date) u
-ON CONFLICT (employee_id, date) DO UPDATE SET status = 'leave', remarks = EXCLUDED.remarks, marked_by = EXCLUDED.marked_by;
+ON CONFLICT (employee_id, date) DO UPDATE SET status = 'leave', remarks = EXCLUDED.remarks, marked_by = EXCLUDED.marked_by,
+    early_leave = false, overtime_minutes = 0;
 
 -- name: AttClearStaffLeave :exec
 -- A cancelled leave takes its `leave` marks back off (other marks stay).

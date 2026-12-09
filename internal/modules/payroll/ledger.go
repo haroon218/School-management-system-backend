@@ -76,7 +76,7 @@ func AccrualLines(slips []sqlc.PrPayslipsRow) ([]GLLine, error) {
 				continue
 			}
 			switch l.Code {
-			case CodeUnpaidLeave, CodeAbsence:
+			case CodeUnpaidLeave, CodeAbsence, CodeLate, CodeEarly:
 				expense -= l.AmountMinor
 			case CodeTax:
 				tax += l.AmountMinor

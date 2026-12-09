@@ -6,6 +6,9 @@ type markRecordRequest struct {
 	EmployeeID string  `json:"employee_id" validate:"omitempty,uuid"`
 	Status     string  `json:"status" validate:"required,oneof=present absent late half_day leave excused"`
 	Remarks    *string `json:"remarks" validate:"omitempty,max=200"`
+	// Staff only (D106): left before the end of the day, and overtime worked in minutes.
+	EarlyLeave      bool `json:"early_leave"`
+	OvertimeMinutes int  `json:"overtime_minutes" validate:"min=0,max=960"`
 }
 
 // markRequest saves a section register: everyone gets default_status (default present) unless listed.

@@ -2135,6 +2135,24 @@ type PayrollAdjustment struct {
 	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
+type PayrollAttendanceRule struct {
+	ID                   uuid.UUID  `json:"id"`
+	TenantID             uuid.UUID  `json:"tenant_id"`
+	LateCount            int16      `json:"late_count"`
+	LateHalves           int16      `json:"late_halves"`
+	EarlyCount           int16      `json:"early_count"`
+	EarlyHalves          int16      `json:"early_halves"`
+	OvertimeBasis        string     `json:"overtime_basis"`
+	OvertimeComponentID  *uuid.UUID `json:"overtime_component_id"`
+	OvertimeHourlyMinor  *int64     `json:"overtime_hourly_minor"`
+	OvertimeMultiplierBp int32      `json:"overtime_multiplier_bp"`
+	WorkMinutes          int32      `json:"work_minutes"`
+	OvertimeTaxable      bool       `json:"overtime_taxable"`
+	UpdatedBy            *uuid.UUID `json:"updated_by"`
+	CreatedAt            time.Time  `json:"created_at"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+}
+
 type PayrollRecoveryOverride struct {
 	ID           uuid.UUID  `json:"id"`
 	TenantID     uuid.UUID  `json:"tenant_id"`
@@ -2771,16 +2789,18 @@ type Setting struct {
 }
 
 type StaffAttendance struct {
-	ID         uuid.UUID   `json:"id"`
-	TenantID   uuid.UUID   `json:"tenant_id"`
-	BranchID   uuid.UUID   `json:"branch_id"`
-	EmployeeID uuid.UUID   `json:"employee_id"`
-	Date       pgtype.Date `json:"date"`
-	Status     string      `json:"status"`
-	Remarks    *string     `json:"remarks"`
-	MarkedBy   *uuid.UUID  `json:"marked_by"`
-	CreatedAt  time.Time   `json:"created_at"`
-	UpdatedAt  time.Time   `json:"updated_at"`
+	ID              uuid.UUID   `json:"id"`
+	TenantID        uuid.UUID   `json:"tenant_id"`
+	BranchID        uuid.UUID   `json:"branch_id"`
+	EmployeeID      uuid.UUID   `json:"employee_id"`
+	Date            pgtype.Date `json:"date"`
+	Status          string      `json:"status"`
+	Remarks         *string     `json:"remarks"`
+	MarkedBy        *uuid.UUID  `json:"marked_by"`
+	CreatedAt       time.Time   `json:"created_at"`
+	UpdatedAt       time.Time   `json:"updated_at"`
+	EarlyLeave      bool        `json:"early_leave"`
+	OvertimeMinutes int32       `json:"overtime_minutes"`
 }
 
 type StockBalance struct {
