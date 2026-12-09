@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.71.0
+  version: 0.72.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -2068,6 +2068,27 @@ paths:
       responses:
         "200": { description: Rules, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollAttendanceRules" } } } } } }
         "422": { description: "Invalid rule, or overtime_component_id not an active earning component" }
+  /api/v1/payroll/increments:
+    get:
+      tags: [payroll]
+      summary: Applied bulk increments, newest first (salary view; D108)
+      responses:
+        "200": { description: Batches, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/PayrollIncrement" } } } } } } }
+    post:
+      tags: [payroll]
+      summary: Apply a bulk increment — a new salary revision from effective_from for everyone the preview accepts (payroll.salary.manage)
+      description: A date in months already approved on the old salary is settled as ARREARS (or ARREARS_REC when lower) on the next computed run.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PayrollIncrementInput" } } } }
+      responses:
+        "201": { description: Applied, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollIncrement" } } } } } }
+        "422": { description: "Invalid rule, too_many_staff (over 2000) or nothing_to_apply" }
+  /api/v1/payroll/increments/preview:
+    post:
+      tags: [payroll]
+      summary: Who a bulk increment reaches and their new gross, without saving (payroll.salary.manage)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PayrollIncrementInput" } } } }
+      responses:
+        "200": { description: Preview, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollIncrementPreview" } } } } } }
   /api/v1/payroll/employees/{id}/tax-certificate:
     get:
       tags: [payroll]
@@ -9339,6 +9360,65 @@ components:
               base_minor: { type: integer, format: int64 }
               employee_minor: { type: integer, format: int64 }
               employer_minor: { type: integer, format: int64 }
+    PayrollIncrementInput:
+      type: object
+      required: [effective_from, mode, target]
+      properties:
+        label: { type: string, maxLength: 80, description: "Defaults to 'Increment from <date>'; also the revisions' reason" }
+        effective_from: { type: string, format: date }
+        mode: { type: string, enum: [percent, fixed] }
+        target: { type: string, enum: [basic, earnings], description: "earnings raises every fixed earning (percent only); percent-of-basic lines follow basic" }
+        rate_bp: { type: integer, minimum: -5000, maximum: 20000, nullable: true }
+        amount_minor: { type: integer, format: int64, nullable: true, description: "fixed: added to basic (negative lowers)" }
+        round_to_minor: { type: integer, format: int64, minimum: 0, description: "Round each new amount half-up to this multiple (0 = exact)" }
+        branch_id: { type: string, format: uuid, nullable: true }
+        department_ids: { type: array, items: { type: string, format: uuid } }
+        designation_ids: { type: array, items: { type: string, format: uuid } }
+        structure_ids: { type: array, items: { type: string, format: uuid }, description: "Salary structures act as pay grades" }
+        employment_types: { type: array, items: { type: string, enum: [permanent, contract, visiting, probation] } }
+        employee_ids: { type: array, items: { type: string, format: uuid }, maxItems: 2000 }
+    PayrollIncrementPreview:
+      type: object
+      properties:
+        employees: { type: integer }
+        skipped: { type: integer }
+        gross_before_minor: { type: integer, format: int64 }
+        gross_after_minor: { type: integer, format: int64 }
+        arrears_months: { type: integer, description: "Months from the effective date already approved on the old salary" }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              employee_id: { type: string, format: uuid }
+              full_name: { type: string }
+              employee_code: { type: string }
+              branch_name: { type: string }
+              department_name: { type: string }
+              designation_name: { type: string }
+              structure_name: { type: string }
+              current_from: { type: string, format: date, nullable: true }
+              gross_before_minor: { type: integer, format: int64 }
+              gross_after_minor: { type: integer, format: int64 }
+              skip: { type: string, nullable: true, description: "no_salary, not_after_latest, before_joining, after_exit, structure_inactive, no_change or a salary rule code" }
+    PayrollIncrement:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: string }
+        effective_from: { type: string, format: date }
+        mode: { type: string, enum: [percent, fixed] }
+        target: { type: string, enum: [basic, earnings] }
+        rate_bp: { type: integer, nullable: true }
+        amount_minor: { type: integer, format: int64, nullable: true }
+        round_to_minor: { type: integer, format: int64 }
+        filters: { type: object }
+        employees: { type: integer }
+        live: { type: integer, description: "Revisions of this batch still on record" }
+        gross_before_minor: { type: integer, format: int64 }
+        gross_after_minor: { type: integer, format: int64 }
+        created_by_name: { type: string }
+        created_at: { type: string, format: date-time }
     PayrollAttendanceRules:
       type: object
       required: [late_count, late_halves, early_count, early_halves, overtime_basis, overtime_multiplier_bp, work_minutes]
@@ -9498,6 +9578,10 @@ components:
             paid_on: { type: string, format: date, nullable: true }
             contributions: { type: array, items: { $ref: "#/components/schemas/PayrollContribution" }, description: "Employee shares are also SC_<code> deduction lines (D107)" }
             employer_minor: { type: integer, format: int64 }
+            arrears:
+              type: array
+              description: "Earlier months settled on this payslip (D108); negative = recovered. The total is the ARREARS or ARREARS_REC line."
+              items: { type: object, properties: { period: { type: string }, amount_minor: { type: integer, format: int64 }, taxable_minor: { type: integer, format: int64 } } }
     PayrollAdjustmentInput:
       type: object
       required: [employee_id, kind, category, amount_minor]

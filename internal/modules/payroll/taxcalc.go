@@ -75,7 +75,7 @@ func TaxableMinor(sl Slip) int64 {
 	var taxable, docked, oneTime, gross int64
 	for _, l := range sl.Lines {
 		switch {
-		case l.Kind != "deduction" && (IsOneTime(l) || l.Code == CodeOvertime):
+		case l.Kind != "deduction" && (IsOneTime(l) || l.Code == CodeOvertime || l.Code == CodeArrears):
 			if l.Taxable {
 				oneTime += l.AmountMinor
 			}

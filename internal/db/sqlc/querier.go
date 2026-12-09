@@ -216,6 +216,14 @@ type Querier interface {
 	// Approval workflows (H1, D104).
 	ApWorkflows(ctx context.Context, tenantID uuid.UUID) ([]ApprovalWorkflow, error)
 	ApWorkflowsOfType(ctx context.Context, arg ApWorkflowsOfTypeParams) ([]ApprovalWorkflow, error)
+	ArByPayslip(ctx context.Context, arg ArByPayslipParams) ([]ArByPayslipRow, error)
+	ArInsert(ctx context.Context, arg ArInsertParams) error
+	// Approved, paid and locked payslips of these staff in [from, before), any branch.
+	ArPaidSlips(ctx context.Context, arg ArPaidSlipsParams) ([]ArPaidSlipsRow, error)
+	// Every revision of these staff overlapping [period_start, period_end] (any branch), for arrears.
+	ArSalaries(ctx context.Context, arg ArSalariesParams) ([]ArSalariesRow, error)
+	// Arrears already on other runs' payslips, per employee and month.
+	ArSettled(ctx context.Context, arg ArSettledParams) ([]ArSettledRow, error)
 	ArchivePlatformAnnouncement(ctx context.Context, arg ArchivePlatformAnnouncementParams) (int64, error)
 	ArchiveStudent(ctx context.Context, arg ArchiveStudentParams) error
 	AsCategories(ctx context.Context, tenantID uuid.UUID) ([]string, error)
@@ -859,6 +867,13 @@ type Querier interface {
 	ImportClasses(ctx context.Context, arg ImportClassesParams) ([]ImportClassesRow, error)
 	ImportGuardiansByPhone(ctx context.Context, arg ImportGuardiansByPhoneParams) ([]ImportGuardiansByPhoneRow, error)
 	ImportSections(ctx context.Context, arg ImportSectionsParams) ([]ImportSectionsRow, error)
+	// P4 (D108): bulk increments and arrears.
+	// Active staff in the filters with their latest salary revision (none = has_salary false).
+	IncCandidates(ctx context.Context, arg IncCandidatesParams) ([]IncCandidatesRow, error)
+	IncInsert(ctx context.Context, arg IncInsertParams) error
+	// The latest month with an approved, paid or locked payslip for each of these staff (for the backdating note).
+	IncLatestPeriod(ctx context.Context, arg IncLatestPeriodParams) (pgtype.Date, error)
+	IncList(ctx context.Context, tenantID uuid.UUID) ([]IncListRow, error)
 	// ── Academic years & terms ──────────────────────────────────────────────
 	InsertAcademicYear(ctx context.Context, arg InsertAcademicYearParams) error
 	// Cross-cutting audit log.

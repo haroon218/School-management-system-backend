@@ -93,7 +93,7 @@ func AccrualLines(slips []sqlc.PrPayslipsRow, schemes []sqlc.PcByRunRow) ([]GLLi
 				continue
 			}
 			switch l.Code {
-			case CodeUnpaidLeave, CodeAbsence, CodeLate, CodeEarly:
+			case CodeUnpaidLeave, CodeAbsence, CodeLate, CodeEarly, CodeArrearsRecover:
 				expense -= l.AmountMinor
 			case CodeTax:
 				tax += l.AmountMinor

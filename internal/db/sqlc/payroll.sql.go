@@ -210,9 +210,9 @@ func (q *Queries) PayInsertComponent(ctx context.Context, arg PayInsertComponent
 
 const payInsertSalary = `-- name: PayInsertSalary :exec
 INSERT INTO employee_salaries (id, tenant_id, employee_id, salary_structure_id, effective_from, amounts, lines,
-    gross_minor, deductions_minor, net_minor, reason, created_by)
+    gross_minor, deductions_minor, net_minor, reason, created_by, increment_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-    $8, $9, $10, $11, $12)
+    $8, $9, $10, $11, $12, $13)
 `
 
 type PayInsertSalaryParams struct {
@@ -228,6 +228,7 @@ type PayInsertSalaryParams struct {
 	NetMinor          int64       `json:"net_minor"`
 	Reason            *string     `json:"reason"`
 	CreatedBy         *uuid.UUID  `json:"created_by"`
+	IncrementID       *uuid.UUID  `json:"increment_id"`
 }
 
 func (q *Queries) PayInsertSalary(ctx context.Context, arg PayInsertSalaryParams) error {
@@ -244,6 +245,7 @@ func (q *Queries) PayInsertSalary(ctx context.Context, arg PayInsertSalaryParams
 		arg.NetMinor,
 		arg.Reason,
 		arg.CreatedBy,
+		arg.IncrementID,
 	)
 	return err
 }
@@ -298,7 +300,7 @@ func (q *Queries) PayInsertStructureLine(ctx context.Context, arg PayInsertStruc
 }
 
 const payLatestSalary = `-- name: PayLatestSalary :one
-SELECT id, tenant_id, employee_id, salary_structure_id, effective_from, effective_to, amounts, lines, gross_minor, deductions_minor, net_minor, reason, created_by, created_at, updated_at FROM employee_salaries WHERE tenant_id = $1 AND employee_id = $2
+SELECT id, tenant_id, employee_id, salary_structure_id, effective_from, effective_to, amounts, lines, gross_minor, deductions_minor, net_minor, reason, created_by, created_at, updated_at, increment_id FROM employee_salaries WHERE tenant_id = $1 AND employee_id = $2
 ORDER BY effective_from DESC LIMIT 1 FOR UPDATE
 `
 
@@ -326,6 +328,7 @@ func (q *Queries) PayLatestSalary(ctx context.Context, arg PayLatestSalaryParams
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IncrementID,
 	)
 	return i, err
 }
@@ -445,7 +448,7 @@ func (q *Queries) PayPreviousSalary(ctx context.Context, arg PayPreviousSalaryPa
 }
 
 const paySalaryHistory = `-- name: PaySalaryHistory :many
-SELECT es.id, es.tenant_id, es.employee_id, es.salary_structure_id, es.effective_from, es.effective_to, es.amounts, es.lines, es.gross_minor, es.deductions_minor, es.net_minor, es.reason, es.created_by, es.created_at, es.updated_at, s.name AS structure_name, COALESCE(u.full_name, '')::text AS created_by_name
+SELECT es.id, es.tenant_id, es.employee_id, es.salary_structure_id, es.effective_from, es.effective_to, es.amounts, es.lines, es.gross_minor, es.deductions_minor, es.net_minor, es.reason, es.created_by, es.created_at, es.updated_at, es.increment_id, s.name AS structure_name, COALESCE(u.full_name, '')::text AS created_by_name
 FROM employee_salaries es
 JOIN salary_structures s ON s.id = es.salary_structure_id
 LEFT JOIN users u ON u.id = es.created_by
@@ -474,6 +477,7 @@ type PaySalaryHistoryRow struct {
 	CreatedBy         *uuid.UUID  `json:"created_by"`
 	CreatedAt         time.Time   `json:"created_at"`
 	UpdatedAt         time.Time   `json:"updated_at"`
+	IncrementID       *uuid.UUID  `json:"increment_id"`
 	StructureName     string      `json:"structure_name"`
 	CreatedByName     string      `json:"created_by_name"`
 }
@@ -503,6 +507,7 @@ func (q *Queries) PaySalaryHistory(ctx context.Context, arg PaySalaryHistoryPara
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.IncrementID,
 			&i.StructureName,
 			&i.CreatedByName,
 		); err != nil {
@@ -525,7 +530,7 @@ SELECT e.id AS employee_id, e.full_name::text AS full_name, e.employee_code, e.b
 FROM employees e
 LEFT JOIN designations d ON d.id = e.designation_id
 LEFT JOIN LATERAL (
-    SELECT x.id, x.tenant_id, x.employee_id, x.salary_structure_id, x.effective_from, x.effective_to, x.amounts, x.lines, x.gross_minor, x.deductions_minor, x.net_minor, x.reason, x.created_by, x.created_at, x.updated_at FROM employee_salaries x
+    SELECT x.id, x.tenant_id, x.employee_id, x.salary_structure_id, x.effective_from, x.effective_to, x.amounts, x.lines, x.gross_minor, x.deductions_minor, x.net_minor, x.reason, x.created_by, x.created_at, x.updated_at, x.increment_id FROM employee_salaries x
     WHERE x.tenant_id = e.tenant_id AND x.employee_id = e.id AND x.effective_from <= $1::date
       AND (x.effective_to IS NULL OR x.effective_to >= $1::date)
     ORDER BY x.effective_from DESC LIMIT 1) es ON true

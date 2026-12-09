@@ -1012,6 +1012,7 @@ type EmployeeSalary struct {
 	CreatedBy         *uuid.UUID  `json:"created_by"`
 	CreatedAt         time.Time   `json:"created_at"`
 	UpdatedAt         time.Time   `json:"updated_at"`
+	IncrementID       *uuid.UUID  `json:"increment_id"`
 }
 
 type EnquiryFollowup struct {
@@ -2135,6 +2136,19 @@ type PayrollAdjustment struct {
 	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
+type PayrollArrear struct {
+	ID           uuid.UUID   `json:"id"`
+	TenantID     uuid.UUID   `json:"tenant_id"`
+	PayrollRunID uuid.UUID   `json:"payroll_run_id"`
+	PayslipID    uuid.UUID   `json:"payslip_id"`
+	EmployeeID   uuid.UUID   `json:"employee_id"`
+	Period       pgtype.Date `json:"period"`
+	AmountMinor  int64       `json:"amount_minor"`
+	TaxableMinor int64       `json:"taxable_minor"`
+	CreatedAt    time.Time   `json:"created_at"`
+	UpdatedAt    time.Time   `json:"updated_at"`
+}
+
 type PayrollAttendanceRule struct {
 	ID                   uuid.UUID  `json:"id"`
 	TenantID             uuid.UUID  `json:"tenant_id"`
@@ -2151,6 +2165,25 @@ type PayrollAttendanceRule struct {
 	UpdatedBy            *uuid.UUID `json:"updated_by"`
 	CreatedAt            time.Time  `json:"created_at"`
 	UpdatedAt            time.Time  `json:"updated_at"`
+}
+
+type PayrollIncrement struct {
+	ID               uuid.UUID   `json:"id"`
+	TenantID         uuid.UUID   `json:"tenant_id"`
+	Label            string      `json:"label"`
+	EffectiveFrom    pgtype.Date `json:"effective_from"`
+	Mode             string      `json:"mode"`
+	Target           string      `json:"target"`
+	RateBp           *int32      `json:"rate_bp"`
+	AmountMinor      *int64      `json:"amount_minor"`
+	RoundToMinor     int64       `json:"round_to_minor"`
+	Filters          []byte      `json:"filters"`
+	Employees        int32       `json:"employees"`
+	GrossBeforeMinor int64       `json:"gross_before_minor"`
+	GrossAfterMinor  int64       `json:"gross_after_minor"`
+	CreatedBy        *uuid.UUID  `json:"created_by"`
+	CreatedAt        time.Time   `json:"created_at"`
+	UpdatedAt        time.Time   `json:"updated_at"`
 }
 
 type PayrollRecoveryOverride struct {

@@ -126,6 +126,15 @@ type Payslip struct {
 	// Scheme contributions (D107): the employee shares are among the deductions; the school's are extra cost.
 	Contributions []Contribution `json:"contributions"`
 	EmployerMinor int64          `json:"employer_minor"`
+	// Arrears are the earlier months settled on this payslip (P4, D108); negative = recovered.
+	Arrears []ArrearMonth `json:"arrears"`
+}
+
+// ArrearMonth is one earlier month settled on a payslip.
+type ArrearMonth struct {
+	Period       string `json:"period"`
+	AmountMinor  int64  `json:"amount_minor"`
+	TaxableMinor int64  `json:"taxable_minor"`
 }
 
 // Days is a day count in half-day steps, carried as half days and written as a JSON number (1.5).
@@ -375,6 +384,10 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 	for _, sc := range schemes {
 		deductible[sc.ID] = sc.TaxDeductible && sc.EmployeeCalc != "none"
 	}
+	arrears, err := runArrears(ctx, q, p.TenantID, r.ID, start, emps)
+	if err != nil {
+		return err
+	}
 	skipped := []Skipped{}
 	var n int32
 	var gross, ded, net, employer int64
@@ -391,11 +404,23 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 			continue
 		}
 		slip.Earn(oneTime[e.ID]) // before tax, so taxable one-time earnings are taxed (D105)
+		// Arrears for earlier months paid on an older salary (D108): owed → an earning taxed in full; overpaid →
+		// recovered after tax and scheme shares, as far as pay allows.
+		months := arrears[e.ID]
+		arTotal, arTaxable, arFrom, arTo := SumArrears(months)
+		var arTaxAdj int64
+		if arTotal > 0 {
+			slip.AddArrears(arTotal, ArrearsLabel("Arrears", arFrom, arTo), arTaxable > 0)
+			arTaxAdj = arTaxable
+			if arTaxable > 0 {
+				arTaxAdj -= arTotal
+			}
+		}
 		// Scheme shares (D107): worked out on earned pay; deductible employee shares lower taxable pay; the employee
 		// shares come off after tax, ahead of one-time deductions and loans.
 		empID := e.ID
 		contribs := slipSchemes(slip, schemes, func(sc Scheme) bool { return member(sc.ID, empID) }, basic)
-		taxable := TaxableMinor(slip)
+		taxable := max(0, TaxableMinor(slip)+arTaxAdj)
 		for _, c := range contribs {
 			if deductible[c.SchemeID] {
 				taxable = max(0, taxable-c.EmployeeMinor)
@@ -408,6 +433,19 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 		for i := range contribs {
 			contribs[i].EmployeeMinor = slip.Deduct(codeSchemePrefix+contribs[i].Code, contribs[i].Name, contribs[i].EmployeeMinor)
 			slipEmployer += contribs[i].EmployerMinor
+		}
+		settle := months
+		if arTotal < 0 {
+			got := slip.Deduct(CodeArrearsRecover, ArrearsLabel("Overpaid earlier", arFrom, arTo), -arTotal)
+			var pos int64
+			settle = nil
+			for _, m := range months {
+				if m.AmountMinor > 0 {
+					settle = append(settle, m)
+					pos += m.AmountMinor
+				}
+			}
+			settle = append(settle, RecoverySplit(months, got+pos)...)
 		}
 		slip.DeductOneTime(oneTime[e.ID])
 		type rec struct {
@@ -454,6 +492,16 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 			}
 		}
 		employer += slipEmployer
+		for _, m := range settle {
+			if m.AmountMinor == 0 {
+				continue
+			}
+			if err := q.ArInsert(ctx, sqlc.ArInsertParams{ID: uuid.Must(uuid.NewV7()), TenantID: p.TenantID,
+				PayrollRunID: r.ID, PayslipID: slipID, EmployeeID: e.ID, Period: pgDate(m.Period),
+				AmountMinor: m.AmountMinor, TaxableMinor: m.TaxableMinor}); err != nil {
+				return err
+			}
+		}
 		for _, x := range recs {
 			if err := q.PlInsertRecovery(ctx, sqlc.PlInsertRecoveryParams{ID: uuid.Must(uuid.NewV7()), TenantID: p.TenantID,
 				LoanID: x.loan, PayslipID: slipID, Period: ps, AmountMinor: x.amt}); err != nil {
@@ -667,6 +715,14 @@ func (s *Service) payslip(ctx context.Context, q *sqlc.Queries, p *auth.Principa
 	out.EmployerMinor = sl.EmployerMinor
 	if out.Contributions, err = slipContributions(ctx, q, p.TenantID, sl.ID); err != nil {
 		return out, r, err
+	}
+	ars, err := q.ArByPayslip(ctx, sqlc.ArByPayslipParams{TenantID: p.TenantID, PayslipID: sl.ID})
+	if err != nil {
+		return out, r, err
+	}
+	out.Arrears = make([]ArrearMonth, len(ars))
+	for i, a := range ars {
+		out.Arrears[i] = ArrearMonth{Period: periodKey(a.Period.Time), AmountMinor: a.AmountMinor, TaxableMinor: a.TaxableMinor}
 	}
 	return out, r, nil
 }

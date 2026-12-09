@@ -88,7 +88,7 @@ func SchemeBases(sl Slip, basic map[uuid.UUID]bool) (basicMinor, grossMinor int6
 	var docked int64
 	for _, l := range sl.Lines {
 		switch {
-		case l.Kind != "deduction" && !IsOneTime(l) && l.Code != CodeOvertime:
+		case l.Kind != "deduction" && !IsOneTime(l) && l.Code != CodeOvertime && l.Code != CodeArrears:
 			grossMinor += l.AmountMinor
 			if basic[l.ComponentID] {
 				basicMinor += l.AmountMinor

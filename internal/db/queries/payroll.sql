@@ -72,9 +72,9 @@ UPDATE employee_salaries SET effective_to = sqlc.narg(effective_to)::date WHERE 
 
 -- name: PayInsertSalary :exec
 INSERT INTO employee_salaries (id, tenant_id, employee_id, salary_structure_id, effective_from, amounts, lines,
-    gross_minor, deductions_minor, net_minor, reason, created_by)
+    gross_minor, deductions_minor, net_minor, reason, created_by, increment_id)
 VALUES (@id, @tenant_id, @employee_id, @salary_structure_id, @effective_from, @amounts, @lines,
-    @gross_minor, @deductions_minor, @net_minor, @reason, @created_by);
+    @gross_minor, @deductions_minor, @net_minor, @reason, @created_by, sqlc.narg(increment_id));
 
 -- name: PayDeleteSalary :exec
 DELETE FROM employee_salaries WHERE tenant_id = @tenant_id AND id = @id;
