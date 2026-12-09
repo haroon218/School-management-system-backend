@@ -14,7 +14,7 @@ first: exams, payroll, HR).
 
 ## Resume here (read first after "continue")
 
-- **Current item:** P3 Statutory and voluntary schemes. **Step:** backend (P2: D106, migration 00077).
+- **Current item:** P4 Increments and arrears. **Step:** backend (P3: D107, migration 00078).
 - Steps for every item: backend (migration → queries → service → routes → unit/integration tests → OpenAPI) →
   frontend (models → api + demo → screens → specs) → local E2E (`scratchpad/e2e`) → DECISIONS entry → status here →
   PROGRESS in both repos → commit + push both → check Render deploy and the live page.
@@ -48,7 +48,7 @@ first: exams, payroll, HR).
 | H1 | **Approval workflows** (Phase 6.8): multi-step chains by request type with conditions (amount, department, branch, days), approver = role, reporting manager or named person, delegation while on leave, escalation after N days; used by leave, claims, payroll runs, concessions, purchase orders, expenses | ✅ D104 |
 | P1 | **One-time earnings and deductions** per run (bonus, arrears, fines, allowances, advance recovery override), entered or imported by CSV, on the payslip | ✅ D105 |
 | P2 | **Attendance rules into pay**: late marks (e.g. 3 lates = ½ day), unapproved absence = loss of pay, half days, early leaving; overtime hours × rate (by component or hourly rate × multiplier) | ✅ D106 |
-| P3 | **Statutory and voluntary schemes**: provident fund, EOBI, social security, pension, health insurance — employee and employer share (% of a base or fixed), caps and ceilings; employer cost in the accrual; contribution reports; gratuity accrual | |
+| P3 | **Statutory and voluntary schemes**: provident fund, EOBI, social security, pension, health insurance — employee and employer share (% of a base or fixed), caps and ceilings; employer cost in the accrual; contribution reports; gratuity accrual | ✅ D107 |
 | P4 | **Increments and arrears**: bulk increment (% or fixed, by department/designation/grade) with an effective date; backdated revisions create arrears in the next run automatically | |
 | P5 | **Holds and payment modes**: hold/release an employee in a run, pay by bank, cash or cheque per employee, partial pay | |
 | P6 | **Payslips out**: email payslips when a run is locked; payslip shows YTD, leave balance and attendance (school chooses) | |

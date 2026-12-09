@@ -80,7 +80,7 @@ func TestAccrualOneTimeDeductionLowersExpense(t *testing.T) {
 	b, _ := json.Marshal([]Line{{Kind: "earning", AmountMinor: 100_000},
 		{Kind: "earning", Code: "OT_E_BONUS", AmountMinor: 10_000, RefID: &id},
 		{Kind: "deduction", Code: "OT_D_FINE", AmountMinor: 2_000, RefID: &id}})
-	lines, err := AccrualLines([]sqlc.PrPayslipsRow{{Lines: b, NetMinor: 108_000}})
+	lines, err := AccrualLines([]sqlc.PrPayslipsRow{{Lines: b, NetMinor: 108_000}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

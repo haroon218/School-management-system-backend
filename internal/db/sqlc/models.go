@@ -2188,6 +2188,40 @@ type PayrollRun struct {
 	LockedAt        *time.Time  `json:"locked_at"`
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
+	EmployerMinor   int64       `json:"employer_minor"`
+}
+
+type PayrollScheme struct {
+	ID                    uuid.UUID `json:"id"`
+	TenantID              uuid.UUID `json:"tenant_id"`
+	Name                  string    `json:"name"`
+	Code                  string    `json:"code"`
+	Category              string    `json:"category"`
+	Base                  string    `json:"base"`
+	EmployeeCalc          string    `json:"employee_calc"`
+	EmployeeRateBp        *int32    `json:"employee_rate_bp"`
+	EmployeeFixedMinor    *int64    `json:"employee_fixed_minor"`
+	EmployerCalc          string    `json:"employer_calc"`
+	EmployerRateBp        *int32    `json:"employer_rate_bp"`
+	EmployerFixedMinor    *int64    `json:"employer_fixed_minor"`
+	BaseCeilingMinor      *int64    `json:"base_ceiling_minor"`
+	EmployeeCapMinor      *int64    `json:"employee_cap_minor"`
+	EmployerCapMinor      *int64    `json:"employer_cap_minor"`
+	EmployeeTaxDeductible bool      `json:"employee_tax_deductible"`
+	Membership            string    `json:"membership"`
+	IsActive              bool      `json:"is_active"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
+}
+
+type PayrollSchemeMember struct {
+	ID           uuid.UUID `json:"id"`
+	TenantID     uuid.UUID `json:"tenant_id"`
+	SchemeID     uuid.UUID `json:"scheme_id"`
+	EmployeeID   uuid.UUID `json:"employee_id"`
+	MemberNumber *string   `json:"member_number"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type Payslip struct {
@@ -2214,6 +2248,21 @@ type Payslip struct {
 	CreatedAt       time.Time      `json:"created_at"`
 	UpdatedAt       time.Time      `json:"updated_at"`
 	TaxableMinor    int64          `json:"taxable_minor"`
+	EmployerMinor   int64          `json:"employer_minor"`
+}
+
+type PayslipContribution struct {
+	ID            uuid.UUID `json:"id"`
+	TenantID      uuid.UUID `json:"tenant_id"`
+	PayslipID     uuid.UUID `json:"payslip_id"`
+	PayrollRunID  uuid.UUID `json:"payroll_run_id"`
+	SchemeID      uuid.UUID `json:"scheme_id"`
+	EmployeeID    uuid.UUID `json:"employee_id"`
+	BaseMinor     int64     `json:"base_minor"`
+	EmployeeMinor int64     `json:"employee_minor"`
+	EmployerMinor int64     `json:"employer_minor"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 }
 
 type Period struct {

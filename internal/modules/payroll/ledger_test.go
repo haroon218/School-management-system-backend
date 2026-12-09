@@ -18,7 +18,7 @@ func TestAccrualAndPaymentLines(t *testing.T) {
 			Line{Kind: "deduction", Code: "EOBI", AmountMinor: 1_000}),
 		slip(30_000, "cash", Line{Kind: "earning", AmountMinor: 30_000}),
 	}
-	lines, err := AccrualLines(slips)
+	lines, err := AccrualLines(slips, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

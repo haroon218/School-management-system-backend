@@ -26,7 +26,7 @@ SELECT * FROM payroll_runs WHERE tenant_id = @tenant_id AND id = @id FOR UPDATE;
 
 -- name: PrListRuns :many
 SELECT r.id, r.branch_id, b.name AS branch_name, r.period, r.status, r.employees, r.gross_minor, r.deductions_minor,
-       r.net_minor, jsonb_array_length(r.skipped)::int AS skipped_count, r.paid_on, r.created_at
+       r.net_minor, r.employer_minor, jsonb_array_length(r.skipped)::int AS skipped_count, r.paid_on, r.created_at
 FROM payroll_runs r JOIN branches b ON b.id = r.branch_id
 WHERE r.tenant_id = @tenant_id
   AND (sqlc.narg(branch_ids)::uuid[] IS NULL OR r.branch_id = ANY(sqlc.narg(branch_ids)::uuid[]))
@@ -36,7 +36,7 @@ ORDER BY r.period DESC, b.name;
 
 -- name: PrSetComputed :exec
 UPDATE payroll_runs SET status = 'computed', employees = @employees, gross_minor = @gross_minor,
-    deductions_minor = @deductions_minor, net_minor = @net_minor, skipped = @skipped, computed_at = now(),
+    deductions_minor = @deductions_minor, net_minor = @net_minor, employer_minor = @employer_minor, skipped = @skipped, computed_at = now(),
     computed_by = @computed_by, approved_at = NULL, approved_by = NULL
 WHERE tenant_id = @tenant_id AND id = @id;
 
@@ -97,17 +97,17 @@ WHERE tenant_id = @tenant_id AND branch_id = @branch_id AND date BETWEEN @period
 -- name: PrInsertPayslip :exec
 INSERT INTO payslips (id, tenant_id, payroll_run_id, employee_id, employee_name, employee_code, designation_name,
     days_in_month, payable_days, unpaid_leave_days, absent_days, lines, gross_minor, deductions_minor, net_minor,
-    pay_mode, bank_name, account_title, account_number, taxable_minor)
+    pay_mode, bank_name, account_title, account_number, taxable_minor, employer_minor)
 VALUES (@id, @tenant_id, @payroll_run_id, @employee_id, @employee_name, @employee_code, @designation_name,
     @days_in_month, (@payable_halves::int)::numeric / 2, (@unpaid_halves::int)::numeric / 2, (@absent_halves::int)::numeric / 2,
     @lines, @gross_minor, @deductions_minor, @net_minor, @pay_mode, sqlc.narg(bank_name), sqlc.narg(account_title),
-    sqlc.narg(account_number), @taxable_minor);
+    sqlc.narg(account_number), @taxable_minor, @employer_minor);
 
 -- name: PrPayslips :many
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,
        (payable_days * 2)::int AS payable_halves, (unpaid_leave_days * 2)::int AS unpaid_halves,
        (absent_days * 2)::int AS absent_halves, lines, gross_minor, deductions_minor, net_minor, pay_mode, bank_name,
-       account_title, account_number, notified_at
+       account_title, account_number, notified_at, employer_minor
 FROM payslips WHERE tenant_id = @tenant_id AND payroll_run_id = @payroll_run_id
 ORDER BY employee_name, employee_id;
 
@@ -115,7 +115,7 @@ ORDER BY employee_name, employee_id;
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,
        (payable_days * 2)::int AS payable_halves, (unpaid_leave_days * 2)::int AS unpaid_halves,
        (absent_days * 2)::int AS absent_halves, lines, gross_minor, deductions_minor, net_minor, pay_mode, bank_name,
-       account_title, account_number, notified_at
+       account_title, account_number, notified_at, employer_minor
 FROM payslips WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: PrMyPayslips :many

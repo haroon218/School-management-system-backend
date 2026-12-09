@@ -66,6 +66,7 @@ type RunSummary struct {
 	GrossMinor      int64     `json:"gross_minor"`
 	DeductionsMinor int64     `json:"deductions_minor"`
 	NetMinor        int64     `json:"net_minor"`
+	EmployerMinor   int64     `json:"employer_minor"` // the school's scheme contributions (D107)
 	SkippedCount    int32     `json:"skipped_count"`
 	PaidOn          Date      `json:"paid_on"`
 }
@@ -122,6 +123,9 @@ type Payslip struct {
 	AccountTitle  *string   `json:"account_title"`
 	AccountNumber *string   `json:"account_number"`
 	PaidOn        Date      `json:"paid_on"`
+	// Scheme contributions (D107): the employee shares are among the deductions; the school's are extra cost.
+	Contributions []Contribution `json:"contributions"`
+	EmployerMinor int64          `json:"employer_minor"`
 }
 
 // Days is a day count in half-day steps, carried as half days and written as a JSON number (1.5).
@@ -160,7 +164,8 @@ func (s *Service) Runs(ctx context.Context, p *auth.Principal, year int, branchI
 		for _, r := range rows {
 			out = append(out, RunSummary{ID: r.ID, BranchID: r.BranchID, BranchName: r.BranchName,
 				Period: periodKey(r.Period.Time), Status: r.Status, Employees: r.Employees, GrossMinor: r.GrossMinor,
-				DeductionsMinor: r.DeductionsMinor, NetMinor: r.NetMinor, SkippedCount: r.SkippedCount, PaidOn: fromPG(r.PaidOn)})
+				DeductionsMinor: r.DeductionsMinor, NetMinor: r.NetMinor, EmployerMinor: r.EmployerMinor,
+				SkippedCount: r.SkippedCount, PaidOn: fromPG(r.PaidOn)})
 		}
 		return err
 	})
@@ -176,7 +181,7 @@ func (s *Service) run(ctx context.Context, q *sqlc.Queries, p *auth.Principal, i
 	}
 	out := Run{RunSummary: RunSummary{ID: r.ID, BranchID: r.BranchID, BranchName: r.BranchName,
 		Period: periodKey(r.Period.Time), Status: r.Status, Employees: r.Employees, GrossMinor: r.GrossMinor,
-		DeductionsMinor: r.DeductionsMinor, NetMinor: r.NetMinor, PaidOn: fromPG(r.PaidOn)},
+		DeductionsMinor: r.DeductionsMinor, NetMinor: r.NetMinor, EmployerMinor: r.EmployerMinor, PaidOn: fromPG(r.PaidOn)},
 		Note: r.Note, ComputedAt: r.ComputedAt, ComputedByName: r.ComputedByName, ApprovedAt: r.ApprovedAt,
 		ApprovedByName: r.ApprovedByName, PaymentRef: r.PaymentRef, PaidByName: r.PaidByName, LockedAt: r.LockedAt,
 		Skipped: []Skipped{}, Payslips: []PayslipRow{}}
@@ -362,9 +367,17 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 	if err != nil {
 		return err
 	}
+	schemes, member, basic, err := runSchemes(ctx, q, p.TenantID)
+	if err != nil {
+		return err
+	}
+	deductible := map[uuid.UUID]bool{}
+	for _, sc := range schemes {
+		deductible[sc.ID] = sc.TaxDeductible && sc.EmployeeCalc != "none"
+	}
 	skipped := []Skipped{}
 	var n int32
-	var gross, ded, net int64
+	var gross, ded, net, employer int64
 	for _, e := range emps {
 		in := SlipInput{PeriodStart: start, Joining: e.JoiningDate.Time, Segments: segs[e.ID], Closed: closed,
 			UnpaidLeave: leaves[e.ID], Absences: abs[e.ID], Rules: &rules, Marks: marks[e.ID]}
@@ -378,9 +391,23 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 			continue
 		}
 		slip.Earn(oneTime[e.ID]) // before tax, so taxable one-time earnings are taxed (D105)
+		// Scheme shares (D107): worked out on earned pay; deductible employee shares lower taxable pay; the employee
+		// shares come off after tax, ahead of one-time deductions and loans.
+		empID := e.ID
+		contribs := slipSchemes(slip, schemes, func(sc Scheme) bool { return member(sc.ID, empID) }, basic)
 		taxable := TaxableMinor(slip)
+		for _, c := range contribs {
+			if deductible[c.SchemeID] {
+				taxable = max(0, taxable-c.EmployeeMinor)
+			}
+		}
 		if len(slabs) > 0 {
 			slip.Deduct(CodeTax, "Income tax", MonthlyTax(slabs, taxable))
+		}
+		var slipEmployer int64
+		for i := range contribs {
+			contribs[i].EmployeeMinor = slip.Deduct(codeSchemePrefix+contribs[i].Code, contribs[i].Name, contribs[i].EmployeeMinor)
+			slipEmployer += contribs[i].EmployerMinor
 		}
 		slip.DeductOneTime(oneTime[e.ID])
 		type rec struct {
@@ -413,9 +440,20 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 			PayableHalves: int32(slip.PayableHalves), UnpaidHalves: int32(slip.UnpaidHalves), //nolint:gosec // ≤ 62
 			AbsentHalves: int32(slip.AbsentHalves), Lines: linesJSON, GrossMinor: slip.GrossMinor, //nolint:gosec // ≤ 62
 			DeductionsMinor: slip.DeductionsMinor, NetMinor: slip.NetMinor, PayMode: e.PayMode, BankName: bank,
-			AccountTitle: title, AccountNumber: number}); err != nil {
+			AccountTitle: title, AccountNumber: number, EmployerMinor: slipEmployer}); err != nil {
 			return err
 		}
+		for _, c := range contribs {
+			if c.EmployeeMinor == 0 && c.EmployerMinor == 0 {
+				continue
+			}
+			if err := q.PcInsert(ctx, sqlc.PcInsertParams{ID: uuid.Must(uuid.NewV7()), TenantID: p.TenantID, PayslipID: slipID,
+				PayrollRunID: r.ID, SchemeID: c.SchemeID, EmployeeID: e.ID, BaseMinor: c.BaseMinor,
+				EmployeeMinor: c.EmployeeMinor, EmployerMinor: c.EmployerMinor}); err != nil {
+				return err
+			}
+		}
+		employer += slipEmployer
 		for _, x := range recs {
 			if err := q.PlInsertRecovery(ctx, sqlc.PlInsertRecoveryParams{ID: uuid.Must(uuid.NewV7()), TenantID: p.TenantID,
 				LoanID: x.loan, PayslipID: slipID, Period: ps, AmountMinor: x.amt}); err != nil {
@@ -429,7 +467,7 @@ func (s *Service) computeRun(ctx context.Context, tx pgx.Tx, q *sqlc.Queries, p 
 	}
 	skippedJSON, _ := json.Marshal(skipped)
 	if err := q.PrSetComputed(ctx, sqlc.PrSetComputedParams{Employees: n, GrossMinor: gross, DeductionsMinor: ded,
-		NetMinor: net, Skipped: skippedJSON, ComputedBy: &p.UserID, TenantID: p.TenantID, ID: r.ID}); err != nil {
+		NetMinor: net, EmployerMinor: employer, Skipped: skippedJSON, ComputedBy: &p.UserID, TenantID: p.TenantID, ID: r.ID}); err != nil {
 		return err
 	}
 	if n == 0 {
@@ -626,6 +664,10 @@ func (s *Service) payslip(ctx context.Context, q *sqlc.Queries, p *auth.Principa
 		DaysInMonth: sl.DaysInMonth, BankName: sl.BankName, AccountTitle: sl.AccountTitle,
 		AccountNumber: sl.AccountNumber, PaidOn: fromPG(r.PaidOn), Lines: []Line{}}
 	_ = json.Unmarshal(sl.Lines, &out.Lines)
+	out.EmployerMinor = sl.EmployerMinor
+	if out.Contributions, err = slipContributions(ctx, q, p.TenantID, sl.ID); err != nil {
+		return out, r, err
+	}
 	return out, r, nil
 }
 
@@ -913,7 +955,11 @@ func (s *Service) postTransition(ctx context.Context, tx pgx.Tx, q *sqlc.Queries
 		if err != nil {
 			return err
 		}
-		lines, err := AccrualLines(slips)
+		schemes, err := q.PcByRun(ctx, sqlc.PcByRunParams{TenantID: p.TenantID, PayrollRunID: r.ID})
+		if err != nil {
+			return err
+		}
+		lines, err := AccrualLines(slips, schemes)
 		if err != nil {
 			return err
 		}

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: School Management SaaS API
-  version: 0.70.0
+  version: 0.71.0
   description: |
     Contract for the School Management SaaS backend. Conventions: docs/API_CONVENTIONS.md.
     Money is integer minor units (`*_minor`). Errors are RFC 9457 problem+json.
@@ -1986,6 +1986,75 @@ paths:
                 slabs: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/TaxSlab" } }
       responses:
         "200": { description: Table, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/TaxTable" } } } } } }
+  /api/v1/payroll/schemes:
+    get:
+      tags: [payroll]
+      summary: Statutory and voluntary schemes (provident fund, EOBI, pension, health insurance, gratuity …; D107)
+      responses:
+        "200": { description: Schemes, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/PayrollScheme" } } } } } } }
+    post:
+      tags: [payroll]
+      summary: Add a scheme (payroll.setup.manage); at most 50
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PayrollSchemeInput" } } } }
+      responses:
+        "201": { description: Scheme, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollScheme" } } } } } }
+        "422": { description: "Invalid share, code taken, gratuity with an employee share" }
+  /api/v1/payroll/schemes/{id}:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    put:
+      tags: [payroll]
+      summary: Edit a scheme (payroll.setup.manage); runs computed afterwards use it
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PayrollSchemeInput" } } } }
+      responses:
+        "200": { description: Scheme, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollScheme" } } } } } }
+    delete:
+      tags: [payroll]
+      summary: Delete a scheme no payslip has used (409 scheme_used otherwise; switch it off instead)
+      responses:
+        "204": { description: Deleted }
+  /api/v1/payroll/schemes/{id}/members:
+    parameters: [{ $ref: "#/components/parameters/ID" }]
+    get:
+      tags: [payroll]
+      summary: A scheme's enrolled staff with member numbers
+      responses:
+        "200": { description: Members, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/PayrollSchemeMember" } } } } } } }
+    put:
+      tags: [payroll]
+      summary: Replace the members (payroll.setup.manage); only "enrolled" schemes limit who contributes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                members:
+                  type: array
+                  maxItems: 5000
+                  items: { type: object, required: [employee_id], properties: { employee_id: { type: string, format: uuid }, member_number: { type: string, maxLength: 40 } } }
+      responses:
+        "200": { description: Members, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/PayrollSchemeMember" } } } } } } }
+  /api/v1/payroll/schemes/{id}/contributions:
+    parameters:
+      - { $ref: "#/components/parameters/ID" }
+      - { name: from, in: query, required: true, schema: { type: string, example: "2026-07" } }
+      - { name: to, in: query, required: true, schema: { type: string, example: "2026-12" } }
+    get:
+      tags: [payroll]
+      summary: A scheme's contributions from approved, paid and locked runs over up to 24 months (salary or run access)
+      responses:
+        "200": { description: Report, content: { application/json: { schema: { type: object, properties: { data: { $ref: "#/components/schemas/PayrollContributionReport" } } } } } }
+  /api/v1/payroll/schemes/{id}/contributions.csv:
+    parameters:
+      - { $ref: "#/components/parameters/ID" }
+      - { name: from, in: query, required: true, schema: { type: string } }
+      - { name: to, in: query, required: true, schema: { type: string } }
+    get:
+      tags: [payroll]
+      summary: The contribution report as CSV, with a total row
+      responses:
+        "200": { description: CSV, content: { text/csv: { schema: { type: string } } } }
   /api/v1/payroll/attendance-rules:
     get:
       tags: [payroll]
@@ -9201,6 +9270,75 @@ components:
         to_minor: { type: integer, format: int64, nullable: true }
         fixed_minor: { type: integer, format: int64, minimum: 0 }
         rate_bp: { type: integer, minimum: 0, maximum: 10000 }
+    PayrollSchemeInput:
+      type: object
+      required: [name, code, category, base, employee_calc, employer_calc, membership]
+      properties:
+        name: { type: string, maxLength: 60 }
+        code: { type: string, pattern: "^[A-Z0-9_]{1,12}$", description: "Upper-cased; the payslip line is SC_<code>" }
+        category: { type: string, enum: [provident_fund, eobi, social_security, pension, health_insurance, gratuity, other], description: "gratuity: employer only, accrued to a provision" }
+        base: { type: string, enum: [basic, gross], description: "Earned basic or regular gross, after leave and attendance docking" }
+        employee_calc: { type: string, enum: [none, percent, fixed] }
+        employee_rate_bp: { type: integer, minimum: 1, maximum: 10000, nullable: true }
+        employee_fixed_minor: { type: integer, format: int64, nullable: true }
+        employer_calc: { type: string, enum: [none, percent, fixed] }
+        employer_rate_bp: { type: integer, minimum: 1, maximum: 10000, nullable: true }
+        employer_fixed_minor: { type: integer, format: int64, nullable: true }
+        base_ceiling_minor: { type: integer, format: int64, nullable: true, description: The base is capped here first }
+        employee_cap_minor: { type: integer, format: int64, nullable: true }
+        employer_cap_minor: { type: integer, format: int64, nullable: true }
+        employee_tax_deductible: { type: boolean, description: The employee share lowers taxable pay }
+        membership: { type: string, enum: [all, enrolled] }
+        is_active: { type: boolean }
+    PayrollScheme:
+      allOf:
+        - { $ref: "#/components/schemas/PayrollSchemeInput" }
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            member_count: { type: integer }
+            used: { type: boolean, description: On payslips; can't be deleted }
+    PayrollSchemeMember:
+      type: object
+      properties:
+        employee_id: { type: string, format: uuid }
+        employee_name: { type: string }
+        employee_code: { type: string }
+        branch_name: { type: string }
+        member_number: { type: string, nullable: true }
+    PayrollContribution:
+      type: object
+      properties:
+        scheme_id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        category: { type: string }
+        base_minor: { type: integer, format: int64 }
+        employee_minor: { type: integer, format: int64 }
+        employer_minor: { type: integer, format: int64 }
+    PayrollContributionReport:
+      type: object
+      properties:
+        scheme: { $ref: "#/components/schemas/PayrollScheme" }
+        from: { type: string }
+        to: { type: string }
+        employees: { type: integer }
+        employee_minor: { type: integer, format: int64 }
+        employer_minor: { type: integer, format: int64 }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              period: { type: string }
+              branch_name: { type: string }
+              employee_id: { type: string, format: uuid }
+              employee_name: { type: string }
+              employee_code: { type: string }
+              member_number: { type: string, nullable: true }
+              base_minor: { type: integer, format: int64 }
+              employee_minor: { type: integer, format: int64 }
+              employer_minor: { type: integer, format: int64 }
     PayrollAttendanceRules:
       type: object
       required: [late_count, late_halves, early_count, early_halves, overtime_basis, overtime_multiplier_bp, work_minutes]
@@ -9302,6 +9440,7 @@ components:
         gross_minor: { type: integer, format: int64 }
         deductions_minor: { type: integer, format: int64 }
         net_minor: { type: integer, format: int64 }
+        employer_minor: { type: integer, format: int64, description: "The school's scheme contributions (D107)" }
         skipped_count: { type: integer }
         paid_on: { type: string, format: date, nullable: true }
     PayslipRow:
@@ -9357,6 +9496,8 @@ components:
             account_title: { type: string, nullable: true }
             account_number: { type: string, nullable: true }
             paid_on: { type: string, format: date, nullable: true }
+            contributions: { type: array, items: { $ref: "#/components/schemas/PayrollContribution" }, description: "Employee shares are also SC_<code> deduction lines (D107)" }
+            employer_minor: { type: integer, format: int64 }
     PayrollAdjustmentInput:
       type: object
       required: [employee_id, kind, category, amount_minor]

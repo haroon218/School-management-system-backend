@@ -46,6 +46,9 @@ const (
 	acctTaxPayable = "tax_payable"
 	acctDeductions = "deductions_payable"
 	acctSalExpense = "salaries_expense"
+	acctSchemes    = "contributions_payable"  // staff schemes payable (D107)
+	acctGratuity   = "gratuity_provision"     // gratuity accrued for staff (D107)
+	acctEmployer   = "employer_contributions" // the school's share of staff schemes (D107)
 	srcPayroll     = "payroll"
 )
 
@@ -59,8 +62,18 @@ func (s *Service) post(ctx context.Context, tx pgx.Tx, tenantID uuid.UUID, by *u
 // AccrualLines turns a run's payslips into the salary accrual: pay earned is an expense (less unpaid leave,
 // absence and one-time deductions), owed to staff at net, to the tax office for withholding and to others for other deductions; loan and
 // advance recoveries pay down staff loans.
-func AccrualLines(slips []sqlc.PrPayslipsRow) ([]GLLine, error) {
-	var expense, net, tax, loans, other int64
+// Scheme shares (D107): employee shares go to schemes payable; the school's shares are an expense owed to the schemes,
+// except gratuity, which builds a provision.
+func AccrualLines(slips []sqlc.PrPayslipsRow, schemes []sqlc.PcByRunRow) ([]GLLine, error) {
+	var expense, net, tax, loans, other, payable, employer, gratuity int64
+	for _, c := range schemes {
+		employer += c.EmployerMinor
+		if c.Category == categoryGratuity {
+			gratuity += c.EmployerMinor
+		} else {
+			payable += c.EmployerMinor
+		}
+	}
 	for _, sl := range slips {
 		var lines []Line
 		if err := json.Unmarshal(sl.Lines, &lines); err != nil {
@@ -69,6 +82,10 @@ func AccrualLines(slips []sqlc.PrPayslipsRow) ([]GLLine, error) {
 		for _, l := range lines {
 			if l.Kind == "earning" {
 				expense += l.AmountMinor
+				continue
+			}
+			if IsSchemeLine(l) {
+				payable += l.AmountMinor
 				continue
 			}
 			if IsOneTime(l) { // fines and one-time recoveries stay with the school: less salary expense (D105)
@@ -90,7 +107,8 @@ func AccrualLines(slips []sqlc.PrPayslipsRow) ([]GLLine, error) {
 	}
 	return []GLLine{{Key: acctSalExpense, DebitMinor: expense}, {Key: acctSalPayable, CreditMinor: net},
 		{Key: acctTaxPayable, CreditMinor: tax}, {Key: acctStaffLoans, CreditMinor: loans},
-		{Key: acctDeductions, CreditMinor: other}}, nil
+		{Key: acctDeductions, CreditMinor: other}, {Key: acctEmployer, DebitMinor: employer},
+		{Key: acctSchemes, CreditMinor: payable}, {Key: acctGratuity, CreditMinor: gratuity}}, nil
 }
 
 // PaymentLines settles net pay: bank transfers and cheques from the bank, cash from the till.

@@ -50,6 +50,9 @@ const (
 	KeyStoreSales        = "store_sales"
 	KeyDepreciation      = "depreciation"
 	KeyAccumDepreciation = "accumulated_depreciation"
+	KeySchemesPayable    = "contributions_payable"
+	KeyGratuity          = "gratuity_provision"
+	KeyEmployerContrib   = "employer_contributions"
 )
 
 type seedAccount struct {
@@ -76,6 +79,8 @@ var defaultChart = []seedAccount{
 	{"2400", "Fees received in advance", "2000", TypeLiability, KeyFeeAdvances, false},
 	{"2500", "Security deposits held", "2000", TypeLiability, "", false},
 	{"2600", "Payroll deductions payable", "2000", TypeLiability, KeyDeductionsPayable, false},
+	{"2700", "Staff schemes payable", "2000", TypeLiability, KeySchemesPayable, false},
+	{"2800", "Gratuity provision", "2000", TypeLiability, KeyGratuity, false},
 	{"3000", "Equity", "", TypeEquity, "", true},
 	{"3100", "Owner's capital", "3000", TypeEquity, "", false},
 	{"3200", "Retained earnings", "3000", TypeEquity, KeyRetainedEarnings, false},
@@ -86,6 +91,7 @@ var defaultChart = []seedAccount{
 	{"4400", "School store sales", "4000", TypeIncome, KeyStoreSales, false},
 	{"5000", "Expenses", "", TypeExpense, "", true},
 	{"5100", "Salaries and wages", "5000", TypeExpense, KeySalariesExpense, false},
+	{"5150", "Employer contributions", "5000", TypeExpense, KeyEmployerContrib, false},
 	{"5200", "Utilities", "5000", TypeExpense, "", false},
 	{"5300", "Rent", "5000", TypeExpense, "", false},
 	{"5400", "Repairs and maintenance", "5000", TypeExpense, "", false},

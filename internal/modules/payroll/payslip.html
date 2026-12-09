@@ -28,6 +28,7 @@
   .net { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; border: 2px solid #1f2933; padding: 8px 12px; }
   .net b { font-size: 15pt; font-variant-numeric: tabular-nums; }
   .foot { margin-top: 16px; color: #52606d; font-size: 8.5pt; }
+.contrib{margin-top:12px;width:100%}
 </style>
 </head>
 <body>
@@ -66,6 +67,10 @@
     </table>
   </div>
   <div class="net"><span>Net pay</span><b>{{money $d.Currency .NetMinor}}</b></div>
+  {{if .Contributions}}<table class="contrib">
+    <thead><tr><th>Schemes</th><th class="n">Your share</th><th class="n">School's share</th></tr></thead>
+    <tbody>{{range .Contributions}}<tr><td>{{.Name}}</td><td class="n">{{money $d.Currency .EmployeeMinor}}</td><td class="n">{{money $d.Currency .EmployerMinor}}</td></tr>{{end}}</tbody>
+  </table>{{end}}
   <p class="foot">This is a computer-generated payslip and needs no signature.</p>
 </section>
 {{end}}</body>

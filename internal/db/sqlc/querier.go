@@ -1318,6 +1318,12 @@ type Querier interface {
 	PayUpdateStructure(ctx context.Context, arg PayUpdateStructureParams) error
 	PaymentByIdempotencyKey(ctx context.Context, arg PaymentByIdempotencyKeyParams) (uuid.UUID, error)
 	PaymentCreditForUpdate(ctx context.Context, arg PaymentCreditForUpdateParams) (PaymentCreditForUpdateRow, error)
+	PcByPayslip(ctx context.Context, arg PcByPayslipParams) ([]PcByPayslipRow, error)
+	// A run's contributions by scheme category, for the accrual journal.
+	PcByRun(ctx context.Context, arg PcByRunParams) ([]PcByRunRow, error)
+	PcInsert(ctx context.Context, arg PcInsertParams) error
+	// A scheme's contributions from approved, paid and locked runs between two months, at the caller's branches.
+	PcReport(ctx context.Context, arg PcReportParams) ([]PcReportRow, error)
 	PlCancelLoan(ctx context.Context, arg PlCancelLoanParams) error
 	PlDeleteTaxSlabs(ctx context.Context, arg PlDeleteTaxSlabsParams) error
 	// Loans, advances and income tax (3.5, D051).
@@ -1412,6 +1418,21 @@ type Querier interface {
 	PromoSetStudentStatus(ctx context.Context, arg PromoSetStudentStatusParams) error
 	// ── Year-end promotion (M04, D041) ──
 	PromoYear(ctx context.Context, arg PromoYearParams) (PromoYearRow, error)
+	PsActive(ctx context.Context, tenantID uuid.UUID) ([]PayrollScheme, error)
+	PsClearMembers(ctx context.Context, arg PsClearMembersParams) error
+	PsCodeTaken(ctx context.Context, arg PsCodeTakenParams) (bool, error)
+	PsCount(ctx context.Context, tenantID uuid.UUID) (int64, error)
+	PsDelete(ctx context.Context, arg PsDeleteParams) error
+	PsEmployeesExist(ctx context.Context, arg PsEmployeesExistParams) (int32, error)
+	// Members of the active "enrolled" schemes, for computing a run.
+	PsEnrolled(ctx context.Context, tenantID uuid.UUID) ([]PsEnrolledRow, error)
+	PsGet(ctx context.Context, arg PsGetParams) (PsGetRow, error)
+	PsInsert(ctx context.Context, arg PsInsertParams) error
+	PsInsertMembers(ctx context.Context, arg PsInsertMembersParams) error
+	// P3 Statutory and voluntary schemes (D107).
+	PsList(ctx context.Context, tenantID uuid.UUID) ([]PsListRow, error)
+	PsMembers(ctx context.Context, arg PsMembersParams) ([]PsMembersRow, error)
+	PsUpdate(ctx context.Context, arg PsUpdateParams) error
 	QbArchive(ctx context.Context, arg QbArchiveParams) (int64, error)
 	QbByIDs(ctx context.Context, arg QbByIDsParams) ([]QbByIDsRow, error)
 	QbChapters(ctx context.Context, arg QbChaptersParams) ([]QbChaptersRow, error)

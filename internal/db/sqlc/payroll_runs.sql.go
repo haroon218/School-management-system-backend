@@ -123,7 +123,7 @@ func (q *Queries) PrDeleteRun(ctx context.Context, arg PrDeleteRunParams) error 
 }
 
 const prGetRun = `-- name: PrGetRun :one
-SELECT r.id, r.tenant_id, r.branch_id, r.period, r.status, r.employees, r.gross_minor, r.deductions_minor, r.net_minor, r.skipped, r.note, r.created_by, r.computed_at, r.computed_by, r.approved_at, r.approved_by, r.paid_on, r.payment_ref, r.paid_by, r.locked_at, r.created_at, r.updated_at, b.name AS branch_name,
+SELECT r.id, r.tenant_id, r.branch_id, r.period, r.status, r.employees, r.gross_minor, r.deductions_minor, r.net_minor, r.skipped, r.note, r.created_by, r.computed_at, r.computed_by, r.approved_at, r.approved_by, r.paid_on, r.payment_ref, r.paid_by, r.locked_at, r.created_at, r.updated_at, r.employer_minor, b.name AS branch_name,
        COALESCE(uc.full_name, '')::text AS computed_by_name, COALESCE(ua.full_name, '')::text AS approved_by_name,
        COALESCE(up.full_name, '')::text AS paid_by_name
 FROM payroll_runs r JOIN branches b ON b.id = r.branch_id
@@ -159,6 +159,7 @@ type PrGetRunRow struct {
 	LockedAt        *time.Time  `json:"locked_at"`
 	CreatedAt       time.Time   `json:"created_at"`
 	UpdatedAt       time.Time   `json:"updated_at"`
+	EmployerMinor   int64       `json:"employer_minor"`
 	BranchName      string      `json:"branch_name"`
 	ComputedByName  string      `json:"computed_by_name"`
 	ApprovedByName  string      `json:"approved_by_name"`
@@ -191,6 +192,7 @@ func (q *Queries) PrGetRun(ctx context.Context, arg PrGetRunParams) (PrGetRunRow
 		&i.LockedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EmployerMinor,
 		&i.BranchName,
 		&i.ComputedByName,
 		&i.ApprovedByName,
@@ -235,11 +237,11 @@ func (q *Queries) PrHeader(ctx context.Context, arg PrHeaderParams) (PrHeaderRow
 const prInsertPayslip = `-- name: PrInsertPayslip :exec
 INSERT INTO payslips (id, tenant_id, payroll_run_id, employee_id, employee_name, employee_code, designation_name,
     days_in_month, payable_days, unpaid_leave_days, absent_days, lines, gross_minor, deductions_minor, net_minor,
-    pay_mode, bank_name, account_title, account_number, taxable_minor)
+    pay_mode, bank_name, account_title, account_number, taxable_minor, employer_minor)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
     $8, ($9::int)::numeric / 2, ($10::int)::numeric / 2, ($11::int)::numeric / 2,
     $12, $13, $14, $15, $16, $17, $18,
-    $19, $20)
+    $19, $20, $21)
 `
 
 type PrInsertPayslipParams struct {
@@ -263,6 +265,7 @@ type PrInsertPayslipParams struct {
 	AccountTitle    *string   `json:"account_title"`
 	AccountNumber   *string   `json:"account_number"`
 	TaxableMinor    int64     `json:"taxable_minor"`
+	EmployerMinor   int64     `json:"employer_minor"`
 }
 
 func (q *Queries) PrInsertPayslip(ctx context.Context, arg PrInsertPayslipParams) error {
@@ -287,6 +290,7 @@ func (q *Queries) PrInsertPayslip(ctx context.Context, arg PrInsertPayslipParams
 		arg.AccountTitle,
 		arg.AccountNumber,
 		arg.TaxableMinor,
+		arg.EmployerMinor,
 	)
 	return err
 }
@@ -319,7 +323,7 @@ func (q *Queries) PrInsertRun(ctx context.Context, arg PrInsertRunParams) error 
 
 const prListRuns = `-- name: PrListRuns :many
 SELECT r.id, r.branch_id, b.name AS branch_name, r.period, r.status, r.employees, r.gross_minor, r.deductions_minor,
-       r.net_minor, jsonb_array_length(r.skipped)::int AS skipped_count, r.paid_on, r.created_at
+       r.net_minor, r.employer_minor, jsonb_array_length(r.skipped)::int AS skipped_count, r.paid_on, r.created_at
 FROM payroll_runs r JOIN branches b ON b.id = r.branch_id
 WHERE r.tenant_id = $1
   AND ($2::uuid[] IS NULL OR r.branch_id = ANY($2::uuid[]))
@@ -345,6 +349,7 @@ type PrListRunsRow struct {
 	GrossMinor      int64       `json:"gross_minor"`
 	DeductionsMinor int64       `json:"deductions_minor"`
 	NetMinor        int64       `json:"net_minor"`
+	EmployerMinor   int64       `json:"employer_minor"`
 	SkippedCount    int32       `json:"skipped_count"`
 	PaidOn          pgtype.Date `json:"paid_on"`
 	CreatedAt       time.Time   `json:"created_at"`
@@ -374,6 +379,7 @@ func (q *Queries) PrListRuns(ctx context.Context, arg PrListRunsParams) ([]PrLis
 			&i.GrossMinor,
 			&i.DeductionsMinor,
 			&i.NetMinor,
+			&i.EmployerMinor,
 			&i.SkippedCount,
 			&i.PaidOn,
 			&i.CreatedAt,
@@ -389,7 +395,7 @@ func (q *Queries) PrListRuns(ctx context.Context, arg PrListRunsParams) ([]PrLis
 }
 
 const prLockRun = `-- name: PrLockRun :one
-SELECT id, tenant_id, branch_id, period, status, employees, gross_minor, deductions_minor, net_minor, skipped, note, created_by, computed_at, computed_by, approved_at, approved_by, paid_on, payment_ref, paid_by, locked_at, created_at, updated_at FROM payroll_runs WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+SELECT id, tenant_id, branch_id, period, status, employees, gross_minor, deductions_minor, net_minor, skipped, note, created_by, computed_at, computed_by, approved_at, approved_by, paid_on, payment_ref, paid_by, locked_at, created_at, updated_at, employer_minor FROM payroll_runs WHERE tenant_id = $1 AND id = $2 FOR UPDATE
 `
 
 type PrLockRunParams struct {
@@ -423,6 +429,7 @@ func (q *Queries) PrLockRun(ctx context.Context, arg PrLockRunParams) (PayrollRu
 		&i.LockedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EmployerMinor,
 	)
 	return i, err
 }
@@ -518,7 +525,7 @@ const prPayslip = `-- name: PrPayslip :one
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,
        (payable_days * 2)::int AS payable_halves, (unpaid_leave_days * 2)::int AS unpaid_halves,
        (absent_days * 2)::int AS absent_halves, lines, gross_minor, deductions_minor, net_minor, pay_mode, bank_name,
-       account_title, account_number, notified_at
+       account_title, account_number, notified_at, employer_minor
 FROM payslips WHERE tenant_id = $1 AND id = $2
 `
 
@@ -547,6 +554,7 @@ type PrPayslipRow struct {
 	AccountTitle    *string    `json:"account_title"`
 	AccountNumber   *string    `json:"account_number"`
 	NotifiedAt      *time.Time `json:"notified_at"`
+	EmployerMinor   int64      `json:"employer_minor"`
 }
 
 func (q *Queries) PrPayslip(ctx context.Context, arg PrPayslipParams) (PrPayslipRow, error) {
@@ -572,6 +580,7 @@ func (q *Queries) PrPayslip(ctx context.Context, arg PrPayslipParams) (PrPayslip
 		&i.AccountTitle,
 		&i.AccountNumber,
 		&i.NotifiedAt,
+		&i.EmployerMinor,
 	)
 	return i, err
 }
@@ -580,7 +589,7 @@ const prPayslips = `-- name: PrPayslips :many
 SELECT id, payroll_run_id, employee_id, employee_name, employee_code, designation_name, days_in_month,
        (payable_days * 2)::int AS payable_halves, (unpaid_leave_days * 2)::int AS unpaid_halves,
        (absent_days * 2)::int AS absent_halves, lines, gross_minor, deductions_minor, net_minor, pay_mode, bank_name,
-       account_title, account_number, notified_at
+       account_title, account_number, notified_at, employer_minor
 FROM payslips WHERE tenant_id = $1 AND payroll_run_id = $2
 ORDER BY employee_name, employee_id
 `
@@ -610,6 +619,7 @@ type PrPayslipsRow struct {
 	AccountTitle    *string    `json:"account_title"`
 	AccountNumber   *string    `json:"account_number"`
 	NotifiedAt      *time.Time `json:"notified_at"`
+	EmployerMinor   int64      `json:"employer_minor"`
 }
 
 func (q *Queries) PrPayslips(ctx context.Context, arg PrPayslipsParams) ([]PrPayslipsRow, error) {
@@ -641,6 +651,7 @@ func (q *Queries) PrPayslips(ctx context.Context, arg PrPayslipsParams) ([]PrPay
 			&i.AccountTitle,
 			&i.AccountNumber,
 			&i.NotifiedAt,
+			&i.EmployerMinor,
 		); err != nil {
 			return nil, err
 		}
@@ -813,9 +824,9 @@ func (q *Queries) PrSetApproved(ctx context.Context, arg PrSetApprovedParams) er
 
 const prSetComputed = `-- name: PrSetComputed :exec
 UPDATE payroll_runs SET status = 'computed', employees = $1, gross_minor = $2,
-    deductions_minor = $3, net_minor = $4, skipped = $5, computed_at = now(),
-    computed_by = $6, approved_at = NULL, approved_by = NULL
-WHERE tenant_id = $7 AND id = $8
+    deductions_minor = $3, net_minor = $4, employer_minor = $5, skipped = $6, computed_at = now(),
+    computed_by = $7, approved_at = NULL, approved_by = NULL
+WHERE tenant_id = $8 AND id = $9
 `
 
 type PrSetComputedParams struct {
@@ -823,6 +834,7 @@ type PrSetComputedParams struct {
 	GrossMinor      int64      `json:"gross_minor"`
 	DeductionsMinor int64      `json:"deductions_minor"`
 	NetMinor        int64      `json:"net_minor"`
+	EmployerMinor   int64      `json:"employer_minor"`
 	Skipped         []byte     `json:"skipped"`
 	ComputedBy      *uuid.UUID `json:"computed_by"`
 	TenantID        uuid.UUID  `json:"tenant_id"`
@@ -835,6 +847,7 @@ func (q *Queries) PrSetComputed(ctx context.Context, arg PrSetComputedParams) er
 		arg.GrossMinor,
 		arg.DeductionsMinor,
 		arg.NetMinor,
+		arg.EmployerMinor,
 		arg.Skipped,
 		arg.ComputedBy,
 		arg.TenantID,
