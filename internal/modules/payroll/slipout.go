@@ -25,7 +25,6 @@ import (
 
 const optionsKey = "payroll.payslip_options"
 
-
 var errEmailStatus = apperr.Conflict("email_not_ready", "Payslips can be emailed once the run is paid or locked.")
 
 // PayslipOptions is what the school puts on payslips and whether locking a run emails them.
